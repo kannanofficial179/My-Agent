@@ -8,7 +8,7 @@ import { execSync } from 'node:child_process'
 
 // Baked into the build so the app can tell whether GitHub has newer code than the copy you are running.
 const git = (cmd: string, fallback = '') => { try { return execSync(`git ${cmd}`, { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() } catch { return fallback } }
-const commit = process.env.GITHUB_SHA ?? git('rev-parse HEAD')
+const commit = process.env.VERCEL_GIT_COMMIT_SHA || process.env.GITHUB_SHA || git('rev-parse HEAD')
 const repo = process.env.GITHUB_REPOSITORY || git('remote get-url origin').match(/github\.com[:/]([^/]+\/[^/.]+)/)?.[1] || process.env.VITE_APP_REPO || 'kannanofficial179/My-Agent'
 
 export default defineConfig({
@@ -17,7 +17,8 @@ export default defineConfig({
     __APP_COMMIT__: JSON.stringify(commit),
     __APP_BUILT__: JSON.stringify(new Date().toISOString()),
     __APP_REPO__: JSON.stringify(repo),
-    __APP_BRANCH__: JSON.stringify(git('branch --show-current', 'main') || 'main'),
+    // Hosts (Vercel, GitHub Actions) check out a detached or default-named branch, so trust their ref variable, not `git branch`.
+    __APP_BRANCH__: JSON.stringify(process.env.VERCEL_GIT_COMMIT_REF || process.env.GITHUB_REF_NAME || 'main'),
   },
   resolve: { alias: { '@': path.resolve(import.meta.dirname, 'src') } },
   plugins: [
