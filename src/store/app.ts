@@ -1,3 +1,4 @@
+import { sysNotify } from '@/lib/sysNotify'
 import { create } from 'zustand'
 import {
   getProfile, saveProfile, getSettingsRaw, saveSettingsRaw, bumpDaily, dayKey, listAchievements, putAchievement,
@@ -170,6 +171,7 @@ export const useApp = create<AppState>((set, get) => ({
     const note: Notice = { ...n, id: nid++, at: Date.now() }
     set((s) => ({ notices: [note, ...s.notices].slice(0, 30), toasts: [...s.toasts, note].slice(-2) }))
     setTimeout(() => get().dismissToast(note.id), 4500)
+    void sysNotify(n.title, n.body, n.to)
   },
   dismissToast(id) { set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })) },
   clearNotices() { set({ notices: [] }) },

@@ -70,6 +70,11 @@ let intent: 'play' | 'pause' = 'pause'
 let hiddenAt = 0; let resumeTries = 0; let resumeWindow = 0
 if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.hidden) { hiddenAt = Date.now(); resumeTries = 0 } else hiddenAt = 0 })
 const recentlyHidden = () => typeof document !== 'undefined' && (document.hidden || (hiddenAt > 0 && Date.now() - hiddenAt < 2500))
+// YouTube pauses its embedded player once the page is hidden. While you still want music, nudge it back every few seconds.
+if (typeof document !== 'undefined' && typeof setInterval !== 'undefined') setInterval(() => {
+  if (!document.hidden || intent !== 'play' || !active || active.kind !== 'youtube') return
+  const s = usePlayer.getState(); if (s.status === 'playing' && !s.videoLive) void active.play().catch(() => {})
+}, 3000)
 
 /** A silent, looping audio track. While a streamed song plays it makes the phone treat this page as an active media player, so the
  *  lock-screen / notification controls stay available and the page isn't put to sleep. */
@@ -97,9 +102,9 @@ export const usePlayer = create<PlayerState>((set, get) => {
       if (st === 'playing') set({ status: 'playing', error: null, videoLive: true })
       else if (st === 'paused') {
         set({ videoLive: false })
-        if (intent === 'play' && recentlyHidden() && get().status === 'playing') {      // paused by the phone going to the background
-          if (Date.now() - resumeWindow > 10_000) { resumeWindow = Date.now(); resumeTries = 0 }
-          if (resumeTries++ < 3) { void active?.play().catch(() => {}); return }
+        if (intent === 'play' && recentlyHidden() && get().status === 'playing') {      // paused by the phone / YouTube going to the background
+          if (Date.now() - resumeWindow > 60_000) { resumeWindow = Date.now(); resumeTries = 0 }
+          if (resumeTries++ < 30) { const me = seq; setTimeout(() => { if (me === seq && intent === 'play') void active?.play().catch(() => {}) }, Math.min(1500, 150 * resumeTries)); return }
         }
         set((s) => (s.status === 'loading' ? s : { status: 'paused' }))
       }
@@ -181,7 +186,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
       const s = get()
       if (s.index < 0 && s.queue.length) return startAt(0)
       if (s.status === 'error' && s.queue[s.index]) return startAt(s.index)
-      intent = 'play'
+      intent = 'play'; resumeTries = 0; resumeWindow = Date.now()
       if (!active) return
       try { await active.play(); set({ status: 'playing', error: null }) } catch (e) { set({ error: e instanceof Error ? e.message : 'Could not resume.' }) }
       syncMediaSession()

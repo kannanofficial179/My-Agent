@@ -127,6 +127,10 @@ export function Shell({ children }: { children: ReactNode }) {
   useEffect(() => { void startAgent() }, [])
   useRegisterSW({ onOfflineReady() { notify({ title: 'Ready for offline use', body: 'Everything is cached on this device, including the chess engine.', kind: 'success' }) } })
   useEffect(() => { window.scrollTo(0, 0) }, [loc.pathname])
+  useEffect(() => {   // tapping a phone notification asks the open app to go to its page
+    const h = (e: MessageEvent) => { if (e.data?.type === 'hobbay-open' && typeof e.data.to === 'string') navigate(e.data.to) }
+    navigator.serviceWorker?.addEventListener('message', h); return () => navigator.serviceWorker?.removeEventListener('message', h)
+  }, [navigate])
   // Full screen is the default display mode. Browsers only allow it after a tap, so it starts on the first tap in the app.
   const displayMode = useApp((x) => x.settings.displayMode); const patchSettings = useApp((x) => x.patchSettings)
   useEffect(() => { try { if (!localStorage.getItem('gm-fs-default')) { localStorage.setItem('gm-fs-default', '1'); if (displayMode !== 'fullscreen') void patchSettings({ displayMode: 'fullscreen' }) } } catch { /* storage unavailable */ } }, [])   // eslint-disable-line react-hooks/exhaustive-deps

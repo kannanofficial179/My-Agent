@@ -6,6 +6,7 @@ import { DisplayModeSetting } from '@/components/DisplayMode'
 import { Moon, Sun } from 'lucide-react'
 import { Badge, Button, Card, Modal, PageHeader, Segmented } from '@/components/ui'
 import { useApp } from '@/store/app'
+import { enableSysNotify, sysNotifyState, sysNotify } from '@/lib/sysNotify'
 import { AccountCard } from '@/components/AccountCard'
 import { UpdateCard } from '@/components/UpdateCard'
 import { ProfileCard } from '@/components/ProfileCard'
@@ -92,6 +93,7 @@ export default function Settings() {
           <Toggle label="Piece animations" value={s.animations} onChange={(v) => set({ animations: v })} />
           <Toggle label="Reduce motion" desc="Minimise animations across the app." value={s.reducedMotion} onChange={(v) => set({ reducedMotion: v })} />
         </Card>
+        <PhoneNotifications />
         <Card className="divide-y divide-line">
           <h2 className="pb-3 text-xl font-semibold">Sound &amp; play</h2>
           <Toggle label="Sound effects" desc="Generated on-device; no audio files." value={s.sound} onChange={(v) => set({ sound: v })} />
@@ -153,5 +155,21 @@ export default function Settings() {
         <div className="mt-4 flex justify-end gap-2"><Button onClick={() => setWipe(false)}>Cancel</Button><Button variant="danger" onClick={async () => { await wipeAll(); localStorage.clear(); location.hash = '#/'; location.reload() }}>Delete everything</Button></div>
       </Modal>
     </div>
+  )
+}
+
+function PhoneNotifications() {
+  const [state, setState] = useState(sysNotifyState())
+  const label = { granted: 'On', denied: 'Blocked', default: 'Off', unsupported: 'Not supported' }[state]
+  return (
+    <Card className="space-y-2">
+      <h2 className="text-xl font-semibold">Phone notifications</h2>
+      <p className="text-sm text-muted">Alarms, reminders and timers also show in your phone’s notification shade when Hobbay is in the background or the screen is off. Inside the app you see the in-app banner instead. They are sent by the app itself, so they only arrive while Hobbay is still running in the background — Android may stop it if you swipe it away or use battery saver.</p>
+      <div className="flex flex-wrap items-center gap-3"><Badge>{label}</Badge>
+        {state !== 'granted' && state !== 'unsupported' && <Button onClick={async () => setState(await enableSysNotify())}>Allow notifications</Button>}
+        {state === 'granted' && <Button variant="ghost" onClick={() => { setTimeout(() => void sysNotify('Hobbay', 'Phone notifications are working.'), 4000) }}>Test (switch apps for 4 s)</Button>}
+        {state === 'denied' && <span className="text-xs text-muted">Allow Hobbay in Android Settings → Apps → Hobbay → Notifications.</span>}
+      </div>
+    </Card>
   )
 }

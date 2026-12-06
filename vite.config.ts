@@ -49,6 +49,7 @@ export default defineConfig({
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
         navigateFallback: 'index.html',
         cleanupOutdatedCaches: true,
+        importScripts: ['sw-extra.js'],
       },
     }),
   ],
