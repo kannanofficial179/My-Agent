@@ -236,7 +236,7 @@ function smallTalkReply(talk: string | undefined, now: Date): Reply {
     case 'who': return say('I’m Hobbay, your personal assistant. I live inside this app and can manage your notes, tasks, reminders and calendar, play chess with you, open games, control your music and run automations. Say “what can you do?” for the full list.', { chips })
     case 'creator': return say('I was built into this app as your personal assistant. I run on your device, so your notes and tasks stay yours.', { chips })
     case 'joke': return say(pick(JOKES), { chips: chipsFor('Another joke', 'Let’s play chess') })
-    case 'time': return say(`It’s ${now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`, { chips })
+    case 'time': return say(`It’s ${now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true })}.`, { chips })
     case 'date': return say(`Today is ${now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}.`, { chips })
     case 'bye': return say(pick(['Goodbye! Come back any time. 👋', 'See you soon!', 'Take care — I’ll be here.']))
     case 'compliment': return say(pick(['Thank you, that’s kind! 😊', 'Glad I could help!', 'You’re making my day.']), { chips })

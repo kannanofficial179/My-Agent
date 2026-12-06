@@ -143,7 +143,7 @@ export default function Settings() {
 
       <Modal open={!!pending} onClose={() => setPending(null)} title="Restore backup" wide>
         {pending && <div className="space-y-4">
-          <p className="text-sm text-muted">Backup created {new Date(pending.summary.exportedAt).toLocaleString()}. It contains:</p>
+          <p className="text-sm text-muted">Backup created {new Date(pending.summary.exportedAt).toLocaleString([], { hour12: true })}. It contains:</p>
           <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">{Object.entries(pending.summary.counts).filter(([, n]) => n > 0).map(([k, n]) => <div key={k} className="flex justify-between rounded-lg bg-surface-2 px-3 py-1.5"><span className="text-muted">{k}</span><b>{n}</b></div>)}</div>
           <Segmented value={mode} onChange={setMode} label="Restore mode" options={[{ value: 'merge', label: 'Merge with current data' }, { value: 'replace', label: 'Replace current data' }]} />
           <div className={mode === 'replace' ? 'flex gap-2 rounded-xl bg-bad/10 p-3 text-sm text-bad' : 'rounded-2xl bg-surface-2 p-3 text-sm text-muted'}>{mode === 'replace' ? <><AlertTriangle size={16} className="mt-0.5 shrink-0" />Warning: this deletes everything currently stored on this device and replaces it with the backup. Export a backup first if you might need it.</> : 'Items in the backup overwrite items with the same ID; everything else is kept.'}</div>

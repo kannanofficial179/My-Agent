@@ -5,6 +5,8 @@ export interface Block { title: string; date: string; start: string; minutes: nu
 export interface DayPlan { date: string; label: string; blocks: Block[]; reminder?: { title: string; at: number }; pending: number; overdue: number; events: { title: string; start?: string }[]; notes: string[] }
 
 const toMin = (hhmm: string) => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m }
+/** 12-hour clock text for people ("9:00 AM"); fmtMin stays HH:MM for storage. */
+export const show12 = (m: number) => { const h = Math.floor(m / 60) % 24; return `${h % 12 || 12}:${String(m % 60).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}` }
 export const fmtMin = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
 
 /**
@@ -50,7 +52,7 @@ export function buildPlan(text: string, now: Date): DayPlan {
 export function describePlan(p: DayPlan): string {
   const lines: string[] = []
   lines.push(`Here’s what I see for ${p.label}: ${p.pending} pending task${p.pending === 1 ? '' : 's'}${p.overdue ? ` (${p.overdue} overdue)` : ''} and ${p.events.length} calendar event${p.events.length === 1 ? '' : 's'}${p.events.length ? ` (${p.events.map((e) => `${e.start ? `${e.start} ` : ''}${e.title}`).join(', ')})` : ''}.`)
-  if (p.blocks.length) { lines.push('', 'Suggested schedule:'); for (const b of p.blocks) lines.push(`• ${b.start}–${fmtMin(toMin(b.start) + b.minutes)}  ${b.title}`) }
+  if (p.blocks.length) { lines.push('', 'Suggested schedule:'); for (const b of p.blocks) lines.push(`• ${show12(toMin(b.start))}–${show12(toMin(b.start) + b.minutes)}  ${b.title}`) }
   else lines.push('', 'You have nothing pending to schedule — enjoy the free time, or tell me what you’d like to do.')
   if (p.reminder) lines.push(`• 06:30 PM  Reminder: ${p.reminder.title}`)
   for (const n of p.notes) lines.push('', n)

@@ -82,7 +82,7 @@ export default function Games() {
                     {g.analysis && <Badge tone="accent"><Microscope size={11} />Analysed</Badge>}
                     {opp?.levelId && <Badge>Level {opp.levelId}</Badge>}
                   </div>
-                  <div className="text-xs text-muted">{new Date(g.updatedAt).toLocaleString()} · {g.sans.length} plies · {g.status === 'finished' ? reasonText(g.reason, g.result) : 'In progress'}{g.ratingDelta !== undefined && ` · rating ${g.ratingDelta >= 0 ? '+' : ''}${g.ratingDelta}`}</div>
+                  <div className="text-xs text-muted">{new Date(g.updatedAt).toLocaleString([], { hour12: true })} · {g.sans.length} plies · {g.status === 'finished' ? reasonText(g.reason, g.result) : 'In progress'}{g.ratingDelta !== undefined && ` · rating ${g.ratingDelta >= 0 ? '+' : ''}${g.ratingDelta}`}</div>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {g.status === 'active' ? <Button size="sm" variant="gold" icon={<Play size={14} />} onClick={() => nav(g.mode === 'ai' ? '/play' : '/versus')}>Continue</Button> : null}

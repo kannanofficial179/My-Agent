@@ -124,7 +124,7 @@ function whatsOn(th: ThParse, l: RLang, st: Style, nowZ: Date): Reply {
   const lines: string[] = []
   for (const tk of pa.tasks.filter((x) => !x.done && (x.due === day || (day === today && !!x.due && x.due < today)))) lines.push(`☐ ${tk.title}${tk.due && tk.due < day ? ' (overdue)' : ''}`)
   for (const e of pa.events.filter((x) => x.date === day).sort((a, b) => (a.start ?? '').localeCompare(b.start ?? ''))) lines.push(`📅 ${e.start ? `${e.start} ` : ''}${e.title}`)
-  for (const r of pa.reminders.filter((x) => !x.done && dateKey(toZoned(new Date(x.at), useApp.getState().settings.timezone)) === day).sort((a, b) => a.at - b.at)) lines.push(`⏰ ${toZoned(new Date(r.at), useApp.getState().settings.timezone).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })} ${r.title}`)
+  for (const r of pa.reminders.filter((x) => !x.done && dateKey(toZoned(new Date(x.at), useApp.getState().settings.timezone)) === day).sort((a, b) => a.at - b.at)) lines.push(`⏰ ${toZoned(new Date(r.at), useApp.getState().settings.timezone).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })} ${r.title}`)
   if (!lines.length) return reply(T(l, st, 'nothingOn', { when: phrase }), { chips: l === 'en' ? ['Add a task'] : ['Task add pannu'] })
   return reply(`${T(l, st, 'whatsOn', { when: phrase })}\n${lines.join('\n')}`, { cards: [{ kind: 'tasks', title: day === today ? 'Today' : day === addDays(today, 1) ? 'Tomorrow' : day, lines, link: '/' }] })
 }

@@ -204,7 +204,7 @@ export const startSleepTimer = defineAction({
     if (p.kind === 'time') {
       const endsAt = p.atHour !== undefined ? clockMs(p.atHour, p.atMinute ?? 0) : undefined; if (!endsAt && !p.minutes) return fail('How long should I keep playing — for example “30 minutes”?')
       const t = sl.start('time', p.minutes, { endsAt }); const rem = fmtRemaining((t.endsAt ?? 0) - Date.now())
-      return ok(`Sleep timer set — music stops in ${rem}${endsAt ? ` (at ${new Date(endsAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })})` : ''} with a fade-out. It counts down even when paused.`, { data: { endsAt: t.endsAt }, card: card('Sleep timer', [`Stops in ${rem}`]) })
+      return ok(`Sleep timer set — music stops in ${rem}${endsAt ? ` (at ${new Date(endsAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true })})` : ''} with a fade-out. It counts down even when paused.`, { data: { endsAt: t.endsAt }, card: card('Sleep timer', [`Stops in ${rem}`]) })
     }
     if (!P().current()) return fail(p.kind === 'track' ? 'Nothing is playing, so there is no song to stop after.' : 'Nothing is queued yet.')
     sl.start(p.kind); return ok(p.kind === 'track' ? 'I’ll stop after this song.' : 'I’ll stop when the queue finishes.', { data: { kind: p.kind } })

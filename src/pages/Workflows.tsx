@@ -25,7 +25,7 @@ function RunCard({ r }: { r: WorkflowRun }) {
   const def = r.def; const active = ['running', 'waiting', 'paused'].includes(r.status)
   return (
     <Card className="p-4" data-testid="run-card">
-      <div className="flex flex-wrap items-center gap-2"><div className="min-w-0 flex-1"><div className="truncate font-semibold">{r.workflowName}</div><div className="text-[12px] text-muted">{new Date(r.startedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })} · {r.trigger}</div></div><Badge tone={RUN_TONE[r.status]}>{r.status}</Badge></div>
+      <div className="flex flex-wrap items-center gap-2"><div className="min-w-0 flex-1"><div className="truncate font-semibold">{r.workflowName}</div><div className="text-[12px] text-muted">{new Date(r.startedAt).toLocaleString([], { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true })} · {r.trigger}</div></div><Badge tone={RUN_TONE[r.status]}>{r.status}</Badge></div>
       <ol className="mt-3 space-y-1.5" aria-label="Step timeline">
         {r.steps.map((s) => (
           <li key={s.stepId} className="flex items-start gap-2 text-[13px]"><span className="mt-0.5">{STEP_ICON[s.status]}</span>
@@ -76,7 +76,7 @@ function WorkflowCard({ w, onEdit }: { w: Workflow; onEdit: (w: Workflow) => voi
     <Card className="p-4" data-testid="workflow-card">
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1"><div className="truncate text-[16px] font-semibold">{w.name}</div><div className="text-[12.5px] text-muted">{describeTrigger(w.trigger)}</div>
-          <div className="mt-1 text-[12px] text-muted">{w.steps.length} step{w.steps.length === 1 ? '' : 's'}{w.nextRunAt && w.enabled ? ` · next ${new Date(w.nextRunAt).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}` : ''}{w.lastRunAt ? ` · last ${w.lastStatus ?? 'ran'}` : ''}</div></div>
+          <div className="mt-1 text-[12px] text-muted">{w.steps.length} step{w.steps.length === 1 ? '' : 's'}{w.nextRunAt && w.enabled ? ` · next ${new Date(w.nextRunAt).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit', hour12: true })}` : ''}{w.lastRunAt ? ` · last ${w.lastStatus ?? 'ran'}` : ''}</div></div>
         <label className="flex shrink-0 cursor-pointer items-center gap-2 text-[12px] text-muted"><input type="checkbox" role="switch" aria-label={`${w.enabled ? 'Disable' : 'Enable'} ${w.name}`} checked={w.enabled} onChange={(e) => void engine.setEnabled(w.id, e.target.checked)} className="peer sr-only" />
           <span className="relative h-6 w-11 rounded-full bg-surface-3 transition peer-checked:bg-accent peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-accent after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow after:transition peer-checked:after:translate-x-5" /></label></div>
       <ol className="mt-2.5 space-y-0.5 text-[13px] text-muted">{w.steps.map((s, i) => <li key={s.id} className="truncate">{i + 1}. {s.label ?? s.action}</li>)}</ol>

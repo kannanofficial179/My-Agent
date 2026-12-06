@@ -5,7 +5,7 @@ import { newId } from '@/lib/game'
 import { useApp } from '@/store/app'
 import { bus } from '@/agent/bus'
 import { bumpDaily } from '@/db/db'
-import { initialFiredKey, acknowledgeAlarm, acknowledgeReminder, alarmState, focusElapsed, focusFinished, pauseFocus, resumeFocus, snoozeAlarm, reminderDue, type ActiveFocus } from './logic'
+import { initialFiredKey, acknowledgeAlarm, acknowledgeReminder, alarmState, fmtClockTime, focusElapsed, focusFinished, pauseFocus, resumeFocus, snoozeAlarm, reminderDue, type ActiveFocus } from './logic'
 
 export interface Ring { key: string; kind: 'alarm' | 'reminder' | 'focus'; id: string; title: string; subtitle: string }
 const LS_FOCUS = 'gm-focus'
@@ -142,7 +142,7 @@ export const usePA = create<PAState>((set, get) => {
 
     tick(nowDate = new Date()) {
       const { alarms, reminders, active } = get()
-      for (const a of alarms) if (alarmState(a, nowDate) === 'due') ring({ kind: 'alarm', id: a.id, title: a.label || 'Alarm', subtitle: `It’s ${a.time}` })
+      for (const a of alarms) if (alarmState(a, nowDate) === 'due') ring({ kind: 'alarm', id: a.id, title: a.label || 'Alarm', subtitle: `It’s ${fmtClockTime(a.time)}` })
       for (const r of reminders) if (reminderDue(r, nowDate)) ring({ kind: 'reminder', id: r.id, title: r.title, subtitle: 'Reminder' })
       if (active && focusFinished(active, nowDate.getTime())) { void get().endFocus(true); ring({ kind: 'focus', id: String(active.startedAt), title: 'Focus session complete', subtitle: `${Math.round(active.plannedMs / 60000)} minutes — time for a break.` }) }
     },

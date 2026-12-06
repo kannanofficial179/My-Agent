@@ -67,7 +67,7 @@ export async function buildDailySummary(): Promise<{ text: string; lines: string
   const events = pa().events.filter((e) => e.date === today)
   const lines = [
     t.open.length + t.overdue.length ? `Tasks: ${[...t.overdue, ...t.open].slice(0, 5).map((x) => x.title).join(' · ')}` : 'Tasks: nothing due today',
-    rem.length ? `Reminders: ${rem.map((r) => `${r.title} (${new Date(r.at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })})`).join(' · ')}` : 'Reminders: none upcoming',
+    rem.length ? `Reminders: ${rem.map((r) => `${r.title} (${new Date(r.at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit', hour12: true })})`).join(' · ')}` : 'Reminders: none upcoming',
     events.length ? `Schedule: ${events.map((e) => `${e.start ? fmtClockTime(e.start) + ' ' : ''}${e.title}`).join(' · ')}` : 'Schedule: no events today',
   ]
   return { text: `Here's your day:\n${lines.join('\n')}`, lines }

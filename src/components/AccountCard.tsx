@@ -34,7 +34,7 @@ export function AccountCard() {
             {user.photo ? <img src={user.photo} alt="" referrerPolicy="no-referrer" className="h-11 w-11 rounded-full" /> : <div className="grid h-11 w-11 place-items-center rounded-full bg-surface-2"><UserRound size={20} /></div>}
             <div className="min-w-0"><div className="truncate font-medium">{user.name}</div><div className="truncate text-sm text-muted">{user.email}</div></div>
           </div>
-          <p className="text-sm text-muted" role="status">{syncing ? 'Syncing…' : status === 'error' ? '' : lastSyncedAt ? `Last saved to the cloud ${new Date(lastSyncedAt).toLocaleString()}. It updates automatically.` : 'Not synced yet.'}</p>
+          <p className="text-sm text-muted" role="status">{syncing ? 'Syncing…' : status === 'error' ? '' : lastSyncedAt ? `Last saved to the cloud ${new Date(lastSyncedAt).toLocaleString([], { hour12: true })}. It updates automatically.` : 'Not synced yet.'}</p>
           {status === 'error' && message && <p role="alert" className="rounded-xl bg-bad/10 p-3 text-sm text-bad">{message}</p>}
           <div className="flex flex-wrap gap-2">
             <Button variant="primary" onClick={() => void run('push')} disabled={syncing} icon={syncing ? <Loader2 size={16} className="animate-spin" /> : <RefreshCw size={16} />}>Sync now</Button>

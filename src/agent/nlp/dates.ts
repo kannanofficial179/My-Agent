@@ -127,5 +127,5 @@ export function parseTimeAnswer(text: string, now: Date, hint?: PartOfDay): Pars
 export const fmtWhen = (d: Date, now: Date) => {
   const k = dateKey(d), t = dateKey(now)
   const day = k === t ? 'today' : k === addDays(t, 1) ? 'tomorrow' : d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' })
-  return `${day} at ${d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
+  return `${day} at ${d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true })}`
 }

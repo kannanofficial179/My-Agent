@@ -50,7 +50,7 @@ export function Greeting({ onAction }: { onAction: (a: (typeof ACTIONS)[number][
       <h1 className="text-[21px] font-semibold leading-tight tracking-tight sm:text-[30px]">{h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'}, {profile.name}</h1>
       <div className="mt-1 flex items-baseline justify-between gap-3">
         <p className="text-[13px] text-muted">{now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
-        <div className="shrink-0 text-[24px] font-light leading-none tracking-tight tabular-nums sm:text-[34px]" aria-label="Current time">{now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
+        <div className="shrink-0 text-[24px] font-light leading-none tracking-tight tabular-nums sm:text-[34px]" aria-label="Current time">{now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true })}</div>
       </div>
       <p className="mt-2 text-[13px] text-muted">{msg}</p>
       <div className="hide-scrollbar -mx-1 mt-3 overflow-x-auto px-1 pb-0.5">
@@ -138,7 +138,7 @@ export function UpcomingReminders({ onAdd }: { onAdd: () => void }) {
         <ul className="space-y-0.5">
           {list.map((r) => { const d = new Date(r.at); const overdue = r.at <= now.getTime(); return (
             <li key={r.id} className="flex items-center gap-1 rounded-xl px-1 py-1.5">
-              <div className="min-w-0 flex-1"><div className="truncate text-[14px]">{r.title}</div><div className={cx('text-xs', overdue ? 'text-bad' : 'text-muted')}>{overdue ? 'Due now · ' : ''}{relativeDay(dateKey(d), dateKey(now))}, {d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}{r.repeat !== 'none' ? ` · ${r.repeat}` : ''}</div></div>
+              <div className="min-w-0 flex-1"><div className="truncate text-[14px]">{r.title}</div><div className={cx('text-xs', overdue ? 'text-bad' : 'text-muted')}>{overdue ? 'Due now · ' : ''}{relativeDay(dateKey(d), dateKey(now))}, {d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true })}{r.repeat !== 'none' ? ` · ${r.repeat}` : ''}</div></div>
               <button className={iconBtn} aria-label={`Complete reminder: ${r.title}`} onClick={() => void usePA.getState().completeReminder(r.id)}><Check size={15} /></button>
               <button className={iconBtn} aria-label={`Delete reminder: ${r.title}`} onClick={() => void usePA.getState().deleteReminder(r.id)}><Trash2 size={14} /></button>
             </li>) })}

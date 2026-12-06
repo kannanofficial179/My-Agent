@@ -14,7 +14,7 @@ export function relativeDay(k: string, today: string): string {
   if (n === -1) return 'Yesterday'
   return n > 0 ? `in ${n} days` : `${-n} days ago`
 }
-export const fmtClockTime = (t: string) => { const [h, m] = t.split(':').map(Number); const d = new Date(2000, 0, 1, h, m); return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) }
+export const fmtClockTime = (t: string) => { const [h, m] = t.split(':').map(Number); const d = new Date(2000, 0, 1, h, m); return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true }) }
 export const timeKey = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`
 
 // ---------- tasks ----------

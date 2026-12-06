@@ -54,7 +54,7 @@ const TA_PART: Record<string, string> = { morning: 'காலை', afternoon: '�
 /** "Naalaikku morning 8:00 AM" / "tomorrow morning at 8:00 AM". `at` and `now` must be in the same (zoned) frame. */
 export function whenPhrase(l: RLang, at: Date, now: Date): string {
   const k = dateKey(at), t = dateKey(now)
-  const time = at.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+  const time = at.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })
   const part = PART(at.getHours())
   const abs = at.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
   if (l === 'en') return `${k === t ? 'today' : k === addDays(t, 1) ? 'tomorrow' : abs} ${part} at ${time}`

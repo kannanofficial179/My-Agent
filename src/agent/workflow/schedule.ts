@@ -20,7 +20,7 @@ export function describeTrigger(t: WorkflowTrigger): string {
   switch (t.type) {
     case 'manual': return 'Run manually'
     case 'event': return `When ${t.event.replace('.', ' ')}`
-    case 'once': return `Once on ${new Date(t.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}`
-    case 'schedule': return `${!t.days.length || t.days.length === 7 ? 'Every day' : t.days.map((d) => DAY[d]).join(', ')} at ${t.time}${t.tz ? ` (${t.tz})` : ''}`
+    case 'once': return `Once on ${new Date(t.at).toLocaleString([], { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true })}`
+    case 'schedule': return `${!t.days.length || t.days.length === 7 ? 'Every day' : t.days.map((d) => DAY[d]).join(', ')} at ${new Date(2000, 0, 1, Number(t.time.split(':')[0]), Number(t.time.split(':')[1])).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true })}${t.tz ? ` (${t.tz})` : ''}`
   }
 }
