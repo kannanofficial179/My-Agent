@@ -1,0 +1,117 @@
+import type { Track } from '@/db/types'
+import { getAudioBlob } from './library'
+import { youtubeErrorMessage } from './youtube'
+
+export type BackendState = 'playing' | 'paused' | 'buffering' | 'ended'
+export interface Handlers {
+  time(ms: number, durationMs?: number): void
+  state(s: BackendState): void
+  error(message: string): void
+}
+export interface Backend {
+  readonly kind: 'local' | 'youtube'
+  load(track: Track, startMs?: number): Promise<void>
+  play(): Promise<void>
+  pause(): void
+  seek(ms: number): void
+  setVolume(v: number): void
+  release(): void
+}
+export type BackendFactory = (h: Handlers) => Backend
+
+// ---------------------------------------------------------------- local audio (HTMLAudioElement)
+export function createLocalBackend(h: Handlers): Backend {
+  const a = new Audio()
+  a.preload = 'auto'
+  let url: string | null = null
+  const dur = () => (Number.isFinite(a.duration) ? Math.round(a.duration * 1000) : undefined)
+  a.addEventListener('timeupdate', () => h.time(Math.round(a.currentTime * 1000), dur()))
+  a.addEventListener('durationchange', () => h.time(Math.round(a.currentTime * 1000), dur()))
+  a.addEventListener('playing', () => h.state('playing'))
+  a.addEventListener('pause', () => { if (!a.ended) h.state('paused') })
+  a.addEventListener('waiting', () => h.state('buffering'))
+  a.addEventListener('ended', () => h.state('ended'))
+  a.addEventListener('error', () => h.error('This audio file could not be played. It may be damaged or in a format this browser can’t decode.'))
+  const free = () => { if (url) { URL.revokeObjectURL(url); url = null } }
+  return {
+    kind: 'local',
+    async load(t, startMs = 0) {
+      const blob = await getAudioBlob(t)
+      if (!blob) throw new Error('The audio file for this track is not on this device (for example after restoring a backup). Please import it again.')
+      free(); url = URL.createObjectURL(blob); a.src = url
+      if (startMs > 0) a.currentTime = startMs / 1000
+    },
+    async play() { await a.play() },
+    pause() { a.pause() },
+    seek(ms) { a.currentTime = Math.max(0, ms / 1000) },
+    setVolume(v) { a.volume = Math.min(1, Math.max(0, v)) },
+    release() { a.pause(); a.removeAttribute('src'); try { a.load() } catch { /* jsdom */ } free() },
+  }
+}
+
+// ---------------------------------------------------------------- YouTube (official IFrame Player API)
+interface YTPlayer {
+  playVideo(): void; pauseVideo(): void; seekTo(s: number, allowSeekAhead: boolean): void; setVolume(v: number): void
+  getCurrentTime(): number; getDuration(): number; destroy(): void
+  loadVideoById(o: { videoId: string; startSeconds?: number }): void
+  loadPlaylist(o: { listType: 'playlist'; list: string; index?: number }): void
+}
+interface YTNamespace { Player: new (el: string | HTMLElement, o: Record<string, unknown>) => YTPlayer; PlayerState: { ENDED: 0; PLAYING: 1; PAUSED: 2; BUFFERING: 3 } }
+declare global { interface Window { YT?: YTNamespace; onYouTubeIframeAPIReady?: () => void } }
+
+let apiPromise: Promise<YTNamespace> | null = null
+/** Loads https://www.youtube.com/iframe_api (YouTube's official script) the first time a YouTube track plays. */
+export function loadYouTubeApi(): Promise<YTNamespace> {
+  if (window.YT?.Player) return Promise.resolve(window.YT)
+  return (apiPromise ??= new Promise<YTNamespace>((resolve, reject) => {
+    const prev = window.onYouTubeIframeAPIReady
+    window.onYouTubeIframeAPIReady = () => { prev?.(); resolve(window.YT!) }
+    const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; s.async = true
+    s.onerror = () => { apiPromise = null; reject(new Error('YouTube’s player could not be loaded. YouTube tracks need an internet connection.')) }
+    document.head.appendChild(s)
+  }))
+}
+
+export const YT_HOST_ID = 'gm-youtube-player'
+
+export function createYouTubeBackend(h: Handlers): Backend {
+  let player: YTPlayer | null = null
+  let timer: ReturnType<typeof setInterval> | null = null
+  let volume = 80
+  const poll = () => { if (player) { try { h.time(Math.round(player.getCurrentTime() * 1000), Math.round(player.getDuration() * 1000) || undefined) } catch { /* not ready */ } } }
+  const startPoll = () => { if (!timer) timer = setInterval(poll, 500) }
+  const stopPoll = () => { if (timer) { clearInterval(timer); timer = null } }
+  const onState = (e: { data: number }) => {
+    const S = window.YT!.PlayerState
+    if (e.data === S.PLAYING) { startPoll(); h.state('playing') } else if (e.data === S.PAUSED) { stopPoll(); poll(); h.state('paused') }
+    else if (e.data === S.BUFFERING) h.state('buffering'); else if (e.data === S.ENDED) { stopPoll(); h.state('ended') }
+  }
+  return {
+    kind: 'youtube',
+    async load(t, startMs = 0) {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new Error('YouTube tracks need an internet connection. Your local music still plays offline.')
+      const YT = await loadYouTubeApi()
+      const host = document.getElementById(YT_HOST_ID)
+      if (!host) throw new Error('The YouTube player must stay visible to play. Open the player and try again.')
+      const start = Math.floor(startMs / 1000)
+      if (player) {
+        if (t.ytVideoId) player.loadVideoById({ videoId: t.ytVideoId, startSeconds: start })
+        else if (t.ytListId) player.loadPlaylist({ listType: 'playlist', list: t.ytListId })
+        return
+      }
+      await new Promise<void>((resolve) => {
+        const vars: Record<string, unknown> = { playsinline: 1, rel: 0, autoplay: 1, start, origin: window.location.origin }
+        if (!t.ytVideoId && t.ytListId) { vars.listType = 'playlist'; vars.list = t.ytListId } else if (t.ytListId) { vars.list = t.ytListId }
+        player = new YT.Player(host, {
+          width: '100%', height: '100%', videoId: t.ytVideoId, playerVars: vars,
+          events: { onReady: () => { try { player?.setVolume(volume) } catch { /* */ } resolve() }, onStateChange: onState, onError: (e: { data: number }) => h.error(youtubeErrorMessage(e.data)) },
+        })
+      })
+    },
+    async play() { player?.playVideo() },
+    pause() { player?.pauseVideo() },
+    seek(ms) { player?.seekTo(ms / 1000, true) },
+    setVolume(v) { volume = Math.round(Math.min(1, Math.max(0, v)) * 100); try { player?.setVolume(volume) } catch { /* */ } },
+    release() { stopPoll(); try { player?.pauseVideo(); player?.destroy() } catch { /* */ } player = null },
+  }
+}

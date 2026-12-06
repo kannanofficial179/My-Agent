@@ -1,0 +1,51 @@
+import { ACTIONS } from './actions/registry'
+import type { Outcome } from './actions/types'
+import { logAction } from './storage'
+
+export interface RunOptions {
+  source?: 'chat' | 'workflow' | 'voice'
+  /** The user explicitly confirmed this exact action. Required for high-risk actions. */
+  confirmed?: boolean
+}
+
+/**
+ * Parameter validation → permission/risk check → execution → independent verification → audit log.
+ * A result is only `ok` when the application itself confirms the effect.
+ */
+export async function runAction(name: string, rawParams: unknown, opts: RunOptions = {}): Promise<Outcome> {
+  const source = opts.source ?? 'chat'
+  const def = ACTIONS[name]
+  if (!def) return { status: 'unknown_action', message: `I don't have an action called “${name}”.` }
+
+  const parsed = def.schema.safeParse(rawParams ?? {})
+  if (!parsed.success) {
+    const msg = parsed.error.issues.map((i) => i.message).join('; ')
+    await logAction({ action: name, risk: def.risk, ok: false, params: safe(rawParams), message: `invalid: ${msg}`, source })
+    return { status: 'invalid', message: msg || 'Some details are missing or invalid.' }
+  }
+  const params = parsed.data
+
+  if (def.risk === 'high' && !opts.confirmed) {
+    return { status: 'needs_confirmation', action: name, params, message: def.confirmText ? def.confirmText(params) : `Do you want me to run “${name}”?` }
+  }
+
+  try {
+    const result = await def.run(params)
+    if (result.ok && def.verify) {
+      const verified = await def.verify(params, result)
+      if (!verified) {
+        await logAction({ action: name, risk: def.risk, ok: false, params: safe(params), message: 'verification failed', source })
+        return { status: 'failed', message: `I tried to ${def.description.toLowerCase().replace(/\.$/, '')}, but I couldn't confirm it worked.`, result }
+      }
+    }
+    await logAction({ action: name, risk: def.risk, ok: result.ok, params: safe(params), message: result.message, source })
+    return result.ok ? { status: 'ok', result } : { status: 'failed', message: result.message, result }
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e)
+    await logAction({ action: name, risk: def.risk, ok: false, params: safe(params), message: `error: ${message}`, source })
+    return { status: 'failed', message: `That didn't work: ${message}` }
+  }
+}
+
+/** Never log note bodies or other long free text. */
+function safe(p: unknown): string { try { return JSON.stringify(p, (_k, v) => (typeof v === 'string' && v.length > 80 ? `${v.slice(0, 80)}…` : v)).slice(0, 400) } catch { return '' } }

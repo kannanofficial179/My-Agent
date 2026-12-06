@@ -1,0 +1,150 @@
+import { memo, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { Link, useLocation } from 'react-router-dom'
+import { AnimatePresence, motion } from 'framer-motion'
+import { Bot, Check, ChevronRight, Clock3, History, Maximize2, Mic, MicOff, Minimize2, Plus, SendHorizontal, Settings2, Sparkles, Trash2, Volume2, VolumeX, WifiOff, X } from 'lucide-react'
+import { cx } from '@/components/ui'
+import { usePA } from '@/pa/store'
+import { useApp } from '@/store/app'
+import { usePlayer } from '@/music/player'
+import { dateKey } from '@/pa/logic'
+import { getActiveGame } from '@/db/db'
+import { useChat, type UiMessage } from './chatStore'
+import { isListening, speak, startListening, stopListening, stopSpeaking, sttSupported, ttsSupported } from '../voice'
+
+const ICON: Record<string, string> = { note: '📝', task: '✅', tasks: '✅', reminder: '⏰', reminders: '⏰', alarm: '⏰', event: '📅', focus: '🎯', game: '🎮', progress: '📊', navigation: '↗', search: '🔎', music: '🎵', workflow: '⚙️', knowledge: '💡', web: '🌐' }
+
+/** Gentle, non-intrusive suggestions built only from the user's real data. */
+function useSuggestions(): string[] {
+  const tasks = usePA((s) => s.tasks); const reminders = usePA((s) => s.reminders); const focus = usePA((s) => s.focus); const active = usePA((s) => s.active)
+  const [chess, setChess] = useState(false)
+  useEffect(() => { void getActiveGame().then((g) => setChess(!!g && g.mode === 'ai')).catch(() => {}) }, [])
+  return useMemo(() => {
+    const out: string[] = []; const today = dateKey(new Date())
+    const overdue = tasks.filter((t) => !t.done && t.due && t.due < today).length; const pending = tasks.filter((t) => !t.done).length
+    if (overdue) out.push(`Show my ${overdue} overdue task${overdue === 1 ? '' : 's'}`); else if (pending) out.push('Show my pending tasks')
+    if (reminders.some((r) => !r.done && r.at > Date.now() && r.at < Date.now() + 3600_000)) out.push('Show my upcoming reminders')
+    if (chess) out.push('Resume my chess game'); else out.push('Let’s play chess')
+    if (!active && !focus.some((f) => dateKey(new Date(f.startedAt)) === today)) out.push('Start a 25 minute focus session')
+    out.push('Play my favourite music')
+    return out.slice(0, 4)
+  }, [tasks, reminders, focus, active, chess])
+}
+
+const Bubble = memo(function Bubble({ m, last, onAnswer }: { m: UiMessage; last: boolean; onAnswer: (t: string) => void }) {
+  const mine = m.role === 'user'
+  const [shown, setShown] = useState(mine || !last || Date.now() - m.at > 2000 ? m.text.length : 0)
+  useEffect(() => {
+    if (shown >= m.text.length) return
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    if (reduce) { setShown(m.text.length); return }
+    const id = setInterval(() => setShown((n) => Math.min(m.text.length, n + Math.max(2, Math.ceil(m.text.length / 40)))), 16)
+    return () => clearInterval(id)
+  }, [shown, m.text.length])
+  return (
+    <div className={cx('flex flex-col gap-1.5', mine ? 'items-end' : 'items-start')}>
+      <div className={cx('max-w-[88%] whitespace-pre-wrap break-words rounded-[20px] px-3.5 py-2.5 text-[14.5px] leading-snug', mine ? 'rounded-br-md bg-ink text-bg' : cx('rounded-bl-md bg-surface-2 text-ink', m.failed && 'ring-1 ring-[#c4808f]/50'))}>
+        {m.text.slice(0, shown)}{shown < m.text.length && <span className="ml-0.5 inline-block h-3.5 w-[2px] animate-pulse bg-current align-middle" />}
+      </div>
+      {!mine && m.source && m.source !== 'local' && <div className="px-1 text-[10.5px] text-muted">{m.source === 'online' ? 'From the web (you allowed this)' : m.source === 'knowledge' ? 'Offline knowledge' : 'Done in the app'}</div>}
+      {m.cards?.map((c, i) => (
+        <div key={i} className={cx('w-full max-w-[88%] rounded-2xl border p-3', c.tone === 'warn' ? 'border-[#c4808f]/40 bg-[#c4808f]/8' : 'border-line bg-surface-1')}>
+          <div className="flex items-center gap-2 text-[13px] font-semibold"><span aria-hidden>{ICON[c.kind] ?? '•'}</span><span className="truncate">{c.title}</span>{c.tone === 'ok' && <Check size={13} className="ml-auto text-[#4f8a6a]" />}</div>
+          {c.lines?.length ? <ul className="mt-1.5 space-y-0.5 text-[12.5px] text-muted">{c.lines.slice(0, 6).map((l, j) => <li key={j} className="truncate">{l}</li>)}</ul> : null}
+          {c.link && (/^https?:/.test(c.link) ? <a href={c.link} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex items-center gap-0.5 text-[12.5px] font-medium text-accent">Open<ChevronRight size={13} /></a> : <Link to={c.link} onClick={() => useChat.getState().setView('closed')} className="mt-2 inline-flex items-center gap-0.5 text-[12.5px] font-medium text-accent">Open<ChevronRight size={13} /></Link>)}
+        </div>
+      ))}
+      {last && !mine && m.pendingConfirm && (
+        <div className="flex gap-2" role="group" aria-label="Confirm action"><button onClick={() => onAnswer('yes')} className="rounded-full bg-ink px-4 py-2 text-[13px] font-medium text-bg">Yes, do it</button><button onClick={() => onAnswer('no')} className="rounded-full bg-surface-2 px-4 py-2 text-[13px] font-medium">Cancel</button></div>
+      )}
+      {last && !mine && !m.pendingConfirm && m.chips?.length ? <div className="flex flex-wrap gap-1.5">{m.chips.map((c) => <button key={c} onClick={() => onAnswer(c)} className="rounded-full border border-line bg-surface-1 px-3 py-1.5 text-[12.5px] hover:bg-surface-2">{c}</button>)}</div> : null}
+    </div>
+  )
+})
+
+function Panel({ full }: { full: boolean }) {
+  const chat = useChat(); const online = typeof navigator === 'undefined' ? true : navigator.onLine
+  const { settings, patchSettings } = useApp(); const suggestions = useSuggestions()
+  const [text, setText] = useState(''); const [listening, setListening] = useState(false); const [voiceMsg, setVoiceMsg] = useState('')
+  const endRef = useRef<HTMLDivElement>(null); const inputRef = useRef<HTMLInputElement>(null)
+  useEffect(() => { void chat.open() }, [])   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { endRef.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }) }, [chat.messages.length, chat.typing])
+  useEffect(() => () => { stopListening(); stopSpeaking() }, [])
+  const submit = async (e?: FormEvent, override?: string) => {
+    e?.preventDefault(); const v = (override ?? text).trim(); if (!v) return
+    setText(''); setVoiceMsg(''); const r = await chat.send(v, override === undefined && listening ? 'voice' : 'chat')
+    if (r && settings.agentSpeak) speak(r.text, settings.agentLang)
+  }
+  const mic = () => {
+    if (isListening()) { stopListening(); setListening(false); return }
+    setVoiceMsg(''); setListening(true)
+    startListening({ lang: settings.agentLang, onText: (t, final) => { setText(t); if (final) { setListening(false); void submit(undefined, t) } }, onEnd: () => setListening(false), onError: (m) => { setVoiceMsg(m); setListening(false) } })
+  }
+  const last = chat.messages.length - 1
+  return (
+    <div className={cx('glass glass-strong flex flex-col overflow-hidden', full ? 'h-full w-full rounded-none' : 'h-[min(620px,78dvh)] w-[min(400px,calc(100vw-24px))] rounded-[26px] shadow-2xl')} role="dialog" aria-label="Grandmaster Assistant">
+      <header className="flex items-center gap-2 border-b border-line px-3.5 pb-2.5 pt-[max(10px,env(safe-area-inset-top))] sm:pt-2.5">
+        <div className="grid h-8 w-8 place-items-center rounded-xl bg-ink text-bg"><Sparkles size={15} /></div>
+        <div className="min-w-0 flex-1 leading-tight"><div className="text-[14.5px] font-semibold">Assistant</div>
+          <div className={cx('flex items-center gap-1 text-[11px]', online ? 'text-[#4f8a6a]' : 'text-[#b8913f]')} role="status">{online ? <><span className="h-1.5 w-1.5 rounded-full bg-current" />Works offline · on this device</> : <><WifiOff size={11} />Offline — everything local still works</>}</div></div>
+        <button onClick={() => void chat.newChat()} aria-label="New conversation" className="rounded-full p-2 text-muted hover:bg-surface-2 hover:text-ink"><Plus size={17} /></button>
+        <button onClick={() => chat.setHistoryOpen(!chat.historyOpen)} aria-label="Conversation history" aria-pressed={chat.historyOpen} className={cx('rounded-full p-2 hover:bg-surface-2', chat.historyOpen ? 'text-ink' : 'text-muted')}><History size={17} /></button>
+        {ttsSupported() && <button onClick={() => { void patchSettings({ agentSpeak: !settings.agentSpeak }); stopSpeaking() }} aria-label={settings.agentSpeak ? 'Mute spoken replies' : 'Speak replies aloud'} aria-pressed={settings.agentSpeak} className="rounded-full p-2 text-muted hover:bg-surface-2 hover:text-ink">{settings.agentSpeak ? <Volume2 size={17} /> : <VolumeX size={17} />}</button>}
+        <Link to="/settings" onClick={() => chat.setView('closed')} aria-label="Assistant settings" className="rounded-full p-2 text-muted hover:bg-surface-2 hover:text-ink"><Settings2 size={17} /></Link>
+        <button onClick={() => chat.setView(full ? 'panel' : 'full')} aria-label={full ? 'Shrink to panel' : 'Open full screen'} className="hidden rounded-full p-2 text-muted hover:bg-surface-2 hover:text-ink sm:block">{full ? <Minimize2 size={17} /> : <Maximize2 size={17} />}</button>
+        <button onClick={() => chat.setView('closed')} aria-label="Close assistant" className="rounded-full p-2 text-muted hover:bg-surface-2 hover:text-ink"><X size={18} /></button>
+      </header>
+
+      {chat.historyOpen ? (
+        <div className="flex-1 overflow-y-auto p-3" aria-label="Conversation history">
+          <div className="mb-2 flex items-center justify-between px-1"><h2 className="text-[13px] font-semibold">History</h2>{chat.history.length > 0 && <button onClick={() => { if (window.confirm('Delete all assistant conversations on this device?')) void chat.clearHistory() }} className="flex items-center gap-1 text-[12px] text-[#b4506a]"><Trash2 size={12} />Delete all</button>}</div>
+          {!settings.agentHistory && <p className="mb-2 rounded-xl bg-surface-2 p-2.5 text-[12.5px] text-muted">History is turned off — new conversations are not saved.</p>}
+          {chat.history.length ? <ul className="space-y-1">{chat.history.map((h) => <li key={h.id} className="flex items-center gap-1"><button onClick={() => void chat.openConversation(h.id)} className={cx('flex min-w-0 flex-1 items-center gap-2 rounded-xl px-3 py-2.5 text-left hover:bg-surface-2', h.id === chat.conversationId && 'bg-surface-2')}><Clock3 size={14} className="shrink-0 text-muted" /><span className="min-w-0"><span className="block truncate text-[14px]">{h.title}</span><span className="block text-[11px] text-muted">{new Date(h.updatedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</span></span></button><button onClick={() => void chat.removeConversation(h.id)} aria-label={`Delete conversation ${h.title}`} className="rounded-full p-2 text-muted hover:text-[#b4506a]"><Trash2 size={14} /></button></li>)}</ul> : <p className="px-1 text-[13px] text-muted">No saved conversations.</p>}
+        </div>
+      ) : (
+        <div className="flex-1 space-y-3 overflow-y-auto px-3.5 py-3" role="log" aria-live="polite" aria-label="Conversation">
+          {chat.messages.map((m, i) => <Bubble key={m.id} m={m} last={i === last} onAnswer={(t) => void submit(undefined, t)} />)}
+          {chat.typing && <div className="flex w-fit items-center gap-1 rounded-[20px] rounded-bl-md bg-surface-2 px-4 py-3" aria-label="Assistant is typing" role="status">{[0, 1, 2].map((i) => <i key={i} className="thinking-dot h-1.5 w-1.5 rounded-full bg-muted" style={{ animationDelay: `${i * 0.15}s` }} />)}</div>}
+          {chat.messages.length <= 1 && !chat.typing && <div className="flex flex-wrap gap-1.5 pt-1" aria-label="Suggestions">{suggestions.map((s) => <button key={s} onClick={() => void submit(undefined, s)} className="rounded-full border border-line bg-surface-1 px-3 py-1.5 text-[12.5px] hover:bg-surface-2">{s}</button>)}</div>}
+          <div ref={endRef} />
+        </div>
+      )}
+
+      {voiceMsg && <div role="alert" className="mx-3 mb-1 rounded-xl bg-[#c4808f]/12 px-3 py-1.5 text-[12px]">{voiceMsg}</div>}
+      <form onSubmit={(e) => void submit(e)} className="flex items-center gap-2 border-t border-line p-2.5 pb-[max(10px,env(safe-area-inset-bottom))]">
+        <input ref={inputRef} value={text} onChange={(e) => setText(e.target.value)} aria-label="Message the assistant" placeholder={listening ? 'Listening…' : 'Ask me anything about your app'} enterKeyHint="send" autoComplete="off" className="min-w-0 flex-1 rounded-full border border-line bg-bg px-4 py-2.5 text-[15px] outline-none focus:border-accent" />
+        {sttSupported() ? <button type="button" onClick={mic} aria-label={listening ? 'Stop listening' : 'Start voice input'} aria-pressed={listening} title="Voice input uses your browser’s speech service" className={cx('grid h-10 w-10 shrink-0 place-items-center rounded-full', listening ? 'animate-pulse bg-[#c4808f] text-white' : 'bg-surface-2 text-muted hover:text-ink')}>{listening ? <MicOff size={17} /> : <Mic size={17} />}</button> : null}
+        <button type="submit" aria-label="Send message" disabled={!text.trim()} className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-ink text-bg disabled:opacity-40"><SendHorizontal size={17} /></button>
+      </form>
+    </div>
+  )
+}
+
+/** Floating assistant button + compact panel (phones: bottom sheet) + full-screen chat. Mounted once in the Shell. */
+export function Assistant() {
+  const view = useChat((s) => s.view); const setView = useChat((s) => s.setView); const loc = useLocation()
+  const hasTrack = usePlayer((s) => !!s.queue[s.index])
+  const hidden = /^\/(welcome)$/.test(loc.pathname)
+  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && useChat.getState().view !== 'closed') setView('closed') }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [setView])
+  useEffect(() => { const h = () => setView('panel'); window.addEventListener('open-assistant', h); return () => window.removeEventListener('open-assistant', h) }, [setView])
+  if (hidden) return null
+  return (
+    <>
+      {view === 'closed' && (
+        <motion.button initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} whileTap={{ scale: 0.93 }} onClick={() => setView('panel')} aria-label="Open assistant"
+          className={cx('glass glass-strong fixed right-3 z-[57] grid h-12 w-12 place-items-center rounded-full text-ink shadow-lg lg:bottom-6 lg:right-6', hasTrack ? 'bottom-[calc(160px+env(safe-area-inset-bottom))] lg:bottom-[88px]' : 'bottom-[calc(96px+env(safe-area-inset-bottom))]')}>
+          <Bot size={21} strokeWidth={1.8} />
+        </motion.button>
+      )}
+      <AnimatePresence>
+        {view === 'panel' && (
+          <>
+            <motion.div key="scrim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[58] bg-black/20 sm:hidden" onClick={() => setView('closed')} />
+            <motion.div key="panel" initial={{ opacity: 0, y: 24, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 24, scale: 0.97 }} transition={{ type: 'spring', stiffness: 380, damping: 36 }}
+              className="fixed inset-x-3 bottom-[calc(12px+env(safe-area-inset-bottom))] z-[59] flex justify-center sm:inset-x-auto sm:bottom-6 sm:right-6"><Panel full={false} /></motion.div>
+          </>
+        )}
+        {view === 'full' && <motion.div key="full" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[70] bg-bg"><Panel full /></motion.div>}
+      </AnimatePresence>
+    </>
+  )
+}

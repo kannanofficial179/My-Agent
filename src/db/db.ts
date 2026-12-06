@@ -1,0 +1,255 @@
+import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
+import type {
+  DailyChallengeRow, GameRun, GameSave, GameStats, Note, Task, Reminder, Alarm, CalEvent, FocusSession, Conversation, ChatMessage, AgentActionLog, AgentContextRow, Workflow, WorkflowRun, Track, Playlist, PlayEvent, MusicFile,
+  AchievementRow, CoachMessage, DailyStats, GameAnalysis, GameRecord, LessonProgress,
+  OpeningProgress, Profile, PuzzleAttempt, PuzzleProgress, TrainingSession,
+} from './types'
+
+export const DB_NAME = 'grandmaster-ai'
+export const DB_VERSION = 5
+
+interface Schema extends DBSchema {
+  profile: { key: string; value: Profile }
+  settings: { key: string; value: unknown }
+  games: { key: string; value: GameRecord; indexes: { byUpdated: number; byStatus: string } }
+  analyses: { key: string; value: GameAnalysis & { gameId: string } }
+  puzzleProgress: { key: string; value: PuzzleProgress }
+  puzzleAttempts: { key: number; value: PuzzleAttempt; indexes: { byAt: number } }
+  training: { key: number; value: TrainingSession; indexes: { byAt: number } }
+  achievements: { key: string; value: AchievementRow }
+  openingProgress: { key: string; value: OpeningProgress }
+  lessonProgress: { key: string; value: LessonProgress }
+  coach: { key: number; value: CoachMessage; indexes: { byGame: string } }
+  daily: { key: string; value: DailyStats }
+  gameSaves: { key: string; value: GameSave; indexes: { byGame: string } }
+  gameRuns: { key: number; value: GameRun; indexes: { byGame: string } }
+  gameStats: { key: string; value: GameStats }
+  dailyChallenges: { key: string; value: DailyChallengeRow; indexes: { byDate: string } }
+  notes: { key: string; value: Note }
+  tasks: { key: string; value: Task }
+  reminders: { key: string; value: Reminder }
+  alarms: { key: string; value: Alarm }
+  events: { key: string; value: CalEvent; indexes: { byDate: string } }
+  focusSessions: { key: string; value: FocusSession }
+  conversations: { key: string; value: Conversation }
+  messages: { key: string; value: ChatMessage; indexes: { byConv: string } }
+  agentActions: { key: string; value: AgentActionLog }
+  agentContext: { key: string; value: AgentContextRow }
+  workflows: { key: string; value: Workflow }
+  workflowRuns: { key: string; value: WorkflowRun; indexes: { byWorkflow: string } }
+  tracks: { key: string; value: Track; indexes: { byAdded: number } }
+  playlists: { key: string; value: Playlist }
+  playHistory: { key: string; value: PlayEvent; indexes: { byAt: number } }
+  musicFiles: { key: string; value: MusicFile }
+}
+
+export type StoreName =
+  | 'profile' | 'settings' | 'games' | 'analyses' | 'puzzleProgress' | 'puzzleAttempts'
+  | 'training' | 'achievements' | 'openingProgress' | 'lessonProgress' | 'coach' | 'daily'
+  | 'gameSaves' | 'gameRuns' | 'gameStats' | 'dailyChallenges'
+  | 'notes' | 'tasks' | 'reminders' | 'alarms' | 'events' | 'focusSessions'
+  | 'conversations' | 'messages' | 'agentActions' | 'agentContext' | 'workflows' | 'workflowRuns'
+  | 'tracks' | 'playlists' | 'playHistory'
+/** Every persistent store, in a stable order. Used by backup/restore. */
+export const STORES: StoreName[] = [
+  'profile', 'settings', 'games', 'analyses', 'puzzleProgress', 'puzzleAttempts',
+  'training', 'achievements', 'openingProgress', 'lessonProgress', 'coach', 'daily',
+  'gameSaves', 'gameRuns', 'gameStats', 'dailyChallenges',
+  'notes', 'tasks', 'reminders', 'alarms', 'events', 'focusSessions',
+  'conversations', 'messages', 'agentActions', 'agentContext', 'workflows', 'workflowRuns',
+  'tracks', 'playlists', 'playHistory',
+]
+/** Stores whose rows carry no in-row key (key-value style). */
+const KV_STORES = new Set<StoreName>(['settings'])
+
+let dbp: Promise<IDBPDatabase<Schema>> | null = null
+
+export function getDb(): Promise<IDBPDatabase<Schema>> {
+  return (dbp ??= openDB<Schema>(DB_NAME, DB_VERSION, {
+    upgrade(db, oldVersion) {
+      if (oldVersion < 1) {
+      db.createObjectStore('profile', { keyPath: 'id' })
+      db.createObjectStore('settings')
+      const games = db.createObjectStore('games', { keyPath: 'id' })
+      games.createIndex('byUpdated', 'updatedAt')
+      games.createIndex('byStatus', 'status')
+      db.createObjectStore('analyses', { keyPath: 'gameId' })
+      db.createObjectStore('puzzleProgress', { keyPath: 'puzzleId' })
+      db.createObjectStore('puzzleAttempts', { keyPath: 'id', autoIncrement: true }).createIndex('byAt', 'at')
+      db.createObjectStore('training', { keyPath: 'id', autoIncrement: true }).createIndex('byAt', 'at')
+      db.createObjectStore('achievements', { keyPath: 'id' })
+      db.createObjectStore('openingProgress', { keyPath: 'id' })
+      db.createObjectStore('lessonProgress', { keyPath: 'id' })
+      db.createObjectStore('coach', { keyPath: 'id', autoIncrement: true }).createIndex('byGame', 'gameId')
+      db.createObjectStore('daily', { keyPath: 'day' })
+      }
+      if (oldVersion < 2) {
+        db.createObjectStore('gameSaves', { keyPath: 'key' }).createIndex('byGame', 'gameId')
+        db.createObjectStore('gameRuns', { keyPath: 'id', autoIncrement: true }).createIndex('byGame', 'gameId')
+        db.createObjectStore('gameStats', { keyPath: 'gameId' })
+        db.createObjectStore('dailyChallenges', { keyPath: 'key' }).createIndex('byDate', 'date')
+      }
+      if (oldVersion < 3) {
+        for (const n of ['notes', 'tasks', 'reminders', 'alarms', 'focusSessions'] as const) db.createObjectStore(n, { keyPath: 'id' })
+        db.createObjectStore('events', { keyPath: 'id' }).createIndex('byDate', 'date')
+      }
+      if (oldVersion < 4) {
+        db.createObjectStore('conversations', { keyPath: 'id' })
+        db.createObjectStore('messages', { keyPath: 'id' }).createIndex('byConv', 'conversationId')
+        db.createObjectStore('agentActions', { keyPath: 'id' }); db.createObjectStore('agentContext', { keyPath: 'key' })
+        db.createObjectStore('workflows', { keyPath: 'id' }); db.createObjectStore('workflowRuns', { keyPath: 'id' }).createIndex('byWorkflow', 'workflowId')
+      }
+      if (oldVersion < 5) {
+        db.createObjectStore('tracks', { keyPath: 'id' }).createIndex('byAdded', 'addedAt')
+        db.createObjectStore('playlists', { keyPath: 'id' })
+        db.createObjectStore('playHistory', { keyPath: 'id' }).createIndex('byAt', 'at')
+        db.createObjectStore('musicFiles', { keyPath: 'id' })
+      }
+    },
+  }))
+}
+
+/** Test helper: close and forget the connection. */
+export async function closeDb() {
+  if (dbp) (await dbp).close()
+  dbp = null
+}
+
+// ---------- profile ----------
+export const PROFILE_ID = 'me'
+export async function getProfile(): Promise<Profile | undefined> {
+  return (await getDb()).get('profile', PROFILE_ID)
+}
+export async function saveProfile(p: Profile) {
+  await (await getDb()).put('profile', { ...p, id: PROFILE_ID })
+}
+
+// ---------- settings ----------
+export async function getSettingsRaw(): Promise<Record<string, unknown>> {
+  const db = await getDb()
+  const keys = await db.getAllKeys('settings')
+  const out: Record<string, unknown> = {}
+  for (const k of keys) out[String(k)] = await db.get('settings', k)
+  return out
+}
+export async function saveSettingsRaw(s: Record<string, unknown>) {
+  const db = await getDb()
+  const tx = db.transaction('settings', 'readwrite')
+  for (const [k, v] of Object.entries(s)) tx.store.put(v, k)
+  await tx.done
+}
+
+// ---------- games ----------
+export async function putGame(g: GameRecord) { await (await getDb()).put('games', g) }
+export async function getGame(id: string) { return (await getDb()).get('games', id) }
+export async function deleteGame(id: string) {
+  const db = await getDb()
+  const tx = db.transaction(['games', 'analyses', 'coach'], 'readwrite')
+  tx.objectStore('games').delete(id)
+  tx.objectStore('analyses').delete(id)
+  const idx = tx.objectStore('coach').index('byGame')
+  for (let c = await idx.openCursor(id); c; c = await c.continue()) await c.delete()
+  await tx.done
+}
+export async function listGames(): Promise<GameRecord[]> {
+  const all = await (await getDb()).getAllFromIndex('games', 'byUpdated')
+  return all.reverse()
+}
+export async function getActiveGame(): Promise<GameRecord | undefined> {
+  const all = await (await getDb()).getAllFromIndex('games', 'byStatus', 'active')
+  return all.sort((a, b) => b.updatedAt - a.updatedAt)[0]
+}
+
+// ---------- analyses ----------
+export async function putAnalysis(gameId: string, a: GameAnalysis) {
+  const db = await getDb()
+  await db.put('analyses', { ...a, gameId })
+  const g = await db.get('games', gameId)
+  if (g && !g.analysis) await db.put('games', { ...g, analysis: true })
+}
+export async function getAnalysis(gameId: string) { return (await getDb()).get('analyses', gameId) }
+
+// ---------- puzzles ----------
+export async function getPuzzleProgress(): Promise<PuzzleProgress[]> { return (await getDb()).getAll('puzzleProgress') }
+export async function putPuzzleProgress(p: PuzzleProgress) { await (await getDb()).put('puzzleProgress', p) }
+export async function addPuzzleAttempt(a: PuzzleAttempt) { await (await getDb()).add('puzzleAttempts', a) }
+export async function listPuzzleAttempts(): Promise<PuzzleAttempt[]> { return (await getDb()).getAllFromIndex('puzzleAttempts', 'byAt') }
+
+// ---------- training ----------
+export async function addTraining(t: TrainingSession) { await (await getDb()).add('training', t) }
+export async function listTraining(): Promise<TrainingSession[]> { return (await getDb()).getAllFromIndex('training', 'byAt') }
+
+// ---------- achievements / progress ----------
+export async function listAchievements(): Promise<AchievementRow[]> { return (await getDb()).getAll('achievements') }
+export async function putAchievement(a: AchievementRow) { await (await getDb()).put('achievements', a) }
+export async function listOpeningProgress(): Promise<OpeningProgress[]> { return (await getDb()).getAll('openingProgress') }
+export async function putOpeningProgress(o: OpeningProgress) { await (await getDb()).put('openingProgress', o) }
+export async function listLessonProgress(): Promise<LessonProgress[]> { return (await getDb()).getAll('lessonProgress') }
+export async function putLessonProgress(l: LessonProgress) { await (await getDb()).put('lessonProgress', l) }
+
+// ---------- coach ----------
+export async function addCoachMessage(m: CoachMessage) { await (await getDb()).add('coach', m) }
+export async function listCoachMessages(gameId?: string): Promise<CoachMessage[]> {
+  const db = await getDb()
+  const rows = gameId ? await db.getAllFromIndex('coach', 'byGame', gameId) : await db.getAll('coach')
+  return rows.sort((a, b) => a.at - b.at)
+}
+export async function clearCoach(gameId?: string) {
+  const db = await getDb()
+  const rows = await listCoachMessages(gameId)
+  const tx = db.transaction('coach', 'readwrite')
+  for (const r of rows) if (r.id !== undefined) tx.store.delete(r.id)
+  await tx.done
+}
+
+// ---------- daily ----------
+export const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+export async function getDaily(day = dayKey()): Promise<DailyStats> {
+  return (await (await getDb()).get('daily', day)) ?? { day, practiceMs: 0, xp: 0, puzzles: 0, puzzlesSolved: 0, games: 0, lessons: 0, training: 0 }
+}
+export async function bumpDaily(patch: Partial<Omit<DailyStats, 'day'>>, day = dayKey()) {
+  const db = await getDb()
+  const cur = await getDaily(day)
+  const next = { ...cur } as DailyStats
+  for (const [k, v] of Object.entries(patch)) (next as unknown as Record<string, number>)[k] += v as number
+  await db.put('daily', next)
+  return next
+}
+export async function listDaily(): Promise<DailyStats[]> { return (await getDb()).getAll('daily') }
+
+// ---------- raw dump / restore (backup) ----------
+export async function dumpAll(): Promise<Record<string, unknown[]>> {
+  const db = await getDb()
+  const out: Record<string, unknown[]> = {}
+  for (const s of STORES) {
+    if (KV_STORES.has(s)) {
+      const keys = await db.getAllKeys(s)
+      out[s] = await Promise.all(keys.map(async (k) => ({ key: k, value: await db.get(s, k) })))
+    } else out[s] = await db.getAll(s)
+  }
+  return out
+}
+
+export async function restoreAll(data: Record<string, unknown[]>, mode: 'replace' | 'merge') {
+  const db = await getDb()
+  const tx = db.transaction(STORES, 'readwrite')
+  for (const s of STORES) {
+    const store = tx.objectStore(s) as unknown as { clear(): Promise<void>; put(v: unknown, k?: unknown): Promise<unknown> }
+    if (mode === 'replace') await store.clear()
+    for (const row of data[s] ?? []) {
+      if (KV_STORES.has(s)) {
+        const r = row as { key: string; value: unknown }
+        await store.put(r.value, r.key)
+      } else await store.put(row)
+    }
+  }
+  await tx.done
+}
+
+export async function wipeAll() {
+  const db = await getDb()
+  const tx = db.transaction(STORES, 'readwrite')
+  for (const s of STORES) await tx.objectStore(s).clear()
+  await tx.done
+  await db.clear('musicFiles')
+}

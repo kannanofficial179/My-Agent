@@ -1,0 +1,1576 @@
+[
+ {
+  "id": "",
+  "fen": "2K5/p7/1P3pP1/8/1p6/k7/8/8 w - - 0 40",
+  "solution": [
+   "b6a7"
+  ],
+  "themes": [
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40. bxa7"
+ },
+ {
+  "id": "",
+  "fen": "8/8/p3P2p/3k4/8/8/8/5K2 w - - 0 40",
+  "solution": [
+   "e6e7"
+  ],
+  "themes": [
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40. e7"
+ },
+ {
+  "id": "",
+  "fen": "2B5/1P6/1k1K4/8/8/8/8/8 w - - 0 40",
+  "solution": [
+   "b7b8q",
+   "b6a5",
+   "d6c5",
+   "a5a4",
+   "b8b4"
+  ],
+  "themes": [
+   "mateIn3",
+   "checkmate",
+   "promotion",
+   "endgame"
+  ],
+  "goal": "mate",
+  "mateIn": 3,
+  "rating": 890,
+  "explanation": "White forces checkmate in 3 moves. Promotion decides the position. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40. b8=Q+ Ka5 41. Kc5 Ka4 42. Qb4#"
+ },
+ {
+  "id": "",
+  "fen": "8/PkN5/8/4P3/5r2/8/K7/8 w - - 0 40",
+  "solution": [
+   "a7a8q"
+  ],
+  "themes": [
+   "promotion"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. Promotion decides the position. Main line (verified by engine search): 40. a8=Q+"
+ },
+ {
+  "id": "",
+  "fen": "4K3/3p1R2/3k1P2/3P3P/1p6/r2B4/8/5n2 b - - 0 40",
+  "solution": [
+   "a3a8"
+  ],
+  "themes": [
+   "mateIn1",
+   "checkmate",
+   "backRankMate"
+  ],
+  "goal": "mate",
+  "mateIn": 1,
+  "rating": 750,
+  "explanation": "Black forces checkmate in 1 move. Back-rank weakness: the king has no escape squares behind its own pawns. Main line (verified by engine search): 40… Ra8#"
+ },
+ {
+  "id": "",
+  "fen": "4k2K/5R2/8/8/3r4/p1np3P/8/8 b - - 0 40",
+  "solution": [
+   "e8f7",
+   "h3h4",
+   "d4h4"
+  ],
+  "themes": [
+   "mateIn2",
+   "checkmate",
+   "endgame"
+  ],
+  "goal": "mate",
+  "mateIn": 2,
+  "rating": 820,
+  "explanation": "Black forces checkmate in 2 moves. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40… Kxf7 41. h4 Rxh4#"
+ },
+ {
+  "id": "",
+  "fen": "2n1Q2N/7P/1p6/8/p7/2k3K1/p3P3/2b5 w - - 0 40",
+  "solution": [
+   "h8f7",
+   "a2a1q",
+   "h7h8q"
+  ],
+  "themes": [
+   "sacrifice"
+  ],
+  "goal": "material",
+  "rating": 2010,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. It starts with a sacrifice — material is given up temporarily to win more back or to deliver mate. Main line (verified by engine search): 40. Nf7 a1=Q 41. h8=Q+"
+ },
+ {
+  "id": "",
+  "fen": "1B6/1k4P1/n7/3P2R1/6p1/8/5P2/5K2 w - - 0 40",
+  "solution": [
+   "b8g3"
+  ],
+  "themes": [
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 1790,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40. Bg3"
+ },
+ {
+  "id": "",
+  "fen": "1K6/6P1/3p4/8/8/2p4k/p4P2/8 b - - 0 40",
+  "solution": [
+   "a2a1q",
+   "g7g8q",
+   "a1b1",
+   "b8c7",
+   "b1d3"
+  ],
+  "themes": [
+   "promotion",
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 890,
+  "explanation": "Black has a forcing tactic that wins material or a decisive advantage. Promotion decides the position. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40… a1=Q 41. g8=Q Qb1+ 42. Kc7 Qd3"
+ },
+ {
+  "id": "",
+  "fen": "8/3P4/P2PR3/6p1/1K6/8/6k1/4B3 w - - 0 40",
+  "solution": [
+   "d7d8q",
+   "g5g4",
+   "d8h4",
+   "g4g3",
+   "h4g3",
+   "g2f1",
+   "g3f2"
+  ],
+  "themes": [
+   "mateIn4",
+   "checkmate",
+   "promotion"
+  ],
+  "goal": "mate",
+  "mateIn": 4,
+  "rating": 960,
+  "explanation": "White forces checkmate in 4 moves. Promotion decides the position. Main line (verified by engine search): 40. d8=Q g4 41. Qh4 g3 42. Qxg3+ Kf1 43. Qf2#"
+ },
+ {
+  "id": "",
+  "fen": "6K1/6rp/8/8/3R4/5B2/8/k7 w - - 0 40",
+  "solution": [
+   "g8g7"
+  ],
+  "themes": [
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40. Kxg7"
+ },
+ {
+  "id": "",
+  "fen": "8/8/6p1/2p3p1/8/7P/K1k5/R6b w - - 0 40",
+  "solution": [
+   "a1h1"
+  ],
+  "themes": [
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40. Rxh1"
+ },
+ {
+  "id": "",
+  "fen": "3R4/b4N2/6P1/3K4/7k/5P2/7q/8 w - - 0 40",
+  "solution": [
+   "d8h8",
+   "h4g3",
+   "h8h2"
+  ],
+  "themes": [
+   "skewer"
+  ],
+  "goal": "material",
+  "rating": 820,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. The move creates a skewer: the more valuable piece must move and the piece behind it falls. Main line (verified by engine search): 40. Rh8+ Kg3 41. Rxh2"
+ },
+ {
+  "id": "",
+  "fen": "8/8/6R1/8/8/1n2Q3/2K5/4bk2 w - - 0 40",
+  "solution": [
+   "g6g1"
+  ],
+  "themes": [
+   "mateIn1",
+   "checkmate",
+   "backRankMate"
+  ],
+  "goal": "mate",
+  "mateIn": 1,
+  "rating": 750,
+  "explanation": "White forces checkmate in 1 move. Back-rank weakness: the king has no escape squares behind its own pawns. Main line (verified by engine search): 40. Rg1#"
+ },
+ {
+  "id": "",
+  "fen": "7k/3K4/5R2/8/4N3/8/p4p2/8 b - - 0 40",
+  "solution": [
+   "a2a1q"
+  ],
+  "themes": [
+   "promotion"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "Black has a forcing tactic that wins material or a decisive advantage. Promotion decides the position. Main line (verified by engine search): 40… a1=Q"
+ },
+ {
+  "id": "",
+  "fen": "8/8/6k1/r3p3/1K6/r7/2pP4/5B2 b - - 0 40",
+  "solution": [
+   "c2c1q",
+   "f1d3",
+   "a3d3",
+   "b4a5",
+   "d3b3",
+   "d2d3",
+   "c1a3"
+  ],
+  "themes": [
+   "mateIn4",
+   "checkmate",
+   "promotion"
+  ],
+  "goal": "mate",
+  "mateIn": 4,
+  "rating": 960,
+  "explanation": "Black forces checkmate in 4 moves. Promotion decides the position. Main line (verified by engine search): 40… c1=Q 41. Bd3+ Rxd3 42. Kxa5 Rb3 43. d3 Qa3#"
+ },
+ {
+  "id": "",
+  "fen": "3K3b/P7/2k5/8/8/4P3/6r1/8 w - - 0 40",
+  "solution": [
+   "a7a8q",
+   "c6d6",
+   "a8g2"
+  ],
+  "themes": [
+   "promotion",
+   "skewer"
+  ],
+  "goal": "material",
+  "rating": 820,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. The move creates a skewer: the more valuable piece must move and the piece behind it falls. Promotion decides the position. Main line (verified by engine search): 40. a8=Q+ Kd6 41. Qxg2"
+ },
+ {
+  "id": "",
+  "fen": "8/4p2B/6P1/3P4/5P2/8/7K/1r1k2b1 w - - 0 40",
+  "solution": [
+   "h2g1"
+  ],
+  "themes": [
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40. Kxg1"
+ },
+ {
+  "id": "",
+  "fen": "8/8/8/3K1p2/6P1/4k3/8/8 b - - 0 40",
+  "solution": [
+   "f5g4",
+   "d5e5",
+   "e3f3",
+   "e5d4",
+   "g4g3"
+  ],
+  "themes": [
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 890,
+  "explanation": "Black has a forcing tactic that wins material or a decisive advantage. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40… fxg4 41. Ke5 Kf3 42. Kd4 g3"
+ },
+ {
+  "id": "",
+  "fen": "8/7N/8/2P5/Pk6/8/3n4/3K4 w - - 0 40",
+  "solution": [
+   "d1d2"
+  ],
+  "themes": [
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40. Kxd2"
+ },
+ {
+  "id": "",
+  "fen": "8/3K4/8/6n1/Bp6/3P2p1/5B2/2k5 b - - 0 40",
+  "solution": [
+   "g3f2"
+  ],
+  "themes": [
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "Black has a forcing tactic that wins material or a decisive advantage. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40… gxf2"
+ },
+ {
+  "id": "",
+  "fen": "3b4/3P4/6P1/5k2/7p/2K5/3p4/8 b - - 0 40",
+  "solution": [
+   "d2d1q"
+  ],
+  "themes": [
+   "promotion",
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "Black has a forcing tactic that wins material or a decisive advantage. Promotion decides the position. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40… d1=Q"
+ },
+ {
+  "id": "",
+  "fen": "1B4r1/8/7K/8/2k5/8/4p2p/4B3 b - - 0 40",
+  "solution": [
+   "h2h1q",
+   "b8h2",
+   "h1h2",
+   "e1h4",
+   "h2h4"
+  ],
+  "themes": [
+   "mateIn3",
+   "checkmate",
+   "promotion"
+  ],
+  "goal": "mate",
+  "mateIn": 3,
+  "rating": 890,
+  "explanation": "Black forces checkmate in 3 moves. Promotion decides the position. Main line (verified by engine search): 40… h1=Q+ 41. Bh2 Qxh2+ 42. Bh4 Qxh4#"
+ },
+ {
+  "id": "",
+  "fen": "4n3/6B1/K5pp/8/1k4Pp/8/5P2/8 b - - 0 40",
+  "solution": [
+   "e8g7"
+  ],
+  "themes": [
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "Black has a forcing tactic that wins material or a decisive advantage. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40… Nxg7"
+ },
+ {
+  "id": "",
+  "fen": "8/1P6/1P2n3/8/5Rp1/8/4p1K1/3k4 b - - 0 40",
+  "solution": [
+   "e6f4",
+   "g2g3",
+   "e2e1q"
+  ],
+  "themes": [
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 820,
+  "explanation": "Black has a forcing tactic that wins material or a decisive advantage. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40… Nxf4+ 41. Kg3 e1=Q+"
+ },
+ {
+  "id": "",
+  "fen": "K7/2p5/k7/P2N2P1/7r/8/8/3N1r2 b - - 0 40",
+  "solution": [
+   "f1f8"
+  ],
+  "themes": [
+   "mateIn1",
+   "checkmate",
+   "backRankMate"
+  ],
+  "goal": "mate",
+  "mateIn": 1,
+  "rating": 750,
+  "explanation": "Black forces checkmate in 1 move. Back-rank weakness: the king has no escape squares behind its own pawns. Main line (verified by engine search): 40… Rf8#"
+ },
+ {
+  "id": "",
+  "fen": "8/3qp3/4P3/3P3k/8/K1P4r/3p4/8 b - - 0 40",
+  "solution": [
+   "d7a7",
+   "a3b4",
+   "d2d1q",
+   "c3c4",
+   "a7b6"
+  ],
+  "themes": [
+   "mateIn3",
+   "checkmate",
+   "endgame"
+  ],
+  "goal": "mate",
+  "mateIn": 3,
+  "rating": 1930,
+  "explanation": "Black forces checkmate in 3 moves. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40… Qa7+ 41. Kb4 d1=Q 42. c4 Qb6#"
+ },
+ {
+  "id": "",
+  "fen": "8/2p5/5N2/4R3/8/r4k2/2P5/2K1r3 w - - 0 40",
+  "solution": [
+   "e5e1",
+   "a3a1",
+   "c1d2",
+   "a1e1",
+   "d2e1",
+   "c7c6",
+   "e1d2"
+  ],
+  "themes": [
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 960,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40. Rxe1 Ra1+ 41. Kd2 Rxe1 42. Kxe1 c6 43. Kd2"
+ },
+ {
+  "id": "",
+  "fen": "8/2r5/3PP1p1/2k2R2/8/8/2n3K1/8 b - - 0 40",
+  "solution": [
+   "c5d6",
+   "f5g5",
+   "c7g7"
+  ],
+  "themes": [
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 820,
+  "explanation": "Black has a forcing tactic that wins material or a decisive advantage. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40… Kxd6 41. Rg5 Rg7"
+ },
+ {
+  "id": "",
+  "fen": "8/1K6/2p5/1pP2B2/4b3/4P2R/1P1kp3/8 b - - 0 40",
+  "solution": [
+   "e4f5"
+  ],
+  "themes": [
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "Black has a forcing tactic that wins material or a decisive advantage. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40… Bxf5"
+ },
+ {
+  "id": "",
+  "fen": "4K3/5P2/5P1k/5R2/8/8/3r4/8 w - - 0 40",
+  "solution": [
+   "f7f8q",
+   "h6g6",
+   "f5e5",
+   "d2d7",
+   "e8d7",
+   "g6h7",
+   "f8g7"
+  ],
+  "themes": [
+   "mateIn4",
+   "checkmate",
+   "promotion"
+  ],
+  "goal": "mate",
+  "mateIn": 4,
+  "rating": 960,
+  "explanation": "White forces checkmate in 4 moves. Promotion decides the position. Main line (verified by engine search): 40. f8=Q+ Kg6 41. Re5 Rd7 42. Kxd7 Kh7 43. Qg7#"
+ },
+ {
+  "id": "",
+  "fen": "8/5P2/2R5/8/3K3k/8/3P1R2/8 w - - 0 40",
+  "solution": [
+   "f7f8q",
+   "h4g3",
+   "c6g6",
+   "g3h4",
+   "f8h6"
+  ],
+  "themes": [
+   "mateIn3",
+   "checkmate",
+   "promotion"
+  ],
+  "goal": "mate",
+  "mateIn": 3,
+  "rating": 890,
+  "explanation": "White forces checkmate in 3 moves. Promotion decides the position. Main line (verified by engine search): 40. f8=Q Kg3 41. Rg6+ Kh4 42. Qh6#"
+ },
+ {
+  "id": "",
+  "fen": "1B6/1k6/5p2/8/5Kp1/4p3/3P4/8 w - - 0 40",
+  "solution": [
+   "d2e3",
+   "g4g3",
+   "f4g3"
+  ],
+  "themes": [
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 820,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40. dxe3 g3 41. Kxg3"
+ },
+ {
+  "id": "",
+  "fen": "7K/1P6/2k5/2b5/5P2/8/N4r2/8 w - - 0 40",
+  "solution": [
+   "b7b8q"
+  ],
+  "themes": [
+   "promotion"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. Promotion decides the position. Main line (verified by engine search): 40. b8=Q"
+ },
+ {
+  "id": "",
+  "fen": "7b/K5P1/8/5n2/8/3k4/8/8 w - - 0 40",
+  "solution": [
+   "g7h8q"
+  ],
+  "themes": [
+   "promotion",
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. Promotion decides the position. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40. gxh8=Q"
+ },
+ {
+  "id": "",
+  "fen": "8/3p1k2/6PB/2KR1r2/2p5/8/8/5r2 b - - 0 40",
+  "solution": [
+   "f7g6",
+   "c5c4",
+   "f5d5"
+  ],
+  "themes": [
+   "winMaterial"
+  ],
+  "goal": "material",
+  "rating": 820,
+  "explanation": "Black has a forcing tactic that wins material or a decisive advantage. Main line (verified by engine search): 40… Kxg6 41. Kxc4 Rxd5"
+ },
+ {
+  "id": "",
+  "fen": "1B6/2p5/4P3/P7/8/N5K1/3p4/2k5 b - - 0 40",
+  "solution": [
+   "d2d1q"
+  ],
+  "themes": [
+   "promotion"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "Black has a forcing tactic that wins material or a decisive advantage. Promotion decides the position. Main line (verified by engine search): 40… d1=Q"
+ },
+ {
+  "id": "",
+  "fen": "8/5B2/8/8/7P/2P1p3/1pB2P2/3bK1k1 w - - 0 40",
+  "solution": [
+   "e1d1",
+   "g1f2",
+   "f7c4",
+   "f2g3",
+   "h4h5",
+   "e3e2",
+   "c4e2"
+  ],
+  "themes": [
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 2000,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40. Kxd1 Kxf2 41. Bc4 Kg3 42. h5 e2+ 43. Bxe2"
+ },
+ {
+  "id": "",
+  "fen": "3n4/5P2/3p4/1p1P4/2b5/1p2P3/1K6/3k4 b - - 0 40",
+  "solution": [
+   "d8f7",
+   "e3e4",
+   "f7e5"
+  ],
+  "themes": [
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 820,
+  "explanation": "Black has a forcing tactic that wins material or a decisive advantage. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40… Nxf7 41. e4 Ne5"
+ },
+ {
+  "id": "",
+  "fen": "8/2nK4/8/8/P7/2p4p/8/5Rk1 b - - 0 40",
+  "solution": [
+   "g1f1"
+  ],
+  "themes": [
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "Black has a forcing tactic that wins material or a decisive advantage. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40… Kxf1"
+ },
+ {
+  "id": "",
+  "fen": "5k2/8/8/6K1/6p1/8/8/8 b - - 0 40",
+  "solution": [
+   "g4g3"
+  ],
+  "themes": [
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "Black has a forcing tactic that wins material or a decisive advantage. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40… g3"
+ },
+ {
+  "id": "",
+  "fen": "q6R/6p1/8/6pk/7b/3K3p/8/8 b - - 0 40",
+  "solution": [
+   "a8h8"
+  ],
+  "themes": [
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "Black has a forcing tactic that wins material or a decisive advantage. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40… Qxh8"
+ },
+ {
+  "id": "",
+  "fen": "3R4/2P1P3/5P2/5K2/5bpk/4N3/8/8 w - - 0 40",
+  "solution": [
+   "f5f4",
+   "h4h5",
+   "d8h8",
+   "h5g6",
+   "e3d5",
+   "g4g3",
+   "e7e8q"
+  ],
+  "themes": [
+   "mateIn4",
+   "checkmate",
+   "endgame"
+  ],
+  "goal": "mate",
+  "mateIn": 4,
+  "rating": 2000,
+  "explanation": "White forces checkmate in 4 moves. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40. Kxf4 Kh5 41. Rh8+ Kg6 42. Nd5 g3 43. e8=Q#"
+ },
+ {
+  "id": "",
+  "fen": "6K1/3P3p/6n1/8/P5P1/4p3/1k6/8 b - - 0 40",
+  "solution": [
+   "g6e7",
+   "g8h7",
+   "e7c6",
+   "a4a5",
+   "e3e2",
+   "g4g5",
+   "e2e1q"
+  ],
+  "themes": [
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 960,
+  "explanation": "Black has a forcing tactic that wins material or a decisive advantage. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40… Ne7+ 41. Kxh7 Nc6 42. a5 e2 43. g5 e1=Q"
+ },
+ {
+  "id": "",
+  "fen": "8/1R6/4K3/8/8/1b4kP/2R3P1/2n5 w - - 0 40",
+  "solution": [
+   "b7b3"
+  ],
+  "themes": [
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40. Rxb3+"
+ },
+ {
+  "id": "",
+  "fen": "8/8/1P6/3K4/4b3/8/5k2/R7 w - - 0 40",
+  "solution": [
+   "d5e4"
+  ],
+  "themes": [
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40. Kxe4"
+ },
+ {
+  "id": "",
+  "fen": "8/5Pp1/5kr1/8/8/3P1K2/5R2/3n4 w - - 0 40",
+  "solution": [
+   "f7f8q",
+   "f6e5",
+   "f8f4",
+   "e5e6",
+   "f2e2"
+  ],
+  "themes": [
+   "promotion"
+  ],
+  "goal": "material",
+  "rating": 890,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. Promotion decides the position. Main line (verified by engine search): 40. f8=Q+ Ke5 41. Qf4+ Ke6 42. Re2+"
+ },
+ {
+  "id": "",
+  "fen": "1k3q2/P2p4/8/1R6/8/8/8/3K4 b - - 0 40",
+  "solution": [
+   "b8a7"
+  ],
+  "themes": [
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "Black has a forcing tactic that wins material or a decisive advantage. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40… Kxa7"
+ },
+ {
+  "id": "",
+  "fen": "8/8/7P/3k2bK/8/8/8/8 w - - 0 40",
+  "solution": [
+   "h5g5"
+  ],
+  "themes": [
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40. Kxg5"
+ },
+ {
+  "id": "",
+  "fen": "2n5/7p/8/8/b6p/8/3k2p1/1K6 b - - 0 40",
+  "solution": [
+   "a4c2",
+   "b1a1",
+   "g2g1q",
+   "a1b2",
+   "g1b1",
+   "b2a3",
+   "b1b3"
+  ],
+  "themes": [
+   "mateIn4",
+   "checkmate",
+   "endgame"
+  ],
+  "goal": "mate",
+  "mateIn": 4,
+  "rating": 2000,
+  "explanation": "Black forces checkmate in 4 moves. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40… Bc2+ 41. Ka1 g1=Q+ 42. Kb2 Qb1+ 43. Ka3 Qb3#"
+ },
+ {
+  "id": "",
+  "fen": "7b/6N1/1Pp5/5p2/1k1p4/8/3b4/5K2 b - - 0 40",
+  "solution": [
+   "h8g7"
+  ],
+  "themes": [
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "Black has a forcing tactic that wins material or a decisive advantage. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40… Bxg7"
+ },
+ {
+  "id": "",
+  "fen": "8/4p3/5P1k/6n1/6p1/P7/3p4/5n1K b - - 0 40",
+  "solution": [
+   "d2d1q",
+   "a3a4",
+   "d1f3",
+   "h1g1",
+   "g5h3"
+  ],
+  "themes": [
+   "mateIn3",
+   "checkmate",
+   "promotion"
+  ],
+  "goal": "mate",
+  "mateIn": 3,
+  "rating": 1930,
+  "explanation": "Black forces checkmate in 3 moves. Promotion decides the position. Main line (verified by engine search): 40… d1=Q 41. a4 Qf3+ 42. Kg1 Nh3#"
+ },
+ {
+  "id": "",
+  "fen": "6K1/4p3/8/7r/8/4k1p1/5p1r/8 b - - 0 40",
+  "solution": [
+   "f2f1q",
+   "g8g7",
+   "h5g5"
+  ],
+  "themes": [
+   "mateIn2",
+   "checkmate",
+   "promotion"
+  ],
+  "goal": "mate",
+  "mateIn": 2,
+  "rating": 1860,
+  "explanation": "Black forces checkmate in 2 moves. Promotion decides the position. Main line (verified by engine search): 40… f1=Q 41. Kg7 Rg5#"
+ },
+ {
+  "id": "",
+  "fen": "4BK2/7p/8/8/8/2k5/3p4/8 b - - 0 40",
+  "solution": [
+   "d2d1q"
+  ],
+  "themes": [
+   "promotion",
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "Black has a forcing tactic that wins material or a decisive advantage. Promotion decides the position. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40… d1=Q"
+ },
+ {
+  "id": "",
+  "fen": "8/2P5/p7/p5P1/6K1/r1p5/8/5k2 b - - 0 40",
+  "solution": [
+   "a3a4",
+   "g4h5",
+   "a4c4",
+   "g5g6",
+   "c4c7",
+   "h5h6",
+   "c3c2"
+  ],
+  "themes": [
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 960,
+  "explanation": "Black has a forcing tactic that wins material or a decisive advantage. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40… Ra4+ 41. Kh5 Rc4 42. g6 Rxc7 43. Kh6 c2"
+ },
+ {
+  "id": "",
+  "fen": "7k/1P2P3/7P/8/5N2/8/2K1p3/3B4 w - - 0 40",
+  "solution": [
+   "e7e8q",
+   "h8h7",
+   "e8g6",
+   "h7h8",
+   "b7b8q"
+  ],
+  "themes": [
+   "mateIn3",
+   "checkmate",
+   "promotion"
+  ],
+  "goal": "mate",
+  "mateIn": 3,
+  "rating": 890,
+  "explanation": "White forces checkmate in 3 moves. Promotion decides the position. Main line (verified by engine search): 40. e8=Q+ Kh7 41. Qg6+ Kh8 42. b8=Q#"
+ },
+ {
+  "id": "",
+  "fen": "4K3/8/2k2p2/6B1/4p1P1/8/3P2p1/8 b - - 0 40",
+  "solution": [
+   "f6g5",
+   "e8e7",
+   "g2g1q"
+  ],
+  "themes": [
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 820,
+  "explanation": "Black has a forcing tactic that wins material or a decisive advantage. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40… fxg5 41. Ke7 g1=Q"
+ },
+ {
+  "id": "",
+  "fen": "8/K1P2p2/8/5Br1/8/P4p1p/Pk1B4/2r5 w - - 0 40",
+  "solution": [
+   "d2c1",
+   "b2c1",
+   "c7c8q"
+  ],
+  "themes": [
+   "fork",
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 820,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. The bishop move creates a fork — it attacks two targets at once, so one of them cannot be saved. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40. Bxc1+ Kxc1 41. c8=Q+"
+ },
+ {
+  "id": "",
+  "fen": "8/8/p5P1/1p3k2/8/8/8/1K6 w - - 0 40",
+  "solution": [
+   "g6g7"
+  ],
+  "themes": [
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40. g7"
+ },
+ {
+  "id": "",
+  "fen": "k2K4/8/8/3P2P1/8/1P6/5RR1/8 w - - 0 40",
+  "solution": [
+   "d8c7",
+   "a8a7",
+   "f2a2"
+  ],
+  "themes": [
+   "mateIn2",
+   "checkmate",
+   "endgame"
+  ],
+  "goal": "mate",
+  "mateIn": 2,
+  "rating": 910,
+  "explanation": "White forces checkmate in 2 moves. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40. Kc7 Ka7 41. Ra2#"
+ },
+ {
+  "id": "",
+  "fen": "8/5kr1/7B/8/8/8/8/7K b - - 0 40",
+  "solution": [
+   "g7h7",
+   "h1h2",
+   "h7h6"
+  ],
+  "themes": [
+   "pin",
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 820,
+  "explanation": "Black has a forcing tactic that wins material or a decisive advantage. The move creates a pin: the pinned piece cannot move without exposing something more valuable. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40… Rh7 41. Kh2 Rxh6+"
+ },
+ {
+  "id": "",
+  "fen": "8/6k1/8/5P2/5P2/8/3K3P/3r4 w - - 0 40",
+  "solution": [
+   "d2d1"
+  ],
+  "themes": [
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40. Kxd1"
+ },
+ {
+  "id": "",
+  "fen": "5K2/2p5/3k4/2p5/8/1b2p2r/8/8 b - - 0 40",
+  "solution": [
+   "h3g3",
+   "f8e8",
+   "g3g8"
+  ],
+  "themes": [
+   "mateIn2",
+   "checkmate",
+   "backRankMate",
+   "endgame"
+  ],
+  "goal": "mate",
+  "mateIn": 2,
+  "rating": 910,
+  "explanation": "Black forces checkmate in 2 moves. Back-rank weakness: the king has no escape squares behind its own pawns. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40… Rg3 41. Ke8 Rg8#"
+ },
+ {
+  "id": "",
+  "fen": "8/1p6/2B5/8/8/3p1K2/1k6/8 b - - 0 40",
+  "solution": [
+   "b7c6"
+  ],
+  "themes": [
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "Black has a forcing tactic that wins material or a decisive advantage. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40… bxc6"
+ },
+ {
+  "id": "",
+  "fen": "8/2Np4/2R5/8/1k6/4p3/1K6/4n3 b - - 0 40",
+  "solution": [
+   "d7c6"
+  ],
+  "themes": [
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "Black has a forcing tactic that wins material or a decisive advantage. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40… dxc6"
+ },
+ {
+  "id": "",
+  "fen": "7k/1P6/P7/3K1R2/2p5/4p3/p5R1/8 w - - 0 40",
+  "solution": [
+   "f5h5"
+  ],
+  "themes": [
+   "mateIn1",
+   "checkmate",
+   "endgame"
+  ],
+  "goal": "mate",
+  "mateIn": 1,
+  "rating": 750,
+  "explanation": "White forces checkmate in 1 move. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40. Rh5#"
+ },
+ {
+  "id": "",
+  "fen": "5K2/2N4p/r7/1p6/1P1P3p/P1R4r/8/2k5 b - - 0 40",
+  "solution": [
+   "h3c3"
+  ],
+  "themes": [
+   "fork",
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "Black has a forcing tactic that wins material or a decisive advantage. The rook move creates a fork — it attacks two targets at once, so one of them cannot be saved. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40… Rxc3"
+ },
+ {
+  "id": "",
+  "fen": "8/3P2P1/8/8/1nbpK3/3p4/p1k1P3/8 b - - 0 40",
+  "solution": [
+   "d3e2",
+   "g7g8q",
+   "c4g8",
+   "d7d8q",
+   "e2e1q",
+   "e4f5",
+   "a2a1q"
+  ],
+  "themes": [
+   "sacrifice",
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 1110,
+  "explanation": "Black has a forcing tactic that wins material or a decisive advantage. It starts with a sacrifice — material is given up temporarily to win more back or to deliver mate. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40… dxe2 41. g8=Q Bxg8 42. d8=Q e1=Q+ 43. Kf5 a1=Q"
+ },
+ {
+  "id": "",
+  "fen": "8/7p/2p5/4B3/3K4/2p4P/k7/4R3 w - - 0 40",
+  "solution": [
+   "d4c3",
+   "c6c5",
+   "c3c4",
+   "h7h6",
+   "e1a1"
+  ],
+  "themes": [
+   "mateIn3",
+   "checkmate",
+   "endgame"
+  ],
+  "goal": "mate",
+  "mateIn": 3,
+  "rating": 1930,
+  "explanation": "White forces checkmate in 3 moves. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40. Kxc3 c5 41. Kc4 h6 42. Ra1#"
+ },
+ {
+  "id": "",
+  "fen": "2K5/6P1/8/3k3n/8/8/8/8 w - - 0 40",
+  "solution": [
+   "g7g8q"
+  ],
+  "themes": [
+   "promotion",
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. Promotion decides the position. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40. g8=Q+"
+ },
+ {
+  "id": "",
+  "fen": "8/7r/8/2p4P/4n3/2p1P1k1/6P1/4K3 b - - 0 40",
+  "solution": [
+   "c3c2",
+   "h5h6",
+   "h7d7",
+   "h6h7",
+   "d7d1",
+   "e1e2",
+   "e4c3"
+  ],
+  "themes": [
+   "mateIn4",
+   "checkmate",
+   "endgame"
+  ],
+  "goal": "mate",
+  "mateIn": 4,
+  "rating": 960,
+  "explanation": "Black forces checkmate in 4 moves. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40… c2 41. h6 Rd7 42. h7 Rd1+ 43. Ke2 Nc3#"
+ },
+ {
+  "id": "",
+  "fen": "8/3PB3/Pp2b3/2p2K2/4PR2/3p3k/8/8 w - - 0 40",
+  "solution": [
+   "f5e6"
+  ],
+  "themes": [
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40. Kxe6"
+ },
+ {
+  "id": "",
+  "fen": "8/4k2n/8/8/6R1/4K3/1p3PPP/8 b - - 0 40",
+  "solution": [
+   "b2b1q"
+  ],
+  "themes": [
+   "promotion"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "Black has a forcing tactic that wins material or a decisive advantage. Promotion decides the position. Main line (verified by engine search): 40… b1=Q"
+ },
+ {
+  "id": "",
+  "fen": "4k3/2p5/5K2/R1np1p2/3r4/3P4/6P1/2B5 w - - 0 40",
+  "solution": [
+   "a5c5"
+  ],
+  "themes": [
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40. Rxc5"
+ },
+ {
+  "id": "",
+  "fen": "4B2K/2p1P3/k2B4/1r3p2/8/P3p3/n1P5/8 w - - 0 40",
+  "solution": [
+   "e8b5"
+  ],
+  "themes": [
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40. Bxb5+"
+ },
+ {
+  "id": "",
+  "fen": "8/2pPK3/8/8/4p3/1pP5/1kP5/8 w - - 0 40",
+  "solution": [
+   "c2b3"
+  ],
+  "themes": [
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40. cxb3"
+ },
+ {
+  "id": "",
+  "fen": "8/2p5/P1K5/8/7k/1n4B1/1n2p3/8 b - - 0 40",
+  "solution": [
+   "h4g3",
+   "c6c7",
+   "e2e1q"
+  ],
+  "themes": [
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 820,
+  "explanation": "Black has a forcing tactic that wins material or a decisive advantage. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40… Kxg3 41. Kxc7 e1=Q"
+ },
+ {
+  "id": "",
+  "fen": "8/2P1P3/8/4P1k1/8/3p4/3r4/3Kn3 w - - 0 40",
+  "solution": [
+   "d1d2",
+   "e1f3",
+   "d2d1"
+  ],
+  "themes": [
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 820,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40. Kxd2 Nf3+ 41. Kd1"
+ },
+ {
+  "id": "",
+  "fen": "6k1/1B1P4/8/n7/4pp2/7K/3p1r2/8 w - - 0 40",
+  "solution": [
+   "d7d8q"
+  ],
+  "themes": [
+   "promotion",
+   "fork"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. The pawn move creates a fork — it attacks two targets at once, so one of them cannot be saved. Promotion decides the position. Main line (verified by engine search): 40. d8=Q+"
+ },
+ {
+  "id": "",
+  "fen": "1k6/3P4/r7/1KP5/3p4/8/p1P5/8 w - - 0 40",
+  "solution": [
+   "d7d8q"
+  ],
+  "themes": [
+   "promotion",
+   "fork",
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. The pawn move creates a fork — it attacks two targets at once, so one of them cannot be saved. Promotion decides the position. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40. d8=Q+"
+ },
+ {
+  "id": "",
+  "fen": "8/B7/2P5/5P2/1p2P3/8/kb6/4rK2 w - - 0 40",
+  "solution": [
+   "f1e1"
+  ],
+  "themes": [
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40. Kxe1"
+ },
+ {
+  "id": "",
+  "fen": "8/7p/8/5P1P/8/p5K1/8/5k2 b - - 0 40",
+  "solution": [
+   "a3a2",
+   "g3f3",
+   "h7h6",
+   "f3e4",
+   "a2a1q"
+  ],
+  "themes": [
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 890,
+  "explanation": "Black has a forcing tactic that wins material or a decisive advantage. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40… a2 41. Kf3 h6 42. Ke4 a1=Q"
+ },
+ {
+  "id": "",
+  "fen": "5r2/4B2b/8/1k4P1/8/5K1B/8/8 w - - 0 40",
+  "solution": [
+   "e7f8"
+  ],
+  "themes": [
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40. Bxf8"
+ },
+ {
+  "id": "",
+  "fen": "2k5/K7/5p2/2Pp4/8/8/8/8 b - - 0 40",
+  "solution": [
+   "c8c7",
+   "c5c6",
+   "f6f5",
+   "a7a6",
+   "d5d4",
+   "a6b5",
+   "d4d3"
+  ],
+  "themes": [
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 960,
+  "explanation": "Black has a forcing tactic that wins material or a decisive advantage. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40… Kc7 41. c6 f5 42. Ka6 d4 43. Kb5 d3"
+ },
+ {
+  "id": "",
+  "fen": "1K6/4B2R/1pk3P1/8/8/4pP2/1P1p4/8 w - - 0 40",
+  "solution": [
+   "g6g7"
+  ],
+  "themes": [
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40. g7"
+ },
+ {
+  "id": "",
+  "fen": "1k6/6q1/5r2/8/5p2/P7/1P6/K7 b - - 0 40",
+  "solution": [
+   "f6b6",
+   "a1a2",
+   "g7b2"
+  ],
+  "themes": [
+   "mateIn2",
+   "checkmate",
+   "endgame"
+  ],
+  "goal": "mate",
+  "mateIn": 2,
+  "rating": 1860,
+  "explanation": "Black forces checkmate in 2 moves. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40… Rb6 41. Ka2 Qxb2#"
+ },
+ {
+  "id": "",
+  "fen": "2K1k3/7P/8/1P6/5p2/7Q/5P1p/8 w - - 0 40",
+  "solution": [
+   "h3e6",
+   "e8f8",
+   "h7h8q"
+  ],
+  "themes": [
+   "mateIn2",
+   "checkmate",
+   "endgame"
+  ],
+  "goal": "mate",
+  "mateIn": 2,
+  "rating": 820,
+  "explanation": "White forces checkmate in 2 moves. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40. Qe6+ Kf8 41. h8=Q#"
+ },
+ {
+  "id": "",
+  "fen": "8/8/3R4/8/8/7n/3Pr3/2k2K2 w - - 0 40",
+  "solution": [
+   "f1e2"
+  ],
+  "themes": [
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40. Kxe2"
+ },
+ {
+  "id": "",
+  "fen": "7k/n3r3/3P3K/5P2/5p2/3p2N1/8/7B w - - 0 40",
+  "solution": [
+   "d6e7",
+   "d3d2",
+   "e7e8q"
+  ],
+  "themes": [
+   "mateIn2",
+   "checkmate",
+   "endgame"
+  ],
+  "goal": "mate",
+  "mateIn": 2,
+  "rating": 820,
+  "explanation": "White forces checkmate in 2 moves. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40. dxe7 d2 41. e8=Q#"
+ },
+ {
+  "id": "",
+  "fen": "8/8/3k4/8/2p2p2/2B5/1r1N1KP1/8 w - - 0 40",
+  "solution": [
+   "c3b2"
+  ],
+  "themes": [
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40. Bxb2"
+ },
+ {
+  "id": "",
+  "fen": "5R2/6P1/8/3p1p1k/3K4/4P2r/2Np4/6b1 w - - 0 40",
+  "solution": [
+   "f8h8",
+   "h5g6",
+   "g7g8q"
+  ],
+  "themes": [
+   "skewer"
+  ],
+  "goal": "material",
+  "rating": 820,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. The move creates a skewer: the more valuable piece must move and the piece behind it falls. Main line (verified by engine search): 40. Rh8+ Kg6 41. g8=Q+"
+ },
+ {
+  "id": "",
+  "fen": "8/8/2P4p/7P/K7/2P3p1/8/7k w - - 0 40",
+  "solution": [
+   "c6c7",
+   "g3g2",
+   "c7c8q",
+   "g2g1q",
+   "c8h3"
+  ],
+  "themes": [
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 890,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40. c7 g2 41. c8=Q g1=Q 42. Qh3+"
+ },
+ {
+  "id": "",
+  "fen": "5B2/8/2P5/8/p7/K1P5/3p2P1/3k4 w - - 0 40",
+  "solution": [
+   "f8h6",
+   "d1c2",
+   "h6d2"
+  ],
+  "themes": [
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 1860,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40. Bh6 Kc2 41. Bxd2"
+ },
+ {
+  "id": "",
+  "fen": "5r2/5r2/4p3/1P4p1/4K2k/B7/4p3/8 b - - 0 40",
+  "solution": [
+   "e2e1q"
+  ],
+  "themes": [
+   "promotion"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "Black has a forcing tactic that wins material or a decisive advantage. Promotion decides the position. Main line (verified by engine search): 40… e1=Q+"
+ },
+ {
+  "id": "",
+  "fen": "8/k4Np1/3R1P2/Pp2p3/8/8/K2P4/8 w - - 0 40",
+  "solution": [
+   "f6g7"
+  ],
+  "themes": [
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40. fxg7"
+ },
+ {
+  "id": "",
+  "fen": "1K6/3k1P2/8/2pp4/8/4p3/8/8 w - - 0 40",
+  "solution": [
+   "f7f8q"
+  ],
+  "themes": [
+   "promotion",
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. Promotion decides the position. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40. f8=Q"
+ },
+ {
+  "id": "",
+  "fen": "2R5/5p2/8/4k3/8/5p2/4p3/6K1 b - - 0 40",
+  "solution": [
+   "e2e1q",
+   "g1h2",
+   "e1h4"
+  ],
+  "themes": [
+   "promotion",
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 820,
+  "explanation": "Black has a forcing tactic that wins material or a decisive advantage. Promotion decides the position. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40… e1=Q+ 41. Kh2 Qh4+"
+ },
+ {
+  "id": "",
+  "fen": "6n1/8/8/kp4P1/2N5/8/5K2/8 b - - 0 40",
+  "solution": [
+   "b5c4"
+  ],
+  "themes": [
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "Black has a forcing tactic that wins material or a decisive advantage. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40… bxc4"
+ },
+ {
+  "id": "",
+  "fen": "8/k4R2/8/PP4n1/1p6/6p1/8/1K6 b - - 0 40",
+  "solution": [
+   "g5f7"
+  ],
+  "themes": [
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "Black has a forcing tactic that wins material or a decisive advantage. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40… Nxf7"
+ },
+ {
+  "id": "",
+  "fen": "8/8/1B4p1/5P1k/3p4/3P4/N3p3/K7 b - - 0 40",
+  "solution": [
+   "e2e1q"
+  ],
+  "themes": [
+   "promotion"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "Black has a forcing tactic that wins material or a decisive advantage. Promotion decides the position. Main line (verified by engine search): 40… e1=Q+"
+ },
+ {
+  "id": "",
+  "fen": "1K6/1B6/1rk5/5r2/8/2p2p2/8/5N2 b - - 0 40",
+  "solution": [
+   "b6b7",
+   "b8c8",
+   "f5f8"
+  ],
+  "themes": [
+   "mateIn2",
+   "checkmate",
+   "backRankMate",
+   "endgame"
+  ],
+  "goal": "mate",
+  "mateIn": 2,
+  "rating": 820,
+  "explanation": "Black forces checkmate in 2 moves. Back-rank weakness: the king has no escape squares behind its own pawns. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 40… Rxb7+ 41. Kc8 Rf8#"
+ }
+]

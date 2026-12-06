@@ -1,0 +1,808 @@
+[
+ {
+  "id": "",
+  "fen": "r4rk1/Qp1nqpbn/6pp/2Pp1p2/1P6/2P1BNPP/P3PPB1/2R2RK1 w - - 1 20",
+  "solution": [
+   "a7b7"
+  ],
+  "themes": [
+   "pin"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. The move creates a pin: the pinned piece cannot move without exposing something more valuable. Main line (verified by engine search): 20. Qxb7"
+ },
+ {
+  "id": "",
+  "fen": "2r3k1/N4pbn/6pp/3Q4/1P3p2/2P3PP/4PPB1/2R2RK1 w - - 0 30",
+  "solution": [
+   "a7c8",
+   "g7f8",
+   "g3f4",
+   "g8h8",
+   "d5f7"
+  ],
+  "themes": [
+   "winMaterial"
+  ],
+  "goal": "material",
+  "rating": 890,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. Main line (verified by engine search): 30. Nxc8 Bf8 31. gxf4 Kh8 32. Qxf7"
+ },
+ {
+  "id": "",
+  "fen": "5nk1/Q4p2/7p/8/1P3p2/7P/4PPB1/b5RK w - - 0 37",
+  "solution": [
+   "g2d5",
+   "f8g6",
+   "a7f7",
+   "g8h8",
+   "f7g8"
+  ],
+  "themes": [
+   "mateIn3",
+   "checkmate",
+   "discoveredAttack",
+   "backRankMate"
+  ],
+  "goal": "mate",
+  "mateIn": 3,
+  "rating": 890,
+  "explanation": "White forces checkmate in 3 moves. Moving this piece uncovers an attack from another piece (a discovered attack). Back-rank weakness: the king has no escape squares behind its own pawns. Main line (verified by engine search): 37. Bd5+ Ng6 38. Qxf7+ Kh8 39. Qg8#"
+ },
+ {
+  "id": "",
+  "fen": "rnb1k2r/ppppq1pp/4p3/5p2/2PP3P/2n1PN2/PP1Q1PP1/R3KB1R b KQkq - 1 9",
+  "solution": [
+   "c3e4"
+  ],
+  "themes": [
+   "winMaterial"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "Black has a forcing tactic that wins material or a decisive advantage. Main line (verified by engine search): 9… Ne4"
+ },
+ {
+  "id": "",
+  "fen": "r1b1kr2/p1npq1pp/npp1p3/2P1NpP1/Q2PP2P/P7/1P3PB1/2KRR3 b - - 4 21",
+  "solution": [
+   "a6c5",
+   "a4c2",
+   "c5e4",
+   "g2e4",
+   "f5e4"
+  ],
+  "themes": [
+   "winMaterial"
+  ],
+  "goal": "material",
+  "rating": 890,
+  "explanation": "Black has a forcing tactic that wins material or a decisive advantage. Main line (verified by engine search): 21… Nxc5 22. Qc2 Nxe4 23. Bxe4 fxe4"
+ },
+ {
+  "id": "",
+  "fen": "3k1r2/p1n1R3/6p1/1p1p1bP1/7P/P7/1P3P2/2KR4 b - - 2 35",
+  "solution": [
+   "d8e7"
+  ],
+  "themes": [
+   "winMaterial"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "Black has a forcing tactic that wins material or a decisive advantage. Main line (verified by engine search): 35… Kxe7"
+ },
+ {
+  "id": "",
+  "fen": "8/4k3/6P1/p5PP/P1R5/8/8/4K3 w - - 3 58",
+  "solution": [
+   "h5h6"
+  ],
+  "themes": [
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 1790,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 58. h6"
+ },
+ {
+  "id": "",
+  "fen": "8/8/2k4P/p5P1/P7/1Q2R3/8/4K3 w - - 7 65",
+  "solution": [
+   "h6h7",
+   "c6d7",
+   "h7h8q",
+   "d7c6",
+   "h8c8",
+   "c6d6",
+   "e3e6"
+  ],
+  "themes": [
+   "mateIn4",
+   "checkmate",
+   "endgame"
+  ],
+  "goal": "mate",
+  "mateIn": 4,
+  "rating": 2000,
+  "explanation": "White forces checkmate in 4 moves. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 65. h7 Kd7 66. h8=Q Kc6 67. Qc8+ Kd6 68. Re6#"
+ },
+ {
+  "id": "",
+  "fen": "8/5QP1/4R2P/p1k5/P7/8/8/4K3 w - - 5 72",
+  "solution": [
+   "f7f4",
+   "c5d5",
+   "g7g8q",
+   "d5c5",
+   "g8g5"
+  ],
+  "themes": [
+   "mateIn3",
+   "checkmate",
+   "endgame"
+  ],
+  "goal": "mate",
+  "mateIn": 3,
+  "rating": 1930,
+  "explanation": "White forces checkmate in 3 moves. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 72. Qf4 Kd5 73. g8=Q Kc5 74. Qgg5#"
+ },
+ {
+  "id": "",
+  "fen": "r3kbnr/pp1bqpp1/2n1p3/Q3B2p/2pP4/5N2/PP2PPPP/RN2KB1R b KQkq - 2 8",
+  "solution": [
+   "c6a5"
+  ],
+  "themes": [
+   "winMaterial"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "Black has a forcing tactic that wins material or a decisive advantage. Main line (verified by engine search): 8… Nxa5"
+ },
+ {
+  "id": "",
+  "fen": "r3kbn1/3b1qp1/1B3p1r/4pN1p/Pp1P4/4P3/Rp3PPP/1N3RK1 b q - 1 19",
+  "solution": [
+   "f7a2"
+  ],
+  "themes": [
+   "winMaterial"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "Black has a forcing tactic that wins material or a decisive advantage. Main line (verified by engine search): 19… Qxa2"
+ },
+ {
+  "id": "",
+  "fen": "r5n1/B2b1kb1/5p1r/3Pp2p/q7/4PP2/1pp3PP/4R1K1 b - - 1 26",
+  "solution": [
+   "c2c1q",
+   "e1c1",
+   "b2c1r",
+   "g1f2",
+   "a4a2",
+   "f2g3",
+   "h5h4"
+  ],
+  "themes": [
+   "mateIn4",
+   "checkmate",
+   "promotion"
+  ],
+  "goal": "mate",
+  "mateIn": 4,
+  "rating": 2000,
+  "explanation": "Black forces checkmate in 4 moves. Promotion decides the position. Main line (verified by engine search): 26… c1=Q 27. Rxc1 bxc1=R+ 28. Kf2 Qa2+ 29. Kg3 h4#"
+ },
+ {
+  "id": "",
+  "fen": "2rq1b2/pp5k/2p1bR1p/3pP3/3PP1n1/P1N3Q1/1P4P1/3R2K1 w - - 8 27",
+  "solution": [
+   "f6e6"
+  ],
+  "themes": [
+   "winMaterial"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. Main line (verified by engine search): 27. Rxe6"
+ },
+ {
+  "id": "",
+  "fen": "2r3k1/pp6/1bp1R2Q/3pq3/3PPN2/P2R4/1P3nP1/5K2 w - - 1 34",
+  "solution": [
+   "e6g6",
+   "g8f7",
+   "h6h7",
+   "e5g7",
+   "g6g7",
+   "f7f8",
+   "h7h8"
+  ],
+  "themes": [
+   "mateIn4",
+   "checkmate",
+   "backRankMate"
+  ],
+  "goal": "mate",
+  "mateIn": 4,
+  "rating": 2000,
+  "explanation": "White forces checkmate in 4 moves. Back-rank weakness: the king has no escape squares behind its own pawns. Main line (verified by engine search): 34. Rg6+ Kf7 35. Qh7+ Qg7 36. Rxg7+ Kf8 37. Qh8#"
+ },
+ {
+  "id": "",
+  "fen": "3r2k1/pp6/2p4R/3p4/3bn3/P4R2/1P2N1P1/5K2 w - - 2 41",
+  "solution": [
+   "e2d4"
+  ],
+  "themes": [
+   "winMaterial"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. Main line (verified by engine search): 41. Nxd4"
+ },
+ {
+  "id": "",
+  "fen": "8/p7/6k1/2p5/P3K1P1/8/r2p4/7R w - - 2 56",
+  "solution": [
+   "e4d3"
+  ],
+  "themes": [
+   "defensive",
+   "endgame"
+  ],
+  "goal": "defense",
+  "rating": 850,
+  "explanation": "White is under pressure and only one defence holds the position. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 56. Kd3"
+ },
+ {
+  "id": "",
+  "fen": "8/p7/4k3/8/r5P1/2K5/2pR4/8 b - - 1 63",
+  "solution": [
+   "c2c1q",
+   "c3d3",
+   "c1c4"
+  ],
+  "themes": [
+   "promotion"
+  ],
+  "goal": "material",
+  "rating": 820,
+  "explanation": "Black has a forcing tactic that wins material or a decisive advantage. Promotion decides the position. Main line (verified by engine search): 63… c1=Q+ 64. Kd3 Qc4+"
+ },
+ {
+  "id": "",
+  "fen": "8/p7/4k3/2q3P1/8/5K2/4r3/8 b - - 0 70",
+  "solution": [
+   "c5c4",
+   "g5g6",
+   "e6f5",
+   "g6g7",
+   "c4g4"
+  ],
+  "themes": [
+   "mateIn3",
+   "checkmate",
+   "endgame"
+  ],
+  "goal": "mate",
+  "mateIn": 3,
+  "rating": 1930,
+  "explanation": "Black forces checkmate in 3 moves. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 70… Qc4 71. g6 Kf5 72. g7 Qg4#"
+ },
+ {
+  "id": "",
+  "fen": "r1bqkbnr/pp2pp1p/2n3p1/2Q5/3pPN2/8/PPPP1PPP/R1B1KBNR b KQkq - 0 6",
+  "solution": [
+   "e7e5"
+  ],
+  "themes": [
+   "winMaterial"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "Black has a forcing tactic that wins material or a decisive advantage. Main line (verified by engine search): 6… e5"
+ },
+ {
+  "id": "",
+  "fen": "1r2kb1r/pp3p1p/1q2b1p1/1P1Qp3/1n1pP3/2P5/P2P1PPP/R1B1KBNR w KQk - 1 13",
+  "solution": [
+   "d5e5",
+   "b4c2",
+   "e1d1"
+  ],
+  "themes": [
+   "defensive",
+   "fork",
+   "pin"
+  ],
+  "goal": "defense",
+  "rating": 920,
+  "explanation": "White is under pressure and only one defence holds the position. The queen move creates a fork — it attacks two targets at once, so one of them cannot be saved. The move creates a pin: the pinned piece cannot move without exposing something more valuable. Main line (verified by engine search): 13. Qxe5 Nc2+ 14. Kd1"
+ },
+ {
+  "id": "",
+  "fen": "1Q3b1r/pp3pkp/3Bb1p1/8/3NP3/2P5/P2PKPPP/nq3B1R b - - 2 20",
+  "solution": [
+   "b1e4"
+  ],
+  "themes": [
+   "pin"
+  ],
+  "goal": "material",
+  "rating": 940,
+  "explanation": "Black has a forcing tactic that wins material or a decisive advantage. The move creates a pin: the pinned piece cannot move without exposing something more valuable. Main line (verified by engine search): 20… Qxe4+"
+ },
+ {
+  "id": "",
+  "fen": "rn1qkb1r/pp2ppp1/2p2n2/3p1b1p/3P4/2NBPN2/PPP2PPP/R1BQK2R w KQkq - 0 6",
+  "solution": [
+   "d3f5"
+  ],
+  "themes": [
+   "winMaterial"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. Main line (verified by engine search): 6. Bxf5"
+ },
+ {
+  "id": "",
+  "fen": "3r4/2k1qp2/Q3p2r/8/1pPP1p1p/1P2P2B/6PP/3RK1NR w K - 1 27",
+  "solution": [
+   "a6a7",
+   "c7d6",
+   "c4c5",
+   "d6c6",
+   "a7e7",
+   "d8d5",
+   "e7e8"
+  ],
+  "themes": [
+   "skewer"
+  ],
+  "goal": "material",
+  "rating": 960,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. The move creates a skewer: the more valuable piece must move and the piece behind it falls. Main line (verified by engine search): 27. Qa7+ Kd6 28. c5+ Kc6 29. Qxe7 Rd5 30. Qe8+"
+ },
+ {
+  "id": "",
+  "fen": "3k4/2q2p2/4p2r/Q7/1pPP1P1p/1P6/4N1BP/3RK2R w K - 3 34",
+  "solution": [
+   "a5g5",
+   "d8e8",
+   "g5h6"
+  ],
+  "themes": [
+   "fork"
+  ],
+  "goal": "material",
+  "rating": 820,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. The queen move creates a fork — it attacks two targets at once, so one of them cannot be saved. Main line (verified by engine search): 34. Qg5+ Ke8 35. Qxh6"
+ },
+ {
+  "id": "",
+  "fen": "2k5/5p2/7r/2P1P3/1p1PB2p/1P5P/4N3/R3KR2 w - - 1 41",
+  "solution": [
+   "f1f7",
+   "h6a6",
+   "a1a6",
+   "c8d8",
+   "a6a8"
+  ],
+  "themes": [
+   "mateIn3",
+   "checkmate",
+   "backRankMate"
+  ],
+  "goal": "mate",
+  "mateIn": 3,
+  "rating": 1930,
+  "explanation": "White forces checkmate in 3 moves. Back-rank weakness: the king has no escape squares behind its own pawns. Main line (verified by engine search): 41. Rxf7 Ra6 42. Rxa6 Kd8 43. Ra8#"
+ },
+ {
+  "id": "",
+  "fen": "8/8/2k1p3/8/1p1R3p/1P3r1P/4N3/4K3 w - - 2 56",
+  "solution": [
+   "d4h4"
+  ],
+  "themes": [
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 56. Rxh4"
+ },
+ {
+  "id": "",
+  "fen": "rn1qk1nr/1b1p1ppp/p2Ppb2/1pp5/4P2P/2N2N2/PPP2PP1/R1BQKB1R w KQkq - 1 8",
+  "solution": [
+   "e4e5"
+  ],
+  "themes": [
+   "winMaterial"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. Main line (verified by engine search): 8. e5"
+ },
+ {
+  "id": "",
+  "fen": "1r2kn1r/1b1p1np1/p2Pp2p/q1p1P1pP/1p2N1P1/3B1NR1/PPPQ1P2/2KR4 b k - 1 21",
+  "solution": [
+   "c5c4"
+  ],
+  "themes": [
+   "winMaterial"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "Black has a forcing tactic that wins material or a decisive advantage. Main line (verified by engine search): 21… c4"
+ },
+ {
+  "id": "",
+  "fen": "rn1qk2N/1p6/p3pb2/3n1p2/3Qp2p/PP6/R4PPP/2B1K2R b Kq - 0 22",
+  "solution": [
+   "f6d4"
+  ],
+  "themes": [
+   "winMaterial"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "Black has a forcing tactic that wins material or a decisive advantage. Main line (verified by engine search): 22… Bxd4"
+ },
+ {
+  "id": "",
+  "fen": "r3k1n1/8/pR2p3/4bPB1/7p/PP3P1P/6K1/8 w - - 3 38",
+  "solution": [
+   "b6e6",
+   "e8f7",
+   "e6e5"
+  ],
+  "themes": [
+   "fork"
+  ],
+  "goal": "material",
+  "rating": 820,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. The rook move creates a fork — it attacks two targets at once, so one of them cannot be saved. Main line (verified by engine search): 38. Rxe6+ Kf7 39. Rxe5"
+ },
+ {
+  "id": "",
+  "fen": "4k3/1R6/2n1PP2/p5B1/1b6/1P1r3P/8/5K2 w - - 1 46",
+  "solution": [
+   "f6f7",
+   "e8f8",
+   "g5h6"
+  ],
+  "themes": [
+   "mateIn2",
+   "checkmate"
+  ],
+  "goal": "mate",
+  "mateIn": 2,
+  "rating": 910,
+  "explanation": "White forces checkmate in 2 moves. Main line (verified by engine search): 46. f7+ Kf8 47. Bh6#"
+ },
+ {
+  "id": "",
+  "fen": "2r2rk1/2P1ppbp/Bp3np1/8/p6P/Pn2P1P1/1P2KP2/3R3R w - - 2 28",
+  "solution": [
+   "a6c8"
+  ],
+  "themes": [
+   "defensive"
+  ],
+  "goal": "defense",
+  "rating": 850,
+  "explanation": "White is under pressure and only one defence holds the position. Main line (verified by engine search): 28. Bxc8"
+ },
+ {
+  "id": "",
+  "fen": "3r4/3Bp1k1/3n2p1/1B3p1p/pp1P1P1P/P5P1/1PnR1K2/8 w - - 8 45",
+  "solution": [
+   "d2c2"
+  ],
+  "themes": [
+   "winMaterial"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. Main line (verified by engine search): 45. Rxc2"
+ },
+ {
+  "id": "",
+  "fen": "2r5/1P3k1p/8/r7/8/B3R1P1/b4P2/4K3 b - - 0 39",
+  "solution": [
+   "c8b8",
+   "e3e7",
+   "f7f6",
+   "a3d6",
+   "a5b5"
+  ],
+  "themes": [
+   "winMaterial"
+  ],
+  "goal": "material",
+  "rating": 890,
+  "explanation": "Black has a forcing tactic that wins material or a decisive advantage. Main line (verified by engine search): 39… Rb8 40. Re7+ Kf6 41. Bd6 Rb5"
+ },
+ {
+  "id": "",
+  "fen": "2k5/2B5/8/4B2P/1r6/3R4/8/3K4 w - - 9 63",
+  "solution": [
+   "d3d8",
+   "c8b7",
+   "d8b8",
+   "b7c6",
+   "b8b4"
+  ],
+  "themes": [
+   "winMaterial"
+  ],
+  "goal": "material",
+  "rating": 1930,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. Main line (verified by engine search): 63. Rd8+ Kb7 64. Rb8+ Kc6 65. Rxb4"
+ },
+ {
+  "id": "",
+  "fen": "2r1k2r/n2n2p1/5b1p/p7/3NPB2/P7/1Rp1B2P/5R1K b - - 1 29",
+  "solution": [
+   "f6d4",
+   "b2b7",
+   "h8f8"
+  ],
+  "themes": [
+   "winMaterial"
+  ],
+  "goal": "material",
+  "rating": 820,
+  "explanation": "Black has a forcing tactic that wins material or a decisive advantage. Main line (verified by engine search): 29… Bxd4 30. Rb7 Rf8"
+ },
+ {
+  "id": "",
+  "fen": "2k5/n5p1/4r2p/p2Rb3/4PBB1/PR6/2r4P/7K w - - 3 37",
+  "solution": [
+   "g4e6",
+   "c8c7",
+   "f4e5",
+   "c7c6",
+   "e6d7"
+  ],
+  "themes": [
+   "mateIn3",
+   "checkmate"
+  ],
+  "goal": "mate",
+  "mateIn": 3,
+  "rating": 890,
+  "explanation": "White forces checkmate in 3 moves. Main line (verified by engine search): 37. Bxe6+ Kc7 38. Bxe5+ Kc6 39. Bd7#"
+ },
+ {
+  "id": "",
+  "fen": "rn1k1b1r/pp1B1ppp/6q1/2pN4/3pP3/1P6/P1PP1PPP/R2QK1NR w KQ - 1 10",
+  "solution": [
+   "d7f5"
+  ],
+  "themes": [
+   "skewer"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. The move creates a skewer: the more valuable piece must move and the piece behind it falls. Main line (verified by engine search): 10. Bf5"
+ },
+ {
+  "id": "",
+  "fen": "r7/p2P1R1p/1p2k3/2p1Pp2/8/PP1p3B/2PP3P/4RK2 w - - 0 26",
+  "solution": [
+   "f7f5"
+  ],
+  "themes": [
+   "winMaterial"
+  ],
+  "goal": "material",
+  "rating": 1510,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. Main line (verified by engine search): 26. Rxf5"
+ },
+ {
+  "id": "",
+  "fen": "R7/p2P2k1/1p6/2p1PB2/8/PP6/3P3P/2R2K2 w - - 1 33",
+  "solution": [
+   "a8a7",
+   "c5c4",
+   "d7d8q",
+   "g7h6",
+   "d8h4"
+  ],
+  "themes": [
+   "mateIn3",
+   "checkmate",
+   "endgame"
+  ],
+  "goal": "mate",
+  "mateIn": 3,
+  "rating": 1930,
+  "explanation": "White forces checkmate in 3 moves. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 33. Rxa7 c4 34. d8=Q+ Kh6 35. Qh4#"
+ },
+ {
+  "id": "",
+  "fen": "b1r2rk1/7p/4ppn1/2P5/p1B1P3/PpP3RP/3R1PPK/2BQ4 w - - 2 35",
+  "solution": [
+   "c4e6",
+   "g8h8",
+   "d2d7",
+   "c8c7",
+   "d7c7"
+  ],
+  "themes": [
+   "fork"
+  ],
+  "goal": "material",
+  "rating": 890,
+  "explanation": "White has a forcing tactic that wins material or a decisive advantage. The bishop move creates a fork — it attacks two targets at once, so one of them cannot be saved. Main line (verified by engine search): 35. Bxe6+ Kh8 36. Rd7 Rc7 37. Rxc7"
+ },
+ {
+  "id": "",
+  "fen": "3r3k/7p/3PBp2/2P4R/p1P3P1/P5R1/5PPK/4q3 b - - 3 44",
+  "solution": [
+   "e1e6"
+  ],
+  "themes": [
+   "defensive"
+  ],
+  "goal": "defense",
+  "rating": 850,
+  "explanation": "Black is under pressure and only one defence holds the position. Main line (verified by engine search): 44… Qxe6"
+ },
+ {
+  "id": "",
+  "fen": "r1bqk2r/pp1n1p1p/3p1p2/2p3Pn/4P3/2N2N1P/PPP1QP2/R1b1KB1R b KQkq - 1 13",
+  "solution": [
+   "c1b2"
+  ],
+  "themes": [
+   "fork"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "Black has a forcing tactic that wins material or a decisive advantage. The bishop move creates a fork — it attacks two targets at once, so one of them cannot be saved. Main line (verified by engine search): 13… Bxb2"
+ },
+ {
+  "id": "",
+  "fen": "r7/pp5k/5Q2/2p4B/P1q3N1/R6P/1PP1n3/1K5R w - - 3 33",
+  "solution": [
+   "f6h6",
+   "h7g8",
+   "g4f6"
+  ],
+  "themes": [
+   "mateIn2",
+   "checkmate"
+  ],
+  "goal": "mate",
+  "mateIn": 2,
+  "rating": 1860,
+  "explanation": "White forces checkmate in 2 moves. Main line (verified by engine search): 33. Qh6+ Kg8 34. Nf6#"
+ },
+ {
+  "id": "",
+  "fen": "1rb1r1k1/p2n1pb1/3p2pp/P1pP4/2p1B2q/4BN1P/1PQ2PP1/R4RK1 b - - 2 21",
+  "solution": [
+   "h4e4"
+  ],
+  "themes": [
+   "fork",
+   "skewer"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "Black has a forcing tactic that wins material or a decisive advantage. The queen move creates a fork — it attacks two targets at once, so one of them cannot be saved. The move creates a skewer: the more valuable piece must move and the piece behind it falls. Main line (verified by engine search): 21… Qxe4"
+ },
+ {
+  "id": "",
+  "fen": "3r4/p7/n1R5/5Pkp/6p1/1p1pK3/8/8 b - - 1 56",
+  "solution": [
+   "d3d2",
+   "c6g6",
+   "g5h4"
+  ],
+  "themes": [
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 820,
+  "explanation": "Black has a forcing tactic that wins material or a decisive advantage. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 56… d2 57. Rg6+ Kh4"
+ },
+ {
+  "id": "",
+  "fen": "8/8/4k3/4r3/7p/pK6/8/6q1 b - - 0 69",
+  "solution": [
+   "g1c1",
+   "b3b4",
+   "a3a2",
+   "b4a4",
+   "c1c4",
+   "a4a3",
+   "a2a1q"
+  ],
+  "themes": [
+   "mateIn4",
+   "checkmate",
+   "endgame"
+  ],
+  "goal": "mate",
+  "mateIn": 4,
+  "rating": 2000,
+  "explanation": "Black forces checkmate in 4 moves. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 69… Qc1 70. Kb4 a2 71. Ka4 Qc4+ 72. Ka3 a1=Q#"
+ },
+ {
+  "id": "",
+  "fen": "r3k2r/1p1b1pb1/p2ppqp1/P1p5/3nPN1p/1P1B2PP/1BPP1P2/R2Q1K1R b kq - 0 16",
+  "solution": [
+   "h4g3"
+  ],
+  "themes": [
+   "winMaterial"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "Black has a forcing tactic that wins material or a decisive advantage. Main line (verified by engine search): 16… hxg3"
+ },
+ {
+  "id": "",
+  "fen": "r3k1r1/1p4b1/p1bp2p1/q7/2P1PR1P/2PB2P1/3PQ1K1/7R w q - 0 28",
+  "solution": [
+   "e2g4"
+  ],
+  "themes": [
+   "defensive",
+   "pin"
+  ],
+  "goal": "defense",
+  "rating": 850,
+  "explanation": "White is under pressure and only one defence holds the position. The move creates a pin: the pinned piece cannot move without exposing something more valuable. Main line (verified by engine search): 28. Qg4"
+ },
+ {
+  "id": "",
+  "fen": "3r2r1/1pkb1RPR/3p4/3P2p1/8/p1P3P1/3P3K/5B2 b - - 0 41",
+  "solution": [
+   "a3a2"
+  ],
+  "themes": [
+   "winMaterial"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "Black has a forcing tactic that wins material or a decisive advantage. Main line (verified by engine search): 41… a2"
+ },
+ {
+  "id": "",
+  "fen": "r7/6R1/1kPp4/8/6pR/2P3P1/p2P3K/8 b - - 0 48",
+  "solution": [
+   "a2a1q"
+  ],
+  "themes": [
+   "promotion",
+   "pin"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "Black has a forcing tactic that wins material or a decisive advantage. The move creates a pin: the pinned piece cannot move without exposing something more valuable. Promotion decides the position. Main line (verified by engine search): 48… a1=Q"
+ },
+ {
+  "id": "",
+  "fen": "8/8/2k5/2P5/3p4/1R4Pp/3P2r1/7K b - - 2 66",
+  "solution": [
+   "g2d2"
+  ],
+  "themes": [
+   "endgame"
+  ],
+  "goal": "material",
+  "rating": 750,
+  "explanation": "Black has a forcing tactic that wins material or a decisive advantage. In endgames, accurate calculation of forcing moves matters more than general principles. Main line (verified by engine search): 66… Rxd2"
+ }
+]

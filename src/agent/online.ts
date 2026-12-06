@@ -1,0 +1,53 @@
+import { useApp } from '@/store/app'
+
+/**
+ * Optional online helpers. Everything here is OFF until the user explicitly allows it, and only the search words
+ * leave the device — never notes, tasks, reminders or other personal data (see `agentShareData` for the AI provider).
+ */
+export type OnlineResult =
+  | { ok: true; title: string; text: string; url: string; source: string }
+  | { ok: false; reason: 'disabled' | 'offline' | 'empty' | 'error'; message: string }
+
+export const isOnline = () => (typeof navigator === 'undefined' ? true : navigator.onLine !== false)
+export const webSearchAllowed = () => !!useApp.getState().settings.agentWebSearch
+
+export async function webSearch(query: string, f: typeof fetch = fetch): Promise<OnlineResult> {
+  if (!webSearchAllowed()) return { ok: false, reason: 'disabled', message: 'Web search is switched off. Nothing was sent anywhere.' }
+  if (!isOnline()) return { ok: false, reason: 'offline', message: 'You appear to be offline, so I can’t look that up right now.' }
+  const q = query.trim().slice(0, 120)
+  if (!q) return { ok: false, reason: 'empty', message: 'What should I search for?' }
+  try {
+    const s = await f(`https://en.wikipedia.org/w/api.php?action=opensearch&format=json&origin=*&limit=1&search=${encodeURIComponent(q)}`, { referrerPolicy: 'no-referrer', credentials: 'omit' })
+    const hit = (await s.json()) as [string, string[]]
+    const title = hit?.[1]?.[0]
+    if (!title) return { ok: false, reason: 'empty', message: `I couldn’t find anything online about “${q}”.` }
+    const r = await f(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title)}`, { referrerPolicy: 'no-referrer', credentials: 'omit' })
+    const j = (await r.json()) as { extract?: string; content_urls?: { desktop?: { page?: string } } }
+    if (!j.extract) return { ok: false, reason: 'empty', message: `I couldn’t find a summary for “${q}”.` }
+    return { ok: true, title, text: j.extract.slice(0, 700), url: j.content_urls?.desktop?.page ?? `https://en.wikipedia.org/wiki/${encodeURIComponent(title)}`, source: 'Wikipedia' }
+  } catch {
+    return { ok: false, reason: 'error', message: 'The online lookup failed. Nothing about your data was sent.' }
+  }
+}
+
+/** Optional OpenAI-compatible provider. The API key lives only in localStorage on this device (never in backups). */
+const KEY_STORE = 'gm-agent-key'
+export const getApiKey = () => { try { return localStorage.getItem(KEY_STORE) ?? '' } catch { return '' } }
+export const setApiKey = (k: string) => { try { k ? localStorage.setItem(KEY_STORE, k) : localStorage.removeItem(KEY_STORE) } catch { /* private mode */ } }
+
+export async function askProvider(prompt: string, f: typeof fetch = fetch): Promise<OnlineResult> {
+  const s = useApp.getState().settings
+  if (!s.agentOnlineEnabled || !s.agentOnlineUrl) return { ok: false, reason: 'disabled', message: 'No online AI provider is configured.' }
+  if (!isOnline()) return { ok: false, reason: 'offline', message: 'You appear to be offline.' }
+  try {
+    const key = getApiKey()
+    const res = await f(`${s.agentOnlineUrl.replace(/\/$/, '')}/chat/completions`, {
+      method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer',
+      headers: { 'Content-Type': 'application/json', ...(key ? { Authorization: `Bearer ${key}` } : {}) },
+      body: JSON.stringify({ model: s.agentOnlineModel || 'default', messages: [{ role: 'system', content: 'You are a concise, helpful assistant inside a chess and productivity app.' }, { role: 'user', content: prompt.slice(0, 2000) }] }),
+    })
+    const j = (await res.json()) as { choices?: { message?: { content?: string } }[] }
+    const text = j.choices?.[0]?.message?.content?.trim()
+    return text ? { ok: true, title: 'AI', text, url: s.agentOnlineUrl, source: 'Online AI' } : { ok: false, reason: 'error', message: 'The AI provider returned no answer.' }
+  } catch { return { ok: false, reason: 'error', message: 'The AI provider could not be reached.' } }
+}

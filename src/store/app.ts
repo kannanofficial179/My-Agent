@@ -1,0 +1,176 @@
+import { create } from 'zustand'
+import {
+  getProfile, saveProfile, getSettingsRaw, saveSettingsRaw, bumpDaily, dayKey, listAchievements, putAchievement,
+  listPuzzleAttempts, listGames, listLessonProgress, listOpeningProgress, listTraining, getAnalysis,
+} from '@/db/db'
+import { DEFAULT_SETTINGS, type Profile, type Settings } from '@/db/types'
+import { ACHIEVEMENTS, advanceStreak, earnedAchievements, levelFromXp, type AchievementContext } from '@/lib/progress'
+import { configureSound } from '@/lib/sound'
+import { LESSONS } from '@/data/lessons'
+
+export interface Notice { id: number; title: string; body?: string; kind: 'info' | 'success' | 'gold' | 'warn'; at: number }
+
+interface AppState {
+  ready: boolean
+  profile: Profile | null
+  settings: Settings
+  notices: Notice[]
+  toasts: Notice[]
+  achievementIds: string[]
+  init: () => Promise<void>
+  createProfile: (name: string, color: string) => Promise<void>
+  patchProfile: (p: Partial<Profile>) => Promise<void>
+  patchSettings: (s: Partial<Settings>) => Promise<void>
+  /** Add XP, count today as a practice day, and re-check achievements. */
+  award: (xp: number, why?: string, practiceMs?: number) => Promise<void>
+  checkAchievements: () => Promise<void>
+  notify: (n: Omit<Notice, 'id' | 'at'>) => void
+  dismissToast: (id: number) => void
+  clearNotices: () => void
+  reload: () => Promise<void>
+}
+
+let nid = 1
+const LS_KEY = 'gm-prefs'
+
+function applyTheme(s: Settings) {
+  document.documentElement.dataset.theme = s.theme
+  document.documentElement.classList.toggle('reduce-motion', s.reducedMotion)
+  configureSound(s.sound, s.volume)
+  try { localStorage.setItem(LS_KEY, JSON.stringify({ theme: s.theme, sound: s.sound, reducedMotion: s.reducedMotion })) } catch { /* storage unavailable */ }
+}
+
+/** Apply cached theme before React paints (avoids a flash). */
+export function applyCachedTheme() {
+  try {
+    const raw = localStorage.getItem(LS_KEY)
+    if (raw) {
+      const p = JSON.parse(raw)
+      if (p.theme) document.documentElement.dataset.theme = p.theme
+      if (p.reducedMotion) document.documentElement.classList.add('reduce-motion')
+    }
+  } catch { /* ignore */ }
+}
+
+export const useApp = create<AppState>((set, get) => ({
+  ready: false,
+  profile: null,
+  settings: DEFAULT_SETTINGS,
+  notices: [],
+  toasts: [],
+  achievementIds: [],
+
+  async init() {
+    const [profile, raw, ach] = await Promise.all([getProfile(), getSettingsRaw(), listAchievements()])
+    const settings = { ...DEFAULT_SETTINGS, ...(raw as Partial<Settings>) }
+    applyTheme(settings)
+    // one-time palette migration from the previous neon accent colours
+    const LEGACY: Record<string, string> = { '#7c6cf0': '#8a6d3b', '#e8c46a': '#a1676a', '#4ade80': '#5b8667', '#38bdf8': '#6b7f99', '#f472b6': '#7c6f8f', '#fb923c': '#3a3b3f' }
+    if (profile && LEGACY[profile.color]) { profile.color = LEGACY[profile.color]; await saveProfile(profile) }
+    if (raw.boardTheme === 'midnight' && raw.theme !== undefined && !raw.themeV2) { settings.boardTheme = 'walnut'; await saveSettingsRaw({ boardTheme: 'walnut', themeV2: true }) }
+    set({ profile: profile ?? null, settings, achievementIds: ach.map((a) => a.id), ready: true })
+  },
+
+  async reload() {
+    set({ ready: false })
+    await get().init()
+  },
+
+  async createProfile(name, color) {
+    const p: Profile = {
+      id: 'me', name: name.trim().slice(0, 24) || 'Player', color, createdAt: Date.now(),
+      rating: 800, ratingPeak: 800, puzzleRating: 800, xp: 0,
+      streak: { current: 0, best: 0, lastDay: null }, puzzleStreak: { current: 0, best: 0 }, weeklyGoalMinutes: 90,
+    }
+    await saveProfile(p)
+    await saveSettingsRaw({ ...get().settings })
+    set({ profile: p })
+  },
+
+  async patchProfile(patch) {
+    const cur = get().profile
+    if (!cur) return
+    const next = { ...cur, ...patch }
+    next.ratingPeak = Math.max(next.ratingPeak, next.rating)
+    await saveProfile(next)
+    set({ profile: next })
+  },
+
+  async patchSettings(s) {
+    const next = { ...get().settings, ...s }
+    applyTheme(next)
+    set({ settings: next })
+    await saveSettingsRaw(next as unknown as Record<string, unknown>)
+  },
+
+  async award(xp, why, practiceMs = 0) {
+    const cur = get().profile
+    if (!cur) return
+    const before = levelFromXp(cur.xp).level
+    const nextXp = cur.xp + xp
+    const streak = advanceStreak(cur.streak, dayKey())
+    await get().patchProfile({ xp: nextXp, streak })
+    await bumpDaily({ xp, practiceMs })
+    const after = levelFromXp(nextXp).level
+    if (after > before) get().notify({ title: `Level ${after} reached`, body: 'Keep learning — consistency beats intensity.', kind: 'gold' })
+    else if (why) get().notify({ title: `+${xp} XP`, body: why, kind: 'info' })
+    await get().checkAchievements()
+  },
+
+  async checkAchievements() {
+    const p = get().profile
+    if (!p) return
+    const [attempts, games, lessons, openings, training] = await Promise.all([
+      listPuzzleAttempts(), listGames(), listLessonProgress(), listOpeningProgress(), listTraining(),
+    ])
+    let bestAccuracy = 0, analyses = 0
+    for (const g of games) {
+      if (!g.analysis) continue
+      analyses++
+      const a = await getAnalysis(g.id)
+      const acc = g.playerColor === 'b' ? a?.black.accuracy : a?.white.accuracy
+      const myMoves = a ? a.moves.filter((m) => m.color === (g.playerColor ?? 'w')).length : 0
+      if (a && acc != null && myMoves >= 10) bestAccuracy = Math.max(bestAccuracy, acc)
+    }
+    const finished = games.filter((g) => g.status === 'finished')
+    const wins = finished.filter((g) => g.mode === 'ai' && g.result === (g.playerColor === 'w' ? '1-0' : '0-1'))
+    const solved = new Set(attempts.filter((a) => a.solved).map((a) => a.puzzleId))
+    const ctx: AchievementContext = {
+      gamesFinished: finished.length,
+      wins: wins.length,
+      bestBeatenLevel: Math.max(0, ...wins.map((g) => (g.playerColor === 'w' ? g.black.levelId : g.white.levelId) ?? 0)),
+      puzzlesSolved: solved.size,
+      puzzleStreakBest: p.puzzleStreak.best,
+      solvedMateIn3: attempts.some((a) => a.solved && a.themes.includes('mateIn3')),
+      streakBest: p.streak.best,
+      analyses,
+      bestAccuracy,
+      lessonsDone: lessons.length,
+      lessonsTotal: LESSONS.length,
+      openingsLearned: openings.filter((o) => o.learned).length,
+      trainingSessions: training.length,
+      perfectTraining: training.some((t) => t.total >= 5 && t.correct === t.total),
+      backups: Number(localStorage.getItem('gm-backups') ?? 0),
+      rating: p.rating,
+    }
+    const have = new Set(get().achievementIds)
+    for (const id of earnedAchievements(ctx)) {
+      if (have.has(id)) continue
+      await putAchievement({ id, unlockedAt: Date.now() })
+      have.add(id)
+      const a = ACHIEVEMENTS.find((x) => x.id === id)
+      if (a) get().notify({ title: `Achievement: ${a.title}`, body: a.desc, kind: 'gold' })
+    }
+    set({ achievementIds: [...have] })
+  },
+
+  notify(n) {
+    const recent = get().notices[0]
+    if (recent && recent.title === n.title && recent.body === n.body && Date.now() - recent.at < 15000) return
+    const note: Notice = { ...n, id: nid++, at: Date.now() }
+    set((s) => ({ notices: [note, ...s.notices].slice(0, 30), toasts: [...s.toasts, note].slice(-2) }))
+    setTimeout(() => get().dismissToast(note.id), 4500)
+  },
+  dismissToast(id) { set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })) },
+  clearNotices() { set({ notices: [] }) },
+}))

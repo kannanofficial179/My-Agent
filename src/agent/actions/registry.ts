@@ -1,0 +1,16 @@
+import type { z } from 'zod'
+import { APP_ACTIONS } from './app'
+import { CHESS_ACTIONS } from './chess'
+import { GAME_ACTIONS } from './games'
+import { PERSONAL_ACTIONS } from './personal'
+import { WORKFLOW_ACTIONS } from './workflows'
+import { MUSIC_ACTIONS } from './music'
+import type { ActionDef } from './types'
+
+/** The Agent Action Registry: every capability the assistant (and workflows) may use. Nothing else is reachable. */
+export const ALL_ACTIONS: ActionDef<z.ZodType>[] = [...PERSONAL_ACTIONS, ...GAME_ACTIONS, ...CHESS_ACTIONS, ...APP_ACTIONS, ...WORKFLOW_ACTIONS, ...MUSIC_ACTIONS] as ActionDef<z.ZodType>[]
+export const ACTIONS: Record<string, ActionDef<z.ZodType>> = Object.fromEntries(ALL_ACTIONS.map((a) => [a.name, a]))
+
+export function describeActions() {
+  return ALL_ACTIONS.map((a) => ({ name: a.name, group: a.group, risk: a.risk, description: a.description }))
+}

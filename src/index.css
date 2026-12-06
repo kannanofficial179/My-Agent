@@ -1,0 +1,171 @@
+@import "@fontsource-variable/inter";
+@import "tailwindcss";
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-2: var(--accent-2);
+  --color-gold: var(--gold);
+  --color-good: var(--good);
+  --color-bad: var(--bad);
+  --color-warn: var(--warn);
+  --font-sans: "Inter Variable", "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+  --font-display: "Inter Variable", "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif;
+}
+
+/* ---------- Light (default): warm ivory ---------- */
+:root {
+  color-scheme: light;
+  --bg: #f6f3ea;
+  --surface: rgba(255, 255, 255, 0.74);
+  --surface-2: #efeee8;
+  --surface-3: #e5e3da;
+  --line: rgba(32, 33, 36, 0.09);
+  --ink: #202124;
+  --muted: #777a80;
+  --accent: #8a6d3b;       /* muted champagne, AA on ivory */
+  --accent-2: #755b2f;
+  --gold: #a98a52;
+  --good: #5b8667;          /* sage */
+  --bad: #b5524a;
+  --warn: #a8782c;
+  --glass: rgba(255, 255, 255, 0.74);
+  --glass-strong: rgba(255, 255, 255, 0.95);
+  --glass-edge: rgba(255, 255, 255, 0.7);
+  /* meaningful colour per area (muted, harmonious) */
+  --c-note: #8e7fcf;   /* lavender */
+  --c-task: #5f9c7b;   /* sage */
+  --c-remind: #b8913f; /* champagne */
+  --c-cal: #5b93c9;    /* soft sky blue */
+  --c-focus: #d2796a;  /* muted coral */
+  --c-games: #a08fd3;  /* light lavender */
+  --c-alarm: #c4808f;  /* dusty rose */
+  --shadow: 0 1px 2px rgba(32, 33, 36, 0.04), 0 8px 24px -12px rgba(32, 33, 36, 0.12);
+  --shadow-lg: 0 24px 60px -24px rgba(32, 33, 36, 0.28);
+}
+/* ---------- Dark: deep graphite ---------- */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #17181a;
+  --surface: rgba(38, 39, 42, 0.72);
+  --surface-2: #2a2b2e;
+  --surface-3: #35363a;
+  --line: rgba(255, 255, 255, 0.09);
+  --ink: #f2f1ed;
+  --muted: #9c9ea4;
+  --accent: #cdb27e;
+  --accent-2: #dcc592;
+  --gold: #cdb27e;
+  --good: #8bb596;
+  --bad: #d9847b;
+  --warn: #d4a85a;
+  --glass: rgba(44, 45, 48, 0.74);
+  --glass-strong: rgba(34, 35, 38, 0.95);
+  --glass-edge: rgba(255, 255, 255, 0.08);
+  --c-note: #b3a6e6; --c-task: #86c3a2; --c-remind: #dcbc72; --c-cal: #88b8e6; --c-focus: #eb9c8e; --c-games: #bfb1ea; --c-alarm: #e2a1ae;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px -12px rgba(0, 0, 0, 0.5);
+  --shadow-lg: 0 24px 60px -24px rgba(0, 0, 0, 0.7);
+}
+
+html, body, #root { height: 100%; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-feature-settings: "cv11", "ss01";
+  -webkit-font-smoothing: antialiased;
+  letter-spacing: -0.005em;
+}
+/* A single, very soft warm wash — no colour glows. */
+body::before {
+  content: "";
+  position: fixed; inset: 0; pointer-events: none; z-index: 0;
+  background:
+    radial-gradient(520px 360px at 8% -4%, color-mix(in srgb, var(--c-note) 16%, transparent), transparent 70%),
+    radial-gradient(560px 380px at 100% 6%, color-mix(in srgb, var(--c-cal) 14%, transparent), transparent 70%),
+    radial-gradient(640px 420px at 50% 108%, color-mix(in srgb, var(--c-remind) 14%, transparent), transparent 70%),
+    linear-gradient(180deg, color-mix(in srgb, var(--bg) 92%, white), var(--bg));
+}
+#root { position: relative; z-index: 1; }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+::selection { background: color-mix(in srgb, var(--accent) 28%, transparent); }
+* { scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent; }
+
+h1, h2, h3, .font-display { letter-spacing: -0.022em; }
+
+/* Solid-ish content surface */
+.card {
+  min-width: 0;
+  background: var(--surface);
+  border: 1px solid color-mix(in srgb, var(--glass-edge) 60%, var(--line));
+  border-radius: 20px;
+  box-shadow: var(--shadow), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  backdrop-filter: blur(14px) saturate(150%);
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+}
+/* Liquid glass for floating layers: nav, modals, popovers, toasts, coach */
+.glass {
+  background: var(--glass);
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--shadow-lg), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+}
+.glass-strong { background: var(--glass-strong); }
+@supports not (backdrop-filter: blur(1px)) { .glass, .card { background: var(--glass-strong); } }
+
+.gold-text { color: var(--accent); }
+.reduce-motion *, .reduce-motion *::before, .reduce-motion *::after { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; } }
+.safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+@keyframes pulse-dot { 0%,100% { opacity: .25 } 50% { opacity: .9 } }
+.thinking-dot { animation: pulse-dot 1.2s ease-in-out infinite; }
+.thinking-dot:nth-child(2) { animation-delay: .15s }
+.thinking-dot:nth-child(3) { animation-delay: .3s }
+
+/* Keep the board (plus player bars/controls) inside the viewport height on large screens. */
+@media (min-width: 1024px) {
+  .board-fit-game { max-width: min(640px, max(320px, calc(100dvh - 380px))); }
+  .board-fit { max-width: min(620px, max(320px, calc(100dvh - 220px))); }
+}
+
+/* Game micro-animations (all neutralised by reduced-motion rules above) */
+@keyframes ghost-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes pop-in { from { transform: scale(0.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes pop { 0% { transform: scale(1); } 50% { transform: scale(1.12); } 100% { transform: scale(1); } }
+.tile-ghost { animation: ghost-out 160ms ease-out forwards; }
+.tile-new { animation: pop-in 180ms ease-out; }
+.tile-merged { animation: pop 160ms ease-out; }
+
+/* ---------- area tints: icon chips, pills ---------- */
+.t-note { --c: var(--c-note); } .t-task { --c: var(--c-task); } .t-remind { --c: var(--c-remind); } .t-cal { --c: var(--c-cal); }
+.t-focus { --c: var(--c-focus); } .t-games { --c: var(--c-games); } .t-alarm { --c: var(--c-alarm); } .t-chess { --c: var(--accent); }
+.tint { background: color-mix(in srgb, var(--c) 17%, transparent); color: color-mix(in srgb, var(--c) 78%, var(--ink)); }
+.tint-solid { background: var(--c); color: #fff; }
+.tint-ring:focus-visible { outline-color: var(--c); }
+
+/* ---------- safe areas & dynamic viewport ---------- */
+.app-min-h { min-height: 100vh; min-height: 100dvh; }
+.pt-safe { padding-top: env(safe-area-inset-top); }
+.pl-safe { padding-left: env(safe-area-inset-left); } .pr-safe { padding-right: env(safe-area-inset-right); }
+.hide-scrollbar { scrollbar-width: none; } .hide-scrollbar::-webkit-scrollbar { display: none; }
+
+/* ---------- music player ---------- */
+.music-range { -webkit-appearance: none; appearance: none; width: 100%; height: 22px; background: transparent; cursor: pointer; touch-action: none; }
+.music-range::-webkit-slider-runnable-track { height: 5px; border-radius: 999px; background: linear-gradient(to right, var(--accent) var(--p, 0%), color-mix(in srgb, var(--ink) 14%, transparent) var(--p, 0%)); }
+.music-range::-moz-range-track { height: 5px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 14%, transparent); }
+.music-range::-moz-range-progress { height: 5px; border-radius: 999px; background: var(--accent); }
+.music-range::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -4.5px; border-radius: 50%; background: var(--ink); border: 2px solid var(--bg); box-shadow: 0 1px 4px rgb(0 0 0 / 0.25); transition: transform .15s; }
+.music-range:active::-webkit-slider-thumb { transform: scale(1.25); }
+.music-range::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: var(--ink); border: 2px solid var(--bg); }
+.music-range:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+@keyframes eq { 0%,100% { transform: scaleY(.35) } 50% { transform: scaleY(1) } }
+.eq-bar { transform-origin: bottom; animation: eq 0.9s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .eq-bar { animation: none; transform: scaleY(.7) } }

@@ -1,0 +1,38 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "types": [
+      "node",
+      "vitest/globals"
+    ],
+    "lib": [
+      "ES2022",
+      "DOM"
+    ],
+    "paths": {
+      "@/*": [
+        "./src/*"
+      ]
+    }
+  },
+  "include": [
+    "vite.config.ts",
+    "playwright.config.ts",
+    "e2e",
+    "scripts/*.ts",
+    "src/test/nodeEngine.ts",
+    "src/engine/engine.test.ts",
+    "src/engine/uci.ts",
+    "src/engine/ai.ts",
+    "src/lib/chessUtils.ts",
+    "src/lib/analysis.ts",
+    "src/data/lessons.engine.test.ts",
+    "src/data/lessons.ts",
+    "src/data/openings.ts"
+  ]
+}

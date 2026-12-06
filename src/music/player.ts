@@ -1,0 +1,199 @@
+import { create } from 'zustand'
+import type { Track } from '@/db/types'
+import { createLocalBackend, createYouTubeBackend, type Backend, type BackendFactory, type Handlers } from './backends'
+import { getTrack, logPlay } from './library'
+
+export type Repeat = 'off' | 'all' | 'one'
+export type Status = 'idle' | 'loading' | 'playing' | 'paused' | 'error'
+
+interface PlayerState {
+  queue: Track[]
+  index: number
+  status: Status
+  position: number
+  duration: number
+  volume: number
+  shuffle: boolean
+  repeat: Repeat
+  error: string | null
+  notice: string | null
+  fullscreen: boolean
+  queueOpen: boolean
+  current: () => Track | null
+  playTracks: (tracks: Track[], start?: number, o?: { shuffle?: boolean }) => Promise<void>
+  jumpTo: (i: number) => Promise<void>
+  toggle: () => Promise<void>
+  play: () => Promise<void>
+  pause: () => void
+  stop: () => void
+  next: () => Promise<void>
+  prev: () => Promise<void>
+  seek: (ms: number) => void
+  setVolume: (v: number) => void
+  toggleShuffle: () => void
+  cycleRepeat: () => void
+  enqueue: (t: Track, playNext?: boolean) => void
+  removeFromQueue: (i: number) => void
+  moveInQueue: (from: number, to: number) => void
+  clearQueue: () => void
+  setFullscreen: (v: boolean) => void
+  setQueueOpen: (v: boolean) => void
+  patchTrack: (t: Track) => void
+}
+
+const VOL_KEY = 'gm-music-volume'
+const readVolume = () => { try { const v = Number(localStorage.getItem(VOL_KEY)); return v >= 0 && v <= 1 && localStorage.getItem(VOL_KEY) !== null ? v : 0.8 } catch { return 0.8 } }
+
+// ------------------------------------------------------------ backends (injectable for tests)
+let factories: Record<'local' | 'youtube', BackendFactory> = { local: createLocalBackend, youtube: createYouTubeBackend }
+export function setBackendFactories(f: Partial<typeof factories>) { factories = { ...factories, ...f }; backends = {}; active = null }
+let backends: Partial<Record<'local' | 'youtube', Backend>> = {}
+let active: Backend | null = null
+let seq = 0
+
+const shuffled = <T,>(a: T[]): T[] => { const r = [...a]; for (let i = r.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [r[i], r[j]] = [r[j], r[i]] } return r }
+let originalOrder: string[] = []
+const online = () => (typeof navigator === 'undefined' ? true : navigator.onLine !== false)
+const playable = (t: Track) => t.kind === 'local' || online()
+
+export const usePlayer = create<PlayerState>((set, get) => {
+  const handlers: Handlers = {
+    time: (ms, dur) => set((s) => ({ position: ms, duration: dur ?? s.duration })),
+    state: (st) => {
+      if (st === 'playing') set({ status: 'playing', error: null })
+      else if (st === 'paused') set((s) => (s.status === 'loading' ? s : { status: 'paused' }))
+      else if (st === 'ended') void onEnded()
+    },
+    error: (message) => { set({ status: 'error', error: message }); syncMediaSession() },
+  }
+  const backendFor = (kind: 'local' | 'youtube') => {
+    if (active && active.kind !== kind) { active.pause(); if (active.kind === 'youtube') active.release(), delete backends.youtube }
+    const b = (backends[kind] ??= factories[kind](handlers)); b.setVolume(get().volume); active = b; return b
+  }
+
+  async function onEnded() {
+    const { repeat, index, queue } = get()
+    if (repeat === 'one') { active?.seek(0); await active?.play(); return }
+    if (index + 1 < queue.length || repeat === 'all') await get().next()
+    else { set({ status: 'paused', position: 0 }); active?.seek(0); syncMediaSession() }
+  }
+
+  async function startAt(i: number, dir: 1 | -1 = 1) {
+    const my = ++seq
+    let q = get().queue; let idx = i
+    // Skip tracks that cannot play right now (YouTube while offline).
+    let skipped = 0
+    while (idx >= 0 && idx < q.length && !playable(q[idx])) { skipped++; idx += dir }
+    if (idx < 0 || idx >= q.length) {
+      if (get().repeat === 'all' && skipped < q.length) idx = dir === 1 ? q.findIndex(playable) : q.length - 1 - [...q].reverse().findIndex(playable)
+      if (idx < 0 || idx >= q.length || !playable(q[idx])) { set({ status: 'error', error: 'You’re offline, and the rest of this queue is on YouTube. Local music plays without internet.', index: Math.min(Math.max(i, 0), q.length - 1) }); return }
+    }
+    const t = q[idx]
+    set({ index: idx, status: 'loading', error: null, notice: skipped ? `Skipped ${skipped} YouTube track${skipped === 1 ? '' : 's'} — you’re offline.` : null, position: 0, duration: t.durationMs ?? 0 })
+    try {
+      const b = backendFor(t.kind)
+      await b.load(t, t.kind === 'youtube' ? (t.ytStart ?? 0) * 1000 : 0)
+      if (my !== seq) return
+      await b.play()
+      if (my !== seq) return
+      set((s) => (s.status === 'loading' ? { status: 'playing' } : s))
+      const fresh = (await getTrack(t.id)) ?? t
+      void logPlay(fresh).then(() => getTrack(t.id)).then((u) => { if (u && my === seq) get().patchTrack(u) }).catch(() => { /* history is best-effort */ })
+      syncMediaSession()
+    } catch (e) {
+      if (my !== seq) return
+      const name = (e as { name?: string })?.name
+      const message = name === 'NotAllowedError' ? 'Your browser blocked autoplay. Tap play to start the music.' : e instanceof Error ? e.message : 'This track could not be played.'
+      set({ status: name === 'NotAllowedError' ? 'paused' : 'error', error: message }); syncMediaSession()
+    }
+  }
+
+  return {
+    queue: [], index: -1, status: 'idle', position: 0, duration: 0, volume: readVolume(), shuffle: false, repeat: 'off', error: null, notice: null, fullscreen: false, queueOpen: false,
+    current: () => get().queue[get().index] ?? null,
+
+    async playTracks(tracks, start = 0, o = {}) {
+      if (!tracks.length) return
+      const useShuffle = o.shuffle ?? get().shuffle
+      originalOrder = tracks.map((t) => t.id)
+      if (useShuffle) { const first = tracks[start] ?? tracks[0]; const rest = shuffled(tracks.filter((t) => t.id !== first.id)); set({ queue: [first, ...rest], shuffle: true }); await startAt(0) }
+      else { set({ queue: [...tracks], shuffle: false }); await startAt(Math.min(start, tracks.length - 1)) }
+    },
+    async jumpTo(i) { if (i >= 0 && i < get().queue.length) await startAt(i) },
+    async toggle() { const s = get(); if (s.status === 'playing' || s.status === 'loading') s.pause(); else await s.play() },
+    async play() {
+      const s = get()
+      if (s.index < 0 && s.queue.length) return startAt(0)
+      if (s.status === 'error' && s.queue[s.index]) return startAt(s.index)
+      if (!active) return
+      try { await active.play(); set({ status: 'playing', error: null }) } catch (e) { set({ error: e instanceof Error ? e.message : 'Could not resume.' }) }
+      syncMediaSession()
+    },
+    pause() { active?.pause(); set((s) => (s.status === 'playing' || s.status === 'loading' ? { status: 'paused' } : s)); syncMediaSession() },
+    stop() { seq++; active?.pause(); set({ status: 'idle', position: 0, queue: [], index: -1, error: null, notice: null, fullscreen: false }); syncMediaSession() },
+    async next() {
+      const { index, queue, repeat } = get(); if (!queue.length) return
+      const n = index + 1 < queue.length ? index + 1 : repeat === 'all' ? 0 : -1
+      if (n < 0) { set({ status: 'paused', position: 0 }); active?.pause(); return }
+      await startAt(n, 1)
+    },
+    async prev() {
+      const { index, queue, repeat, position } = get(); if (!queue.length) return
+      if (position > 3000 || (index === 0 && repeat !== 'all')) { active?.seek(0); set({ position: 0 }); return }
+      await startAt(index > 0 ? index - 1 : queue.length - 1, -1)
+    },
+    seek(ms) { const d = get().duration; const t = Math.max(0, d ? Math.min(ms, d) : ms); active?.seek(t); set({ position: t }) },
+    setVolume(v) { const x = Math.min(1, Math.max(0, v)); active?.setVolume(x); try { localStorage.setItem(VOL_KEY, String(x)) } catch { /* */ } set({ volume: x }) },
+    toggleShuffle() {
+      const { shuffle, queue, index } = get(); const cur = queue[index]
+      if (!shuffle) { originalOrder = queue.map((t) => t.id); const rest = shuffled(queue.filter((_, i) => i !== index)); set({ shuffle: true, queue: cur ? [cur, ...rest] : rest, index: cur ? 0 : -1 }) }
+      else { const byId = new Map(queue.map((t) => [t.id, t])); const restored = originalOrder.map((id) => byId.get(id)).filter(Boolean) as Track[]; for (const t of queue) if (!restored.includes(t)) restored.push(t); set({ shuffle: false, queue: restored, index: cur ? restored.findIndex((t) => t.id === cur.id) : -1 }) }
+    },
+    cycleRepeat() { set((s) => ({ repeat: s.repeat === 'off' ? 'all' : s.repeat === 'all' ? 'one' : 'off' })) },
+    enqueue(t, playNext = false) {
+      const { queue, index } = get()
+      if (!queue.length) { set({ queue: [t] }); return }
+      const q = [...queue]; q.splice(playNext ? index + 1 : q.length, 0, t); set({ queue: q }); originalOrder.push(t.id)
+    },
+    removeFromQueue(i) {
+      const { queue, index } = get(); if (i < 0 || i >= queue.length || i === index) return
+      const q = queue.filter((_, k) => k !== i); set({ queue: q, index: i < index ? index - 1 : index })
+    },
+    moveInQueue(from, to) {
+      const { queue, index } = get(); if (from < 0 || to < 0 || from >= queue.length || to >= queue.length || from === to) return
+      const q = [...queue]; const [x] = q.splice(from, 1); q.splice(to, 0, x)
+      let idx = index; if (from === index) idx = to; else if (from < index && to >= index) idx = index - 1; else if (from > index && to <= index) idx = index + 1
+      set({ queue: q, index: idx })
+    },
+    clearQueue() { const cur = get().current(); set({ queue: cur ? [cur] : [], index: cur ? 0 : -1 }) },
+    setFullscreen: (v) => set({ fullscreen: v }),
+    setQueueOpen: (v) => set({ queueOpen: v }),
+    patchTrack(t) { set((s) => ({ queue: s.queue.map((x) => (x.id === t.id ? t : x)) })) },
+  }
+})
+
+// ------------------------------------------------------------ MediaSession (lock-screen / notification controls)
+function syncMediaSession() {
+  try {
+    const ms = navigator.mediaSession; if (!ms) return
+    const s = usePlayer.getState(); const t = s.current()
+    ms.playbackState = s.status === 'playing' ? 'playing' : s.status === 'paused' ? 'paused' : 'none'
+    if (!t) { ms.metadata = null; return }
+    if (typeof MediaMetadata !== 'undefined') ms.metadata = new MediaMetadata({ title: t.title, artist: t.artist ?? (t.kind === 'youtube' ? 'YouTube' : 'Grandmaster Music'), album: t.album ?? '', artwork: t.artwork ? [{ src: t.artwork, sizes: '512x512' }] : [{ src: '/icon-512.png', sizes: '512x512', type: 'image/png' }] })
+  } catch { /* unsupported */ }
+}
+export function installMediaSession() {
+  try {
+    const ms = navigator.mediaSession; if (!ms) return false
+    const set = (a: MediaSessionAction, fn: MediaSessionActionHandler) => { try { ms.setActionHandler(a, fn) } catch { /* action unsupported */ } }
+    set('play', () => void usePlayer.getState().play()); set('pause', () => usePlayer.getState().pause())
+    set('previoustrack', () => void usePlayer.getState().prev()); set('nexttrack', () => void usePlayer.getState().next())
+    set('seekto', (d) => { if (d.seekTime !== undefined && d.seekTime !== null) usePlayer.getState().seek(d.seekTime * 1000) })
+    set('seekforward', (d) => usePlayer.getState().seek(usePlayer.getState().position + (d.seekOffset ?? 10) * 1000)); set('seekbackward', (d) => usePlayer.getState().seek(usePlayer.getState().position - (d.seekOffset ?? 10) * 1000))
+    set('stop', () => usePlayer.getState().stop())
+    return true
+  } catch { return false }
+}
+export function updatePositionState() {
+  try { const s = usePlayer.getState(); if (s.duration > 0 && navigator.mediaSession?.setPositionState) navigator.mediaSession.setPositionState({ duration: s.duration / 1000, position: Math.min(s.position, s.duration) / 1000, playbackRate: 1 }) } catch { /* */ }
+}

@@ -1,0 +1,195 @@
+import type { GameAnalysis } from '@/lib/analysis'
+import type { Result, EndReason } from '@/lib/chessUtils'
+
+export interface Profile {
+  id: string
+  name: string
+  color: string               // avatar accent
+  createdAt: number
+  rating: number              // local rating vs the AI (not an official Elo)
+  ratingPeak: number
+  puzzleRating: number
+  xp: number
+  streak: { current: number; best: number; lastDay: string | null }
+  puzzleStreak: { current: number; best: number }
+  weeklyGoalMinutes: number
+}
+
+export interface Settings {
+  theme: 'dark' | 'light'
+  sound: boolean
+  volume: number
+  boardTheme: 'midnight' | 'classic' | 'emerald' | 'amethyst' | 'walnut'
+  showCoordinates: boolean
+  showLegalMoves: boolean
+  highlightLastMove: boolean
+  animations: boolean
+  autoSave: boolean
+  confirmResign: boolean
+  defaultLevel: number
+  defaultPersonality: string
+  analysisDepth: number
+  reducedMotion: boolean
+  // ---- multi-game platform ----
+  defaultGame: string            // 'dashboard' or a game id
+  favorites: string[]
+  hiddenGames: string[]
+  gameSound: boolean
+  gameDifficulty: 'easy' | 'medium' | 'hard'
+  timed: boolean                 // show/track timers in puzzle games
+  hints: boolean
+  dailyGoalMinutes: number
+  preferredCategories: string[]
+  reminders: boolean             // in-app reminder when the daily goal is unmet
+  language: 'en'
+  // ---- personal assistant ----
+  displayMode: 'standard' | 'fullscreen'
+  agentHistory: boolean          // keep chat history on this device
+  agentWebSearch: boolean        // consent: allow the assistant to look things up online
+  agentOnlineEnabled: boolean    // consent: use an optional online AI provider
+  agentOnlineUrl: string
+  agentOnlineModel: string
+  agentShareData: boolean        // consent: let the online provider see app data (notes/tasks). Default OFF.
+  agentSpeak: boolean
+  agentLang: string
+  homeGame: string               // game shown in the dashboard's Games section
+  alarmSound: boolean
+  systemNotifications: boolean   // optional OS notifications while the app is open
+  focusMinutes: number
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  theme: 'light', sound: true, volume: 0.6, boardTheme: 'walnut', showCoordinates: true,
+  showLegalMoves: true, highlightLastMove: true, animations: true, autoSave: true,
+  confirmResign: true, defaultLevel: 3, defaultPersonality: 'coach', analysisDepth: 12, reducedMotion: false,
+  defaultGame: 'dashboard', favorites: ['chess'], hiddenGames: [], gameSound: true, gameDifficulty: 'medium', timed: true, hints: true,
+  dailyGoalMinutes: 15, preferredCategories: [], reminders: false, language: 'en',
+  agentHistory: true, agentWebSearch: false, agentOnlineEnabled: false, agentOnlineUrl: 'https://api.openai.com/v1', agentOnlineModel: 'gpt-4o-mini', agentShareData: false, agentSpeak: false, agentLang: 'en-US',
+  displayMode: 'standard', homeGame: 'chess', alarmSound: true, systemNotifications: false, focusMinutes: 25,
+}
+
+export interface PlayerInfo { name: string; kind: 'human' | 'ai'; levelId?: number; personality?: string }
+
+export interface GameRecord {
+  id: string
+  createdAt: number
+  updatedAt: number
+  mode: 'ai' | 'local'
+  status: 'active' | 'finished'
+  white: PlayerInfo
+  black: PlayerInfo
+  playerColor: 'w' | 'b' | null    // null for local two-player
+  startFen: string
+  fen: string
+  sans: string[]
+  pgn: string
+  result: Result
+  reason: EndReason
+  rated: boolean
+  timeControl: { baseMs: number; incMs: number } | null
+  clocks: { w: number; b: number } | null
+  durationMs: number
+  ratingDelta?: number
+  analysis?: boolean              // hint flag: an analysis exists
+}
+
+export interface PuzzleProgress {
+  puzzleId: string
+  solved: boolean
+  attempts: number
+  failures: number
+  bestTimeMs?: number
+  lastAt: number
+}
+export interface PuzzleAttempt {
+  id?: number
+  puzzleId: string
+  at: number
+  solved: boolean
+  timeMs: number
+  hints: number
+  ratingBefore: number
+  ratingAfter: number
+  themes: string[]
+}
+export interface TrainingSession {
+  id?: number
+  module: string
+  at: number
+  total: number
+  correct: number
+  timeMs: number
+  difficulty: number
+}
+export interface AchievementRow { id: string; unlockedAt: number }
+export interface OpeningProgress { id: string; learned: boolean; practiceRuns: number; bestScore: number; lastAt: number }
+export interface LessonProgress { id: string; completedAt: number; stepsDone: number }
+export interface CoachMessage { id?: number; gameId?: string; at: number; role: 'user' | 'coach'; text: string }
+export interface DailyStats {
+  day: string                     // YYYY-MM-DD
+  practiceMs: number
+  xp: number
+  puzzles: number
+  puzzlesSolved: number
+  games: number
+  lessons: number
+  training: number
+}
+
+export type { GameAnalysis }
+
+/** A saved, resumable game session (one slot per key, e.g. 'sudoku' or 'sudoku:daily:2026-12-06'). */
+export interface GameSave { key: string; gameId: string; state: unknown; status: 'active' | 'done'; updatedAt: number; label?: string }
+export interface GameRun { id?: number; gameId: string; at: number; level: string; won: boolean; score?: number; timeMs: number; moves?: number; accuracy?: number; daily?: string }
+export interface LevelBest { completed: number; played: number; bestTimeMs?: number; bestMoves?: number; bestScore?: number }
+export interface GameStats {
+  gameId: string; played: number; completed: number; totalMs: number; lastAt: number
+  bestScore?: number; bestTimeMs?: number; bestMoves?: number
+  accuracySum: number; accuracyN: number
+  byLevel: Record<string, LevelBest>
+  top: Record<string, { timeMs: number; at: number }[]>   // local leaderboard per level (fastest wins)
+}
+export interface DailyChallengeRow { key: string; date: string; type: string; done: boolean; timeMs: number; accuracy?: number; score?: number; at: number }
+
+// ---------- Personal Assistant ----------
+export interface Note { id: string; title: string; body: string; pinned: boolean; createdAt: number; updatedAt: number }
+export interface Task { id: string; title: string; details?: string; due?: string; dueTime?: string; priority: 'low' | 'normal' | 'high'; deadline: boolean; done: boolean; doneAt?: number; createdAt: number }
+export interface Reminder { id: string; title: string; at: number; repeat: 'none' | 'daily' | 'weekly'; done: boolean; firedAt?: number; createdAt: number }
+export interface Alarm { id: string; label: string; time: string; days: number[]; enabled: boolean; lastFiredKey?: string; snoozeUntil?: number; createdAt: number }
+export interface CalEvent { id: string; title: string; date: string; start?: string; end?: string; details?: string; createdAt: number }
+export interface FocusSession { id: string; startedAt: number; plannedMs: number; actualMs: number; label?: string; completed: boolean }
+
+// ---------- Agent (assistant + workflows) ----------
+export interface Conversation { id: string; title: string; createdAt: number; updatedAt: number }
+export interface ChatCard { kind: string; title: string; lines?: string[]; link?: string; tone?: 'ok' | 'warn' | 'info' }
+export interface ChatMessage { id: string; conversationId: string; role: 'user' | 'assistant'; text: string; at: number; cards?: ChatCard[]; source?: 'local' | 'app' | 'online' | 'knowledge'; pendingConfirm?: boolean }
+export interface AgentActionLog { id: string; at: number; action: string; risk: 'low' | 'normal' | 'high'; ok: boolean; params?: string; message: string; source: 'chat' | 'workflow' | 'voice' }
+export interface AgentContextRow { key: string; value: unknown; updatedAt: number }
+export type StepStatus = 'pending' | 'running' | 'waiting' | 'completed' | 'failed' | 'paused' | 'cancelled' | 'skipped'
+export interface WorkflowStep {
+  id: string; action: string; params: Record<string, unknown>; dependsOn: string[]
+  when?: { source: 'step' | 'query'; ref: string; path?: string; op: 'eq' | 'neq' | 'gt' | 'lt' | 'in'; value: unknown }
+  awaitEvent?: { event: string; filter?: Record<string, unknown> }
+  retry?: { max: number; delayMs: number }
+  label?: string
+}
+export type WorkflowTrigger = { type: 'manual' } | { type: 'event'; event: string; filter?: Record<string, unknown> } | { type: 'schedule'; time: string; days: number[] } | { type: 'once'; at: number }
+export interface Workflow { id: string; name: string; description?: string; enabled: boolean; trigger: WorkflowTrigger; steps: WorkflowStep[]; createdAt: number; updatedAt: number; nextRunAt?: number; lastRunAt?: number; lastStatus?: string; source?: string }
+export interface StepRun { stepId: string; status: StepStatus; startedAt?: number; finishedAt?: number; attempts: number; result?: unknown; message?: string; error?: string; approval?: boolean; approved?: boolean }
+export interface WorkflowRun { id: string; workflowId: string; workflowName: string; startedAt: number; finishedAt?: number; status: 'running' | 'waiting' | 'paused' | 'completed' | 'failed' | 'cancelled'; steps: StepRun[]; trigger: string; idempotencyKey: string; summary?: string; payload?: unknown; def?: Workflow }
+
+// ---------------- music ----------------
+export interface Track {
+  id: string; kind: 'youtube' | 'local'; title: string; artist?: string; album?: string
+  addedAt: number; favourite: boolean; playCount: number; lastPlayedAt?: number
+  durationMs?: number
+  /** YouTube reference (the original URL is kept; nothing is downloaded). */
+  url?: string; ytVideoId?: string; ytListId?: string; ytStart?: number
+  /** Local audio: key into `musicFiles`. */
+  fileId?: string; mime?: string; size?: number; fileName?: string
+  /** Small data: URL (<= ~60 KB) taken from the file's embedded cover art. */
+  artwork?: string
+}
+export interface Playlist { id: string; name: string; trackIds: string[]; favourite: boolean; createdAt: number; updatedAt: number; description?: string }
+export interface PlayEvent { id: string; trackId: string; at: number; title: string; kind: 'youtube' | 'local' }
+export interface MusicFile { id: string; blob: Blob; name: string; addedAt: number }
