@@ -9,7 +9,7 @@ import { execSync } from 'node:child_process'
 // Baked into the build so the app can tell whether GitHub has newer code than the copy you are running.
 const git = (cmd: string, fallback = '') => { try { return execSync(`git ${cmd}`, { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() } catch { return fallback } }
 const commit = process.env.GITHUB_SHA ?? git('rev-parse HEAD')
-const repo = process.env.GITHUB_REPOSITORY ?? (git('remote get-url origin').match(/github\.com[:/]([^/]+\/[^/.]+)/)?.[1]) ?? ''
+const repo = process.env.GITHUB_REPOSITORY || git('remote get-url origin').match(/github\.com[:/]([^/]+\/[^/.]+)/)?.[1] || process.env.VITE_APP_REPO || 'kannanofficial179/My-Agent'
 
 export default defineConfig({
   base: process.env.VITE_BASE ?? '/',
