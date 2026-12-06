@@ -34,7 +34,7 @@ function PlayButton({ size = 56 }: { size?: number }) {
 const useTheatre = create<{ on: boolean; set: (on: boolean) => void }>((set) => ({ on: false, set: (on) => set({ on }) }))
 
 /** Our own controls over the full-screen video (the video's built-in ones are switched off). Tap the picture to show or hide them. */
-function TheatreControls({ onExit }: { onExit: () => void }) {
+function TheatreControls() {
   const cur = usePlayer((s) => s.queue[s.index]); const status = usePlayer((s) => s.status); const s = usePlayer.getState
   const [show, setShow] = useState(true); const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const poke = () => { setShow(true); clearTimeout(timer.current); timer.current = setTimeout(() => setShow(false), 3500) }
@@ -49,7 +49,7 @@ function TheatreControls({ onExit }: { onExit: () => void }) {
       {!live && <div className="absolute inset-0 grid place-items-center bg-black">{status === 'loading' || status === 'playing' ? <Loader2 className="animate-spin text-white/70" size={30} /> : null}</div>}
       <div className={cx('absolute inset-0 flex flex-col justify-between bg-gradient-to-b from-black/60 via-transparent to-black/70 px-[max(20px,env(safe-area-inset-left))] py-[max(14px,env(safe-area-inset-top))] transition-opacity duration-300', show ? 'opacity-100' : 'pointer-events-none opacity-0')}>
         <div className="flex items-center gap-3">
-          <button onClick={stop(onExit)} aria-label="Exit full screen" className={cx(round, 'h-10 w-10 bg-white/15 backdrop-blur')}><Minimize size={18} /></button>
+          <span onClick={(e) => { e.stopPropagation(); poke() }}><FsToggle dark size={18} className="h-10 w-10" /></span>
           <div className="min-w-0 flex-1 text-white"><div className="truncate text-[15px] font-semibold">{cur?.title}</div><div className="truncate text-[12px] text-white/70">{cur?.artist ?? ''}</div></div>
           <button onClick={stop(() => usePlayer.getState().setCaptions(!captions))} aria-label={captions ? 'Turn captions off' : 'Turn captions on'} aria-pressed={captions} className={cx(round, 'h-10 w-10 backdrop-blur', captions ? 'bg-white text-black' : 'bg-white/15')}><Captions size={18} /></button>
           {coming.length > 0 && <button onClick={stop(() => setUpNext((o) => !o))} aria-label="Up next" aria-pressed={upNext} className={cx(round, 'h-10 gap-1.5 px-3.5 text-[13px] font-medium backdrop-blur', upNext ? 'bg-white text-black' : 'bg-white/15')}><ListVideo size={17} />Up next</button>}
@@ -108,7 +108,7 @@ function VideoHost() {
       floating && 'bottom-[calc(150px+env(safe-area-inset-bottom))] left-3 z-[55] h-[200px] w-[220px] rounded-2xl shadow-2xl ring-1 ring-black/10 lg:bottom-[92px] lg:left-auto lg:right-24')}
       ref={box} style={inSlot ? { top: rect.top, left: rect.left, width: rect.width, height: rect.height } : undefined} role="region" aria-label="Video" aria-hidden={!showVideo}>
       <div id={YT_HOST_ID} className="pointer-events-none h-full w-full" />
-      {big ? <TheatreControls onExit={() => setTheatre(false)} />
+      {big ? <TheatreControls />
         : showVideo && <button onClick={() => void usePlayer.getState().toggle()} aria-label="Play or pause" className="absolute inset-0 z-[1] grid cursor-pointer place-items-center">
           {!playingNow && <span className="absolute inset-0 bg-black" />}{!playingNow && <span className="relative grid h-12 w-12 place-items-center rounded-full bg-white/90 text-black">{loadingNow ? <Loader2 size={22} className="animate-spin" /> : <Play size={22} fill="currentColor" />}</span>}
         </button>}
@@ -123,10 +123,25 @@ function VideoToggle({ size = 18, className }: { size?: number; className?: stri
   return <button onClick={() => set(!showVideo)} aria-label={showVideo ? 'Hide video' : 'Show video'} aria-pressed={showVideo} title={showVideo ? 'Hide video' : 'Watch video'} className={cx(btn, showVideo ? 'bg-accent/15 text-accent' : 'text-muted hover:bg-surface-2 hover:text-ink', className)}>{showVideo ? <VideoOff size={size} /> : <Video size={size} />}</button>
 }
 
+/** One full-screen toggle, used in the player and over the full-screen video. Like play/pause, its icon swaps with a small animation to show what a tap will do. */
+function FsToggle({ size = 18, className, dark }: { size?: number; className?: string; dark?: boolean }) {
+  const on = useTheatre((s) => s.on); const set = useTheatre((s) => s.set)
+  return (
+    <button onClick={() => set(!on)} aria-label={on ? 'Exit full screen' : 'Full screen'} aria-pressed={on} title={on ? 'Exit full screen' : 'Full screen'}
+      className={cx(btn, 'overflow-hidden transition-colors', dark ? (on ? 'bg-white text-black' : 'bg-white/15 text-white backdrop-blur') : (on ? 'bg-accent/15 text-accent' : 'text-muted hover:bg-surface-2 hover:text-ink'), className)}>
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.span key={on ? 'min' : 'max'} initial={{ scale: 0.4, rotate: on ? -45 : 45, opacity: 0 }} animate={{ scale: 1, rotate: 0, opacity: 1 }} exit={{ scale: 0.4, rotate: on ? 45 : -45, opacity: 0 }} transition={{ duration: 0.16 }} className="grid place-items-center">
+          {on ? <Minimize size={size} /> : <Maximize size={size} />}
+        </motion.span>
+      </AnimatePresence>
+    </button>
+  )
+}
+
 function FullScreenButton({ size = 18, className }: { size?: number; className?: string }) {
-  const cur = usePlayer((s) => s.queue[s.index]); const showVideo = usePlayer((s) => s.showVideo); const set = useTheatre((s) => s.set)
+  const cur = usePlayer((s) => s.queue[s.index]); const showVideo = usePlayer((s) => s.showVideo)
   if (cur?.kind !== 'youtube' || !showVideo) return null
-  return <button onClick={() => set(true)} aria-label="Full screen" title="Full screen" className={cx(btn, 'text-muted hover:bg-surface-2 hover:text-ink', className)}><Maximize size={size} /></button>
+  return <FsToggle size={size} className={className} />
 }
 
 /** Swipe a card left or right to dismiss it. Taps on buttons inside still work: dragging only starts after a few pixels of sideways movement. */
@@ -278,7 +293,7 @@ function NowPlaying() {
           <button onClick={() => void s.next()} aria-label="Next track" className={cx(btn, 'h-12 w-12 text-ink hover:bg-surface-2')}><SkipForward size={26} fill="currentColor" /></button>
           <button onClick={s.cycleRepeat} aria-label={`Repeat: ${s.repeat}`} aria-pressed={s.repeat !== 'off'} className={cx(btn, 'h-11 w-11', s.repeat !== 'off' ? 'bg-accent/15 text-accent' : 'text-muted hover:text-ink')}>{s.repeat === 'one' ? <Repeat1 size={19} /> : <Repeat size={19} />}</button>
         </div>
-        <p className="mt-4 text-center text-[11px] text-muted">{isYT ? (showVideo ? 'Tap the video button to go back to audio only.' : 'Audio only — tap the video button to watch.') : 'Plays from this device — works offline.'}</p>
+        
       </div>
     </motion.div>
   )
