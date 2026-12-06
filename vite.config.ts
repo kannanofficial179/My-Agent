@@ -34,8 +34,8 @@ export default defineConfig({
         theme_color: '#1b1639',
         background_color: '#1b1639',
         // Standalone removes the browser address bar once installed. True full screen is an in-app toggle (Settings → Appearance).
-        display: 'standalone',
-        display_override: ['standalone', 'minimal-ui'],
+        display: 'fullscreen',
+        display_override: ['fullscreen', 'standalone', 'minimal-ui'],
         orientation: 'any',
         start_url: '.',
         icons: [

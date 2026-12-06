@@ -41,15 +41,25 @@ export async function checkForUpdate(f: typeof fetch = fetch): Promise<UpdateChe
  * Installs the newest published version of the app: asks the browser to re-download it, waits for the new copy to take over,
  * then reloads. Your data is untouched (it lives in the browser database, not in the app files).
  */
-export async function installUpdate(): Promise<'reloading' | 'no-service-worker'> {
+export async function installUpdate(onProgress: (pct: number, label: string) => void = () => {}): Promise<'reloading' | 'no-service-worker'> {
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+  onProgress(2, 'Starting')
   const reg = await navigator.serviceWorker?.getRegistration()
-  if (!reg) { location.reload(); return 'no-service-worker' }
+  if (!reg) { onProgress(100, 'Restarting'); await sleep(500); location.reload(); return 'no-service-worker' }
+  onProgress(10, 'Looking for the newest version')
   await reg.update()
   const w = reg.installing ?? reg.waiting
-  if (w) await new Promise<void>((resolve) => {
-    if (w.state === 'activated') return resolve()
-    w.addEventListener('statechange', () => { if (w.state === 'activated' || w.state === 'redundant') resolve() })
-    setTimeout(resolve, 20_000)
-  })
+  if (w && w.state !== 'activated') {
+    // The browser does not report download progress, so the bar eases toward 90% while it downloads and jumps ahead when the new version is really installed.
+    let pct = 15; onProgress(pct, 'Downloading the update')
+    const tick = setInterval(() => { pct += (90 - pct) * 0.07; onProgress(Math.round(pct), w.state === 'installed' ? 'Installing' : 'Downloading the update') }, 250)
+    await new Promise<void>((resolve) => {
+      w.addEventListener('statechange', () => { if (w.state === 'activated' || w.state === 'redundant') resolve() })
+      setTimeout(resolve, 25_000)
+    })
+    clearInterval(tick)
+  } else { onProgress(60, 'You already have the newest files') ; await sleep(400) }
+  onProgress(96, 'Installing'); await sleep(300)
+  onProgress(100, 'Restarting'); await sleep(600)
   location.reload(); return 'reloading'
 }

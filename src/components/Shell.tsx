@@ -11,6 +11,7 @@ import { levelFromXp, skillTitle } from '@/lib/progress'
 import { cx, Progress } from './ui'
 import { GameSwitcher } from './game-switcher/Switcher'
 import { useOpenNotice } from './Notifications'
+import { enterFullscreen, fullscreenSupported, isFullscreen } from '@/lib/display'
 import { RingOverlay } from '@/pa/RingOverlay'
 import { MusicDock } from '@/music/ui/Dock'
 import { setNavigator } from '@/agent/nav'
@@ -126,6 +127,14 @@ export function Shell({ children }: { children: ReactNode }) {
   useEffect(() => { void startAgent() }, [])
   useRegisterSW({ onOfflineReady() { notify({ title: 'Ready for offline use', body: 'Everything is cached on this device, including the chess engine.', kind: 'success' }) } })
   useEffect(() => { window.scrollTo(0, 0) }, [loc.pathname])
+  // Full screen is the default display mode. Browsers only allow it after a tap, so it starts on the first tap in the app.
+  const displayMode = useApp((x) => x.settings.displayMode); const patchSettings = useApp((x) => x.patchSettings)
+  useEffect(() => { try { if (!localStorage.getItem('gm-fs-default')) { localStorage.setItem('gm-fs-default', '1'); if (displayMode !== 'fullscreen') void patchSettings({ displayMode: 'fullscreen' }) } } catch { /* storage unavailable */ } }, [])   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (displayMode !== 'fullscreen' || navigator.webdriver || !fullscreenSupported() || isFullscreen()) return
+    const go = () => { void enterFullscreen() }
+    window.addEventListener('pointerup', go, { once: true }); return () => window.removeEventListener('pointerup', go)
+  }, [displayMode])
   const paLoaded = usePA((x) => x.loaded)
   useEffect(() => { void usePA.getState().load() }, [])
   useEffect(() => {

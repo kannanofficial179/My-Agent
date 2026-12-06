@@ -65,7 +65,7 @@ export const DEFAULT_SETTINGS: Settings = {
   defaultGame: 'dashboard', favorites: ['chess'], hiddenGames: [], gameSound: true, gameDifficulty: 'medium', timed: true, hints: true,
   dailyGoalMinutes: 15, preferredCategories: [], reminders: false, language: 'en',
   agentHistory: true, agentWebSearch: false, agentOnlineEnabled: false, agentOnlineUrl: 'https://api.openai.com/v1', agentOnlineModel: 'gpt-4o-mini', agentShareData: false, agentSpeak: false, agentLang: 'en-US',
-  displayMode: 'standard', homeGame: 'chess', alarmSound: true, systemNotifications: false, focusMinutes: 25,
+  displayMode: 'fullscreen', homeGame: 'chess', alarmSound: true, systemNotifications: false, focusMinutes: 25,
 }
 
 export interface PlayerInfo { name: string; kind: 'human' | 'ai'; levelId?: number; personality?: string }

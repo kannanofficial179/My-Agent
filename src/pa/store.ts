@@ -53,12 +53,6 @@ interface PAState {
 const upsert = <T extends { id: string }>(list: T[], row: T) => (list.some((x) => x.id === row.id) ? list.map((x) => (x.id === row.id ? row : x)) : [...list, row])
 const saveFocus = (a: ActiveFocus | null) => { try { a ? localStorage.setItem(LS_FOCUS, JSON.stringify(a)) : localStorage.removeItem(LS_FOCUS) } catch { /* storage unavailable */ } }
 
-function osNotify(title: string, body: string) {
-  try {
-    if (useApp.getState().settings.systemNotifications && 'Notification' in window && Notification.permission === 'granted') new Notification(title, { body, silent: false })
-  } catch { /* unsupported */ }
-}
-
 export const usePA = create<PAState>((set, get) => {
   const put = async <S extends 'notes' | 'tasks' | 'reminders' | 'alarms' | 'events'>(store: S, key: S, row: PAState[S][number]) => {
     await paPut(store, row as never)
@@ -72,7 +66,6 @@ export const usePA = create<PAState>((set, get) => {
     const key = `${r.kind}:${r.id}`
     if (get().rings.some((x) => x.key === key)) return
     set((s) => ({ rings: [...s.rings, { ...r, key }] }))
-    osNotify(r.title, r.subtitle)
     try { useApp.getState().notify({ title: r.kind === 'alarm' ? `⏰ ${r.title}` : r.title, body: r.subtitle, kind: 'warn', to: '/', focus: r.kind === 'alarm' ? 'alarms' : r.kind === 'reminder' ? 'reminders' : 'focus-section' }) } catch { /* store unavailable */ }
   }
 

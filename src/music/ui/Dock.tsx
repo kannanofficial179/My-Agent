@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { AnimatePresence, motion } from 'framer-motion'
+import { AnimatePresence, animate, motion, useMotionValue, type MotionValue } from 'framer-motion'
 import { ChevronDown, ListMusic, Video, VideoOff, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume1, Volume2, VolumeX, X, Heart, ExternalLink, Loader2, WifiOff, Maximize, Minimize } from 'lucide-react'
 import { create } from 'zustand'
 import { cx } from '@/components/ui'
@@ -44,15 +44,16 @@ function TheatreControls({ onExit }: { onExit: () => void }) {
   const round = 'grid place-items-center rounded-full text-white transition active:scale-95'
   return (
     <div className="absolute inset-0 z-[2]" onClick={() => (show ? setShow(false) : poke())} role="group" aria-label="Video controls">
+      {!playing && status !== 'loading' && <div className="absolute inset-0 bg-black" />}
       <div className={cx('absolute inset-0 flex flex-col justify-between bg-gradient-to-b from-black/60 via-transparent to-black/70 px-[max(20px,env(safe-area-inset-left))] py-[max(14px,env(safe-area-inset-top))] transition-opacity duration-300', show ? 'opacity-100' : 'pointer-events-none opacity-0')}>
         <div className="flex items-center gap-3">
           <button onClick={stop(onExit)} aria-label="Exit full screen" className={cx(round, 'h-10 w-10 bg-white/15 backdrop-blur')}><Minimize size={18} /></button>
           <div className="min-w-0 text-white"><div className="truncate text-[15px] font-semibold">{cur?.title}</div><div className="truncate text-[12px] text-white/70">{cur?.artist ?? ''}</div></div>
         </div>
-        <div className="mx-auto flex items-center gap-8">
-          <button onClick={stop(() => void s().prev())} aria-label="Previous track" className={cx(round, 'h-12 w-12')}><SkipBack size={26} fill="currentColor" /></button>
-          <button onClick={stop(() => void s().toggle())} aria-label={playing ? 'Pause' : 'Play'} className={cx(round, 'h-16 w-16 bg-white text-black')}>{status === 'loading' ? <Loader2 className="animate-spin" size={26} /> : playing ? <Pause size={28} fill="currentColor" /> : <Play size={28} fill="currentColor" />}</button>
-          <button onClick={stop(() => void s().next())} aria-label="Next track" className={cx(round, 'h-12 w-12')}><SkipForward size={26} fill="currentColor" /></button>
+        <div className="mx-auto flex items-center gap-6">
+          <button onClick={stop(() => void s().prev())} aria-label="Previous track" className={cx(round, 'h-10 w-10')}><SkipBack size={22} fill="currentColor" /></button>
+          <button onClick={stop(() => void s().toggle())} aria-label={playing ? 'Pause' : 'Play'} className={cx(round, 'h-14 w-14 bg-white text-black')}>{status === 'loading' ? <Loader2 className="animate-spin" size={26} /> : playing ? <Pause size={28} fill="currentColor" /> : <Play size={28} fill="currentColor" />}</button>
+          <button onClick={stop(() => void s().next())} aria-label="Next track" className={cx(round, 'h-10 w-10')}><SkipForward size={22} fill="currentColor" /></button>
         </div>
         <div onClick={(e) => { e.stopPropagation(); poke() }} className="pb-1 [&_span]:!text-white/80"><SeekBar /></div>
       </div>
@@ -63,6 +64,7 @@ function TheatreControls({ onExit }: { onExit: () => void }) {
 function VideoHost() {
   const cur = usePlayer((s) => s.queue[s.index]); const fullscreen = usePlayer((s) => s.fullscreen); const showVideo = usePlayer((s) => s.showVideo); const setShowVideo = usePlayer((s) => s.setShowVideo)
   const rect = useSlot((s) => s.rect); const theatre = useTheatre((s) => s.on); const setTheatre = useTheatre((s) => s.set); const box = useRef<HTMLDivElement>(null)
+  const playingNow = usePlayer((s) => s.status === 'playing' || s.status === 'loading')
   const big = theatre && showVideo && cur?.kind === 'youtube'
   useEffect(() => { if ((!showVideo || cur?.kind !== 'youtube') && theatre) setTheatre(false) }, [showVideo, cur?.kind, theatre, setTheatre])
   useEffect(() => {
@@ -87,7 +89,9 @@ function VideoHost() {
       ref={box} style={inSlot ? { top: rect.top, left: rect.left, width: rect.width, height: rect.height } : undefined} role="region" aria-label="Video" aria-hidden={!showVideo}>
       <div id={YT_HOST_ID} className="pointer-events-none h-full w-full" />
       {big ? <TheatreControls onExit={() => setTheatre(false)} />
-        : showVideo && <button onClick={() => void usePlayer.getState().toggle()} aria-label="Play or pause" className="absolute inset-0 z-[1] cursor-pointer" />}
+        : showVideo && <button onClick={() => void usePlayer.getState().toggle()} aria-label="Play or pause" className="absolute inset-0 z-[1] grid cursor-pointer place-items-center">
+          {!playingNow && <span className="absolute inset-0 bg-black" />}{!playingNow && <span className="relative grid h-12 w-12 place-items-center rounded-full bg-white/90 text-black"><Play size={22} fill="currentColor" /></span>}
+        </button>}
       {floating && <button onClick={() => setShowVideo(false)} aria-label="Hide video" className="absolute right-1.5 top-1.5 z-[2] grid h-6 w-6 place-items-center rounded-full bg-black/60 text-white"><X size={13} /></button>}
     </div>
   )
@@ -105,17 +109,36 @@ function FullScreenButton({ size = 18, className }: { size?: number; className?:
   return <button onClick={() => set(true)} aria-label="Full screen" title="Full screen" className={cx(btn, 'text-muted hover:bg-surface-2 hover:text-ink', className)}><Maximize size={size} /></button>
 }
 
+/** Swipe a card left or right to dismiss it. Taps on buttons inside still work: dragging only starts after a few pixels of sideways movement. */
+function useSwipeAway(x: MotionValue<number>, onAway: () => void) {
+  const st = useRef<{ x0: number; moving: boolean } | null>(null)
+  const end = (e: React.PointerEvent) => {
+    const s = st.current; st.current = null; if (!s?.moving) return
+    try { (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId) } catch { /* already released */ }
+    if (e.type === 'pointerup' && Math.abs(x.get()) > 90) onAway(); else void animate(x, 0, { type: 'spring', stiffness: 500, damping: 40 })
+  }
+  return {
+    onPointerDown: (e: React.PointerEvent) => { st.current = { x0: e.clientX, moving: false } },
+    onPointerMove: (e: React.PointerEvent) => {
+      const s = st.current; if (!s) return; const dx = e.clientX - s.x0
+      if (!s.moving && Math.abs(dx) > 8) { s.moving = true; try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId) } catch { /* unsupported */ } }
+      if (s.moving) x.set(dx)
+    },
+    onPointerUp: end, onPointerCancel: end,
+  }
+}
+
 function MiniPlayer() {
   const cur = usePlayer((s) => s.queue[s.index]); const status = usePlayer((s) => s.status); const next = usePlayer((s) => s.next); const setFullscreen = usePlayer((s) => s.setFullscreen)
   const position = usePlayer((s) => s.position); const duration = usePlayer((s) => s.duration)
+  const swipeX = useMotionValue(0); const swipe = useSwipeAway(swipeX, () => usePlayer.getState().stop())
   if (!cur) return null
   const pct = duration ? Math.min(100, (position / duration) * 100) : 0
   return (
     <motion.div initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 40, opacity: 0 }} transition={{ type: 'spring', stiffness: 420, damping: 38 }}
       className="pointer-events-none fixed inset-x-0 bottom-[calc(84px+env(safe-area-inset-bottom))] z-[56] flex justify-center px-3 lg:bottom-4 lg:left-60 lg:justify-end lg:px-6">
-      <motion.div drag="x" dragSnapToOrigin dragElastic={0.7} dragMomentum={false} style={{ touchAction: 'pan-y' }}
-        onDragEnd={(_, i) => { if (Math.abs(i.offset.x) > 90 || Math.abs(i.velocity.x) > 600) usePlayer.getState().stop() }}
-        className="glass glass-strong pointer-events-auto relative w-full max-w-md overflow-hidden rounded-[22px] lg:max-w-sm" role="region" aria-label="Mini player — swipe left or right to close">
+      <motion.div style={{ x: swipeX, touchAction: 'pan-y' }} {...swipe}
+        className="glass glass-strong pointer-events-auto relative w-full max-w-md cursor-grab select-none overflow-hidden rounded-[22px] active:cursor-grabbing lg:max-w-sm [&_img]:pointer-events-none" role="region" aria-label="Mini player — swipe left or right to close">
         <div className="flex items-center gap-3 p-2 pr-3">
           <button onClick={() => setFullscreen(true)} aria-label="Open full-screen player" className="flex min-w-0 flex-1 items-center gap-3 text-left">
             <Artwork track={cur} className="h-11 w-11" rounded="rounded-xl" playing={status === 'playing'} />
@@ -132,6 +155,21 @@ function MiniPlayer() {
 }
 
 /** Vertical volume slider on the right edge. It adjusts this player's volume (the phone's own system volume is controlled by the phone). */
+/** A big, finger-friendly vertical slider: tap or drag anywhere on the track. */
+function VSlider({ value, onChange }: { value: number; onChange: (v: number) => void }) {
+  const track = useRef<HTMLDivElement>(null)
+  const at = (e: { clientY: number }) => { const r = track.current!.getBoundingClientRect(); onChange(Math.min(1, Math.max(0, 1 - (e.clientY - r.top) / r.height))) }
+  return (
+    <div ref={track} role="slider" aria-label="Volume" aria-orientation="vertical" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(value * 100)} tabIndex={0}
+      onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); at(e) }} onPointerMove={(e) => { if (e.buttons) at(e) }}
+      onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowRight') onChange(Math.min(1, value + 0.05)); else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') onChange(Math.max(0, value - 0.05)) }}
+      className="relative w-full flex-1 cursor-pointer touch-none select-none rounded-full outline-none focus-visible:ring-2 focus-visible:ring-accent/50">
+      <div className="absolute inset-x-[17px] inset-y-0 overflow-hidden rounded-full bg-ink/10"><div className="absolute inset-x-0 bottom-0 rounded-full bg-accent" style={{ height: `${value * 100}%` }} /></div>
+      <div className="pointer-events-none absolute left-1/2 h-[18px] w-[18px] -translate-x-1/2 translate-y-1/2 rounded-full bg-white shadow-[0_2px_8px_rgba(0,0,0,.3)] ring-1 ring-black/10" style={{ bottom: `${value * 100}%` }} />
+    </div>
+  )
+}
+
 function VerticalVolume() {
   const open = useVolUi((s) => s.open); const stamp = useVolUi((s) => s.stamp); const show = useVolUi((s) => s.show); const hide = useVolUi((s) => s.hide)
   const v = usePlayer((s) => s.volume); const set = usePlayer((s) => s.setVolume); const hasTrack = usePlayer((s) => !!s.queue[s.index])
@@ -153,12 +191,11 @@ function VerticalVolume() {
   return (
     <AnimatePresence>
       {open && hasTrack && (
-        <motion.div key="vol" role="group" aria-label="Volume" initial={{ opacity: 0, x: 16 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 16 }} transition={{ duration: 0.18 }}
-          className="glass glass-strong fixed right-3 top-1/2 z-[95] flex h-[220px] -translate-y-1/2 flex-col items-center gap-2 rounded-full px-2 py-3">
-          <span className="text-[11px] font-medium tabular-nums text-muted">{Math.round(v * 100)}</span>
-          <input type="range" aria-label="Volume" min={0} max={100} value={Math.round(v * 100)} onChange={(e) => { set(+e.target.value / 100); show() }}
-            className="min-h-0 flex-1 cursor-pointer accent-[var(--accent)]" style={{ writingMode: 'vertical-lr', direction: 'rtl', width: 28 }} />
-          <button aria-label={v === 0 ? 'Unmute' : 'Mute'} onClick={() => { set(v === 0 ? 0.7 : 0); show() }} className="text-muted hover:text-ink"><Icon size={17} /></button>
+        <motion.div key="vol" role="group" aria-label="Volume" initial={{ opacity: 0, x: 16, scale: 0.96 }} animate={{ opacity: 1, x: 0, scale: 1 }} exit={{ opacity: 0, x: 16, scale: 0.96 }} transition={{ duration: 0.18 }}
+          className="glass glass-strong fixed right-3 top-1/2 z-[95] flex h-[250px] w-[58px] -translate-y-1/2 flex-col items-center gap-2.5 rounded-[29px] px-2 pb-3 pt-3.5 shadow-2xl">
+          <span className="text-[12px] font-semibold tabular-nums">{Math.round(v * 100)}<span className="text-[9px] font-medium text-muted">%</span></span>
+          <VSlider value={v} onChange={(x) => { set(x); show() }} />
+          <button aria-label={v === 0 ? 'Unmute' : 'Mute'} onClick={() => { set(v === 0 ? 0.7 : 0); show() }} className={cx('grid h-9 w-9 place-items-center rounded-full transition active:scale-95', v === 0 ? 'bg-accent/15 text-accent' : 'bg-surface-2 text-ink')}><Icon size={17} /></button>
         </motion.div>
       )}
     </AnimatePresence>
