@@ -3,8 +3,8 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useRegisterSW } from 'virtual:pwa-register/react'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
-  LayoutDashboard, Swords, Users, Puzzle, Library, GraduationCap, Bot, History, StickyNote, ListTodo, Timer, Activity, Dices,
-  Settings as Cog, Music as MusicIcon, Bell, Sun, Moon, WifiOff, X, Crown, Flame,
+  LayoutDashboard, Swords, Users, Puzzle, Library, GraduationCap, Bot, History, ListTodo, Timer, Activity, Dices,
+  Settings as Cog, Music as MusicIcon, WifiOff, X, Crown, Flame,
 } from 'lucide-react'
 import { useApp } from '@/store/app'
 import { levelFromXp, skillTitle } from '@/lib/progress'
@@ -19,11 +19,11 @@ import { usePA } from '@/pa/store'
 import { useNow } from '@/pa/hooks'
 import { focusRemaining, fmtMMSS } from '@/pa/logic'
 
-/** The five primary destinations — identical in the desktop sidebar and the mobile bottom bar. Settings lives in the header. */
+/** The five primary destinations — identical in the desktop sidebar and the mobile bottom bar. Notes and Settings live at the bottom of Home. */
 const PRIMARY = [
   { to: '/', label: 'Home', icon: LayoutDashboard },
   { to: '/hub', label: 'Games', icon: Dices },
-  { to: '/notes', label: 'Notes', icon: StickyNote },
+  { to: '/music', label: 'Music', icon: MusicIcon },
   { to: '/tasks', label: 'Tasks', icon: ListTodo },
   { to: '/progress', label: 'Progress', icon: Activity },
 ] as const
@@ -82,29 +82,6 @@ function ProfileChip() {
   )
 }
 
-function Notifications() {
-  const { notices, clearNotices } = useApp()
-  const [open, setOpen] = useState(false)
-  return (
-    <div className="relative">
-      <button onClick={() => setOpen((o) => !o)} aria-label="Notifications" aria-expanded={open} className="relative grid h-9 w-9 place-items-center rounded-full text-muted transition hover:bg-surface-2 hover:text-ink">
-        <Bell size={18} strokeWidth={1.75} />{notices.length > 0 && <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-[var(--c-focus)]" />}
-      </button>
-      <AnimatePresence>
-        {open && (
-          <motion.div initial={{ opacity: 0, y: -6, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.18 }} className="glass glass-strong absolute right-0 top-11 z-40 w-80 max-w-[85vw] rounded-2xl p-2">
-            <div className="flex items-center justify-between px-3 py-2 text-xs text-muted"><span>Notifications</span>{notices.length > 0 && <button className="hover:text-ink" onClick={clearNotices}>Clear</button>}</div>
-            <div className="max-h-80 overflow-auto">
-              {notices.length === 0 && <div className="p-4 text-center text-sm text-muted">Nothing new. Notifications only appear for things you did.</div>}
-              {notices.map((n) => <div key={n.id} className="rounded-xl px-3 py-2 text-sm hover:bg-surface-2"><div className="font-medium">{n.title}</div>{n.body && <div className="text-xs text-muted">{n.body}</div>}</div>)}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
-  )
-}
-
 function Toasts() {
   const { toasts, dismissToast } = useApp()
   return (
@@ -121,6 +98,17 @@ function Toasts() {
   )
 }
 
+function StatusBar({ online }: { online: boolean }) {
+  return (
+    <div className="pointer-events-none pt-safe sticky top-0 z-30 flex justify-end px-3 pt-1.5 sm:px-4 lg:px-8">
+      <div className="glass glass-strong pointer-events-auto flex items-center gap-1 rounded-full p-1">
+        {!online && <span className="tint t-remind flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium" role="status"><WifiOff size={12} />Offline</span>}
+        <FocusChip />
+      </div>
+    </div>
+  )
+}
+
 function FocusChip() {
   const active = usePA((x) => x.active); const now = useNow(1000).getTime()
   if (!active) return null
@@ -129,7 +117,7 @@ function FocusChip() {
 
 export function Shell({ children }: { children: ReactNode }) {
   const online = useOnline()
-  const { settings, patchSettings, notify } = useApp()
+  const { notify } = useApp()
   const loc = useLocation()
   const navigate = useNavigate()
   useEffect(() => { setNavigator((to, o) => navigate(to, o)); return () => setNavigator(null) }, [navigate])
@@ -147,29 +135,16 @@ export function Shell({ children }: { children: ReactNode }) {
     return () => { clearInterval(id); document.removeEventListener('visibilitychange', vis) }
   }, [paLoaded])
 
-  const iconBtn = 'grid h-9 w-9 place-items-center rounded-full text-muted transition hover:bg-surface-2 hover:text-ink'
   return (
     <div className="app-min-h flex">
       <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-5 border-r border-line p-4 lg:flex">
-        <div className="px-2 pt-1"><Logo /></div>
+        <div className="flex items-center justify-between px-2 pt-1"><Logo /><GameSwitcher /></div>
         <div className="-mx-1 flex-1 overflow-auto px-1"><Sidebar /></div>
         <ProfileChip />
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="pointer-events-none pt-safe sticky top-0 z-30 -mb-1 px-3 pt-1.5 sm:px-4 lg:px-8">
-          <div className="flex h-11 items-center justify-end">
-            <div className="glass glass-strong pointer-events-auto flex items-center gap-0.5 rounded-full p-1">
-              {!online && <span className="tint t-remind mr-1 flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium" role="status"><WifiOff size={12} />Offline</span>}
-              <FocusChip />
-              <div className="hidden lg:block"><GameSwitcher /></div>
-              <button onClick={() => patchSettings({ theme: settings.theme === 'dark' ? 'light' : 'dark' })} aria-label="Toggle theme" className={iconBtn}>{settings.theme === 'dark' ? <Sun size={18} strokeWidth={1.75} /> : <Moon size={18} strokeWidth={1.75} />}</button>
-              <NavLink to="/music" aria-label="Music" className={({ isActive }) => cx(iconBtn, isActive && 'bg-surface-2 text-ink')}><MusicIcon size={18} strokeWidth={1.75} /></NavLink>
-              <NavLink to="/settings" aria-label="Settings" className={({ isActive }) => cx(iconBtn, isActive && 'bg-surface-2 text-ink')}><Cog size={18} strokeWidth={1.75} /></NavLink>
-              <Notifications />
-            </div>
-          </div>
-        </header>
+        {(!online || usePA.getState().active) && <StatusBar online={online} />}
         <main className="pl-safe pr-safe mx-auto w-full max-w-[1320px] flex-1 px-4 pb-[calc(92px+env(safe-area-inset-bottom))] pt-4 sm:px-6 lg:px-10 lg:pb-14 lg:pt-8" id="main">
           <motion.div key={loc.pathname} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}>{children}</motion.div>
         </main>

@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
+import { Settings as Cog, StickyNote } from 'lucide-react'
 import { Modal } from '@/components/ui'
 import { FullscreenReminder } from '@/components/DisplayMode'
 import { ReminderBanner } from '@/components/game-hub/ReminderBanner'
@@ -45,6 +46,11 @@ export default function Home() {
 
       <GamesSection />
       <OverviewSection />
+
+      <section aria-label="More" className="grid gap-3 sm:grid-cols-2">
+        <Link to="/notes" className="glass flex items-center gap-3 rounded-2xl p-4 transition hover:bg-surface-2"><StickyNote size={20} strokeWidth={1.75} /><span className="text-[15px] font-medium">Notes</span></Link>
+        <Link to="/settings" className="glass flex items-center gap-3 rounded-2xl p-4 transition hover:bg-surface-2"><Cog size={20} strokeWidth={1.75} /><span className="text-[15px] font-medium">Settings</span></Link>
+      </section>
 
       <QuickAddModal kind={quick} onClose={() => setQuick(null)} />
       <Modal open={focusOpen} onClose={() => setFocusOpen(false)} title="Focus session" wide><FocusPanel onStarted={() => setFocusOpen(false)} /></Modal>

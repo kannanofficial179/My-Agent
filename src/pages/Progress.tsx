@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Medal, Trophy, UserCircle, Brain as BrainIcon, ArrowRight } from 'lucide-react'
+import { Notifications } from '@/components/Notifications'
 import { Card, Empty, PageHeader, Progress as Bar2 } from '@/components/ui'
 import { BrainProgress } from './Training'
 import { ProductivityTiles } from '@/pa/widgets'
@@ -47,7 +48,7 @@ export default function ProgressPage() {
   const mins = useMemo(() => focusMinutesByDay(focus, today, 14), [focus, today])
   return (
     <div className="space-y-12">
-      <PageHeader title="Progress" subtitle="Productivity and brain-training analytics, all computed from data on this device. Scores from different games are kept separate and never combined into an intelligence score." />
+      <PageHeader actions={<Notifications />} title="Progress" subtitle="Productivity and brain-training analytics, all computed from data on this device. Scores from different games are kept separate and never combined into an intelligence score." />
 
       <section aria-labelledby="prod-h" className="space-y-5">
         <h2 id="prod-h" className="text-[22px] font-semibold tracking-tight">Productivity</h2>

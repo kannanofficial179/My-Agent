@@ -28,7 +28,7 @@ export function GameSwitcher() {
       <button onClick={() => setOpen((o) => !o)} aria-label="Switch game" aria-expanded={open} className="grid h-10 w-10 place-items-center rounded-full text-muted transition hover:bg-surface-2 hover:text-ink"><Dices size={18} strokeWidth={1.75} /></button>
       <AnimatePresence>
         {open && (
-          <motion.div initial={{ opacity: 0, y: -6, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.18 }} role="menu" aria-label="Games" className="glass glass-strong absolute right-0 top-12 z-40 w-72 rounded-2xl p-2">
+          <motion.div initial={{ opacity: 0, y: -6, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.18 }} role="menu" aria-label="Games" className="glass glass-strong absolute left-0 top-12 z-40 w-72 rounded-2xl p-2">
             <div className="px-3 py-2 text-xs text-muted">Switch game — progress is saved automatically</div>
             <div className="max-h-[60vh] overflow-auto">
               {list.map((g) => { const active = loc.pathname === g.route; return (

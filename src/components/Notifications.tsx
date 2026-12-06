@@ -1,0 +1,27 @@
+import { useState } from 'react'
+import { AnimatePresence, motion } from 'framer-motion'
+import { Bell } from 'lucide-react'
+import { useApp } from '@/store/app'
+
+export function Notifications() {
+  const { notices, clearNotices } = useApp()
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="relative">
+      <button onClick={() => setOpen((o) => !o)} aria-label="Notifications" aria-expanded={open} className="relative grid h-9 w-9 place-items-center rounded-full text-muted transition hover:bg-surface-2 hover:text-ink">
+        <Bell size={18} strokeWidth={1.75} />{notices.length > 0 && <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-[var(--c-focus)]" />}
+      </button>
+      <AnimatePresence>
+        {open && (
+          <motion.div initial={{ opacity: 0, y: -6, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.18 }} className="glass glass-strong absolute right-0 top-11 z-40 w-80 max-w-[85vw] rounded-2xl p-2">
+            <div className="flex items-center justify-between px-3 py-2 text-xs text-muted"><span>Notifications</span>{notices.length > 0 && <button className="hover:text-ink" onClick={clearNotices}>Clear</button>}</div>
+            <div className="max-h-80 overflow-auto">
+              {notices.length === 0 && <div className="p-4 text-center text-sm text-muted">Nothing new. Notifications only appear for things you did.</div>}
+              {notices.map((n) => <div key={n.id} className="rounded-xl px-3 py-2 text-sm hover:bg-surface-2"><div className="font-medium">{n.title}</div>{n.body && <div className="text-xs text-muted">{n.body}</div>}</div>)}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  )
+}

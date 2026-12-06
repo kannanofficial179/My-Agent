@@ -3,6 +3,7 @@ import { Download, Upload, Database, ShieldCheck, Wifi, Trash2, Cpu, HardDrive, 
 import { GameSettings } from '@/components/GameSettings'
 import { PASettings } from '@/components/PASettings'
 import { DisplayModeSetting } from '@/components/DisplayMode'
+import { Moon, Sun } from 'lucide-react'
 import { Badge, Button, Card, Modal, PageHeader, Segmented } from '@/components/ui'
 import { useApp } from '@/store/app'
 import { AccountCard } from '@/components/AccountCard'
@@ -78,7 +79,7 @@ export default function Settings() {
 
   return (
     <div className="mx-auto max-w-4xl">
-      <PageHeader title="Settings" subtitle="Preferences are saved on this device." />
+      <PageHeader title="Settings" subtitle="Preferences are saved on this device." actions={<button onClick={() => set({ theme: s.theme === 'dark' ? 'light' : 'dark' })} aria-label="Toggle theme" className="grid h-10 w-10 place-items-center rounded-full bg-surface-2 text-muted transition hover:text-ink">{s.theme === 'dark' ? <Sun size={18} strokeWidth={1.75} /> : <Moon size={18} strokeWidth={1.75} />}</button>} />
       <div className="space-y-6">
         <Card className="divide-y divide-line">
           <h2 className="pb-3 text-xl font-semibold">Appearance &amp; board</h2>
