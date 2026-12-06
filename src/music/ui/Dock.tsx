@@ -33,6 +33,33 @@ function PlayButton({ size = 56 }: { size?: number }) {
 /** Full-screen video ("theatre"): native fullscreen where the browser allows it, otherwise the video simply fills the screen. */
 const useTheatre = create<{ on: boolean; set: (on: boolean) => void }>((set) => ({ on: false, set: (on) => set({ on }) }))
 
+/** Our own controls over the full-screen video (the video's built-in ones are switched off). Tap the picture to show or hide them. */
+function TheatreControls({ onExit }: { onExit: () => void }) {
+  const cur = usePlayer((s) => s.queue[s.index]); const status = usePlayer((s) => s.status); const s = usePlayer.getState
+  const [show, setShow] = useState(true); const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const poke = () => { setShow(true); clearTimeout(timer.current); timer.current = setTimeout(() => setShow(false), 3500) }
+  useEffect(() => { poke(); return () => clearTimeout(timer.current) }, [])
+  const playing = status === 'playing'
+  const stop = (fn: () => void) => (e: { stopPropagation: () => void }) => { e.stopPropagation(); fn(); poke() }
+  const round = 'grid place-items-center rounded-full text-white transition active:scale-95'
+  return (
+    <div className="absolute inset-0 z-[2]" onClick={() => (show ? setShow(false) : poke())} role="group" aria-label="Video controls">
+      <div className={cx('absolute inset-0 flex flex-col justify-between bg-gradient-to-b from-black/60 via-transparent to-black/70 px-[max(20px,env(safe-area-inset-left))] py-[max(14px,env(safe-area-inset-top))] transition-opacity duration-300', show ? 'opacity-100' : 'pointer-events-none opacity-0')}>
+        <div className="flex items-center gap-3">
+          <button onClick={stop(onExit)} aria-label="Exit full screen" className={cx(round, 'h-10 w-10 bg-white/15 backdrop-blur')}><Minimize size={18} /></button>
+          <div className="min-w-0 text-white"><div className="truncate text-[15px] font-semibold">{cur?.title}</div><div className="truncate text-[12px] text-white/70">{cur?.artist ?? ''}</div></div>
+        </div>
+        <div className="mx-auto flex items-center gap-8">
+          <button onClick={stop(() => void s().prev())} aria-label="Previous track" className={cx(round, 'h-12 w-12')}><SkipBack size={26} fill="currentColor" /></button>
+          <button onClick={stop(() => void s().toggle())} aria-label={playing ? 'Pause' : 'Play'} className={cx(round, 'h-16 w-16 bg-white text-black')}>{status === 'loading' ? <Loader2 className="animate-spin" size={26} /> : playing ? <Pause size={28} fill="currentColor" /> : <Play size={28} fill="currentColor" />}</button>
+          <button onClick={stop(() => void s().next())} aria-label="Next track" className={cx(round, 'h-12 w-12')}><SkipForward size={26} fill="currentColor" /></button>
+        </div>
+        <div onClick={(e) => { e.stopPropagation(); poke() }} className="pb-1 [&_span]:!text-white/80"><SeekBar /></div>
+      </div>
+    </div>
+  )
+}
+
 function VideoHost() {
   const cur = usePlayer((s) => s.queue[s.index]); const fullscreen = usePlayer((s) => s.fullscreen); const showVideo = usePlayer((s) => s.showVideo); const setShowVideo = usePlayer((s) => s.setShowVideo)
   const rect = useSlot((s) => s.rect); const theatre = useTheatre((s) => s.on); const setTheatre = useTheatre((s) => s.set); const box = useRef<HTMLDivElement>(null)
@@ -40,11 +67,13 @@ function VideoHost() {
   useEffect(() => { if ((!showVideo || cur?.kind !== 'youtube') && theatre) setTheatre(false) }, [showVideo, cur?.kind, theatre, setTheatre])
   useEffect(() => {
     if (!big) return
-    const el = box.current; try { void el?.requestFullscreen?.().catch(() => {}) } catch { /* fills the screen anyway */ }
+    const el = box.current
+    // Native full screen where allowed, turned sideways like a video player; otherwise the video just fills the screen.
+    try { void el?.requestFullscreen?.().then(() => (screen.orientation as unknown as { lock?: (o: string) => Promise<void> }).lock?.('landscape')).catch(() => {}) } catch { /* fills the screen anyway */ }
     const left = () => { if (!document.fullscreenElement) setTheatre(false) }
     document.addEventListener('fullscreenchange', left)
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setTheatre(false) }; window.addEventListener('keydown', key)
-    return () => { document.removeEventListener('fullscreenchange', left); window.removeEventListener('keydown', key); if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}) }
+    return () => { try { screen.orientation.unlock() } catch { /* not locked */ } document.removeEventListener('fullscreenchange', left); window.removeEventListener('keydown', key); if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}) }
   }, [big, setTheatre])
   if (cur?.kind !== 'youtube') return null
   const inSlot = showVideo && fullscreen && rect && !big
@@ -57,8 +86,8 @@ function VideoHost() {
       floating && 'bottom-[calc(150px+env(safe-area-inset-bottom))] left-3 z-[55] h-[200px] w-[220px] rounded-2xl shadow-2xl ring-1 ring-black/10 lg:bottom-[92px] lg:left-auto lg:right-24')}
       ref={box} style={inSlot ? { top: rect.top, left: rect.left, width: rect.width, height: rect.height } : undefined} role="region" aria-label="Video" aria-hidden={!showVideo}>
       <div id={YT_HOST_ID} className="pointer-events-none h-full w-full" />
-      {showVideo && <button onClick={() => void usePlayer.getState().toggle()} aria-label="Play or pause" className="absolute inset-0 z-[1] cursor-pointer" />}
-      {big && <button onClick={() => setTheatre(false)} aria-label="Exit full screen" className="absolute right-3 top-[max(12px,env(safe-area-inset-top))] z-[2] grid h-10 w-10 place-items-center rounded-full bg-black/55 text-white backdrop-blur"><Minimize size={18} /></button>}
+      {big ? <TheatreControls onExit={() => setTheatre(false)} />
+        : showVideo && <button onClick={() => void usePlayer.getState().toggle()} aria-label="Play or pause" className="absolute inset-0 z-[1] cursor-pointer" />}
       {floating && <button onClick={() => setShowVideo(false)} aria-label="Hide video" className="absolute right-1.5 top-1.5 z-[2] grid h-6 w-6 place-items-center rounded-full bg-black/60 text-white"><X size={13} /></button>}
     </div>
   )
