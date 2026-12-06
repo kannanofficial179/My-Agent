@@ -41,6 +41,8 @@ interface PlayerState {
   setFullscreen: (v: boolean) => void
   setShowVideo: (v: boolean) => void
   captions: boolean
+  /** True only while the video itself reports that it is playing (used to keep the embedded player's own UI covered). */
+  videoLive: boolean
   setCaptions: (v: boolean) => void
   setQueueOpen: (v: boolean) => void
   patchTrack: (t: Track) => void
@@ -92,15 +94,16 @@ export const usePlayer = create<PlayerState>((set, get) => {
   const handlers: Handlers = {
     time: (ms, dur) => set((s) => ({ position: ms, duration: dur ?? s.duration })),
     state: (st) => {
-      if (st === 'playing') set({ status: 'playing', error: null })
+      if (st === 'playing') set({ status: 'playing', error: null, videoLive: true })
       else if (st === 'paused') {
+        set({ videoLive: false })
         if (intent === 'play' && recentlyHidden() && get().status === 'playing') {      // paused by the phone going to the background
           if (Date.now() - resumeWindow > 10_000) { resumeWindow = Date.now(); resumeTries = 0 }
           if (resumeTries++ < 3) { void active?.play().catch(() => {}); return }
         }
         set((s) => (s.status === 'loading' ? s : { status: 'paused' }))
       }
-      else if (st === 'ended') void onEnded()
+      else if (st === 'ended') { set({ videoLive: false }); void onEnded() }
     },
     error: (message) => { set({ status: 'error', error: message }); syncMediaSession() },
   }
@@ -141,7 +144,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
       if (idx < 0 || idx >= q.length || !playable(q[idx])) { set({ status: 'error', error: 'You’re offline, and the rest of this queue needs internet to stream.', index: Math.min(Math.max(i, 0), q.length - 1) }); return }
     }
     const t = q[idx]
-    set({ index: idx, status: 'loading', error: null, notice: skipped ? `Skipped ${skipped} song${skipped === 1 ? '' : 's'} — you’re offline.` : null, position: 0, duration: t.durationMs ?? 0 })
+    set({ videoLive: false, index: idx, status: 'loading', error: null, notice: skipped ? `Skipped ${skipped} song${skipped === 1 ? '' : 's'} — you’re offline.` : null, position: 0, duration: t.durationMs ?? 0 })
     try {
       const b = backendFor(t.kind)
       await b.load(t, t.kind === 'youtube' ? (t.ytStart ?? 0) * 1000 : 0)
@@ -222,7 +225,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
     clearQueue() { const cur = get().current(); set({ queue: cur ? [cur] : [], index: cur ? 0 : -1 }) },
     setFullscreen: (v) => set({ fullscreen: v }),
     setShowVideo: (v) => set({ showVideo: v }),
-    captions: false,
+    captions: false, videoLive: false,
     setCaptions(v) { set({ captions: v }); active?.captions?.(v) },
     setQueueOpen: (v) => set({ queueOpen: v }),
     patchTrack(t) { set((s) => ({ queue: s.queue.map((x) => (x.id === t.id ? t : x)) })) },

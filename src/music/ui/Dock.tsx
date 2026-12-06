@@ -16,12 +16,23 @@ const btn = 'grid place-items-center rounded-full transition active:scale-95 dis
 /** The volume slider is hidden until asked for: a speaker button, or the keyboard's volume keys. It hides itself again. */
 const useVolUi = create<{ open: boolean; stamp: number; show: () => void; hide: () => void }>((set) => ({ open: false, stamp: 0, show: () => set({ open: true, stamp: Date.now() }), hide: () => set({ open: false }) }))
 
+/** Play / pause / loading icon that morphs with a small spring, like a video app's main button. */
+function PlayGlyph({ state, size }: { state: 'play' | 'pause' | 'loading'; size: number }) {
+  return (
+    <AnimatePresence mode="wait" initial={false}>
+      <motion.span key={state} initial={{ scale: 0.4, rotate: state === 'pause' ? -60 : 60, opacity: 0 }} animate={{ scale: 1, rotate: 0, opacity: 1 }} exit={{ scale: 0.4, rotate: state === 'pause' ? 60 : -60, opacity: 0 }} transition={{ type: 'spring', stiffness: 520, damping: 30, duration: 0.18 }} className="grid place-items-center">
+        {state === 'loading' ? <Loader2 className="animate-spin" size={size} /> : state === 'pause' ? <Pause size={size} fill="currentColor" /> : <Play size={size} fill="currentColor" className="translate-x-[1px]" />}
+      </motion.span>
+    </AnimatePresence>
+  )
+}
+
 function PlayButton({ size = 56 }: { size?: number }) {
   const status = usePlayer((s) => s.status); const toggle = usePlayer((s) => s.toggle)
   const playing = status === 'playing'
   return (
     <button onClick={() => void toggle()} aria-label={playing ? 'Pause' : 'Play'} className={cx(btn, 'bg-ink text-bg shadow-[0_10px_24px_-10px_rgba(32,33,36,.6)]')} style={{ width: size, height: size }}>
-      {status === 'loading' ? <Loader2 className="animate-spin" size={size * 0.4} /> : playing ? <Pause size={size * 0.42} fill="currentColor" /> : <Play size={size * 0.42} fill="currentColor" className="translate-x-[1px]" />}
+      <PlayGlyph state={status === 'loading' ? 'loading' : playing ? 'pause' : 'play'} size={size * 0.42} />
     </button>
   )
 }
@@ -39,11 +50,12 @@ function TheatreControls() {
   const [show, setShow] = useState(true); const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const poke = () => { setShow(true); clearTimeout(timer.current); timer.current = setTimeout(() => setShow(false), 3500) }
   useEffect(() => { poke(); return () => clearTimeout(timer.current) }, [])
-  const playing = status === 'playing'; const position = usePlayer((x) => x.position); const live = playing && position > 0
+  const playing = status === 'playing'; const videoLive = usePlayer((x) => x.videoLive); const live = playing && videoLive
   const captions = usePlayer((x) => x.captions); const queue = usePlayer((x) => x.queue); const index = usePlayer((x) => x.index); const [upNext, setUpNext] = useState(false)
   const coming = queue.map((t, i) => ({ t, i })).filter((x) => x.i !== index && x.t.kind === 'youtube').sort((a, b) => ((a.i - index + queue.length) % queue.length) - ((b.i - index + queue.length) % queue.length)).slice(0, 12)
   const stop = (fn: () => void) => (e: { stopPropagation: () => void }) => { e.stopPropagation(); fn(); poke() }
-  const round = 'grid place-items-center rounded-full text-white transition active:scale-95'
+  const round = 'grid place-items-center rounded-full transition active:scale-95'
+  const glass = 'bg-white/15 text-white backdrop-blur hover:bg-white/25'
   return (
     <div className="absolute inset-0 z-[2]" onClick={() => (show ? setShow(false) : poke())} role="group" aria-label="Video controls">
       {!live && <div className="absolute inset-0 grid place-items-center bg-black">{status === 'loading' || status === 'playing' ? <Loader2 className="animate-spin text-white/70" size={30} /> : null}</div>}
@@ -51,13 +63,13 @@ function TheatreControls() {
         <div className="flex items-center gap-3">
           <span onClick={(e) => { e.stopPropagation(); poke() }}><FsToggle dark size={18} className="h-10 w-10" /></span>
           <div className="min-w-0 flex-1 text-white"><div className="truncate text-[15px] font-semibold">{cur?.title}</div><div className="truncate text-[12px] text-white/70">{cur?.artist ?? ''}</div></div>
-          <button onClick={stop(() => usePlayer.getState().setCaptions(!captions))} aria-label={captions ? 'Turn captions off' : 'Turn captions on'} aria-pressed={captions} className={cx(round, 'h-10 w-10 backdrop-blur', captions ? 'bg-white text-black' : 'bg-white/15')}><Captions size={18} /></button>
-          {coming.length > 0 && <button onClick={stop(() => setUpNext((o) => !o))} aria-label="Up next" aria-pressed={upNext} className={cx(round, 'h-10 gap-1.5 px-3.5 text-[13px] font-medium backdrop-blur', upNext ? 'bg-white text-black' : 'bg-white/15')}><ListVideo size={17} />Up next</button>}
+          <button onClick={stop(() => usePlayer.getState().setCaptions(!captions))} aria-label={captions ? 'Turn captions off' : 'Turn captions on'} aria-pressed={captions} className={cx(round, 'h-10 w-10', captions ? 'bg-white/30 text-white ring-1 ring-white/80' : glass)}><Captions size={18} /></button>
+          {coming.length > 0 && <button onClick={stop(() => setUpNext((o) => !o))} aria-label="Up next" aria-pressed={upNext} className={cx('inline-flex h-10 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-medium transition active:scale-95', upNext ? 'bg-white/30 text-white ring-1 ring-white/80' : glass)}><ListVideo size={17} />Up next</button>}
         </div>
         <div className="mx-auto flex items-center gap-6">
-          <button onClick={stop(() => void s().prev())} aria-label="Previous track" className={cx(round, 'h-10 w-10')}><SkipBack size={22} fill="currentColor" /></button>
-          <button onClick={stop(() => void s().toggle())} aria-label={playing ? 'Pause' : 'Play'} className={cx(round, 'h-14 w-14 bg-white text-black')}>{status === 'loading' ? <Loader2 className="animate-spin" size={26} /> : playing ? <Pause size={28} fill="currentColor" /> : <Play size={28} fill="currentColor" />}</button>
-          <button onClick={stop(() => void s().next())} aria-label="Next track" className={cx(round, 'h-10 w-10')}><SkipForward size={22} fill="currentColor" /></button>
+          <button onClick={stop(() => void s().prev())} aria-label="Previous track" className={cx(round, 'h-11 w-11 text-white hover:bg-white/15')}><SkipBack size={22} fill="currentColor" /></button>
+          <button onClick={stop(() => void s().toggle())} aria-label={playing ? 'Pause' : 'Play'} className={cx(round, 'h-16 w-16 bg-white text-black shadow-[0_10px_30px_-8px_rgba(0,0,0,.6)]')}><PlayGlyph state={status === 'loading' ? 'loading' : playing ? 'pause' : 'play'} size={28} /></button>
+          <button onClick={stop(() => void s().next())} aria-label="Next track" className={cx(round, 'h-11 w-11 text-white hover:bg-white/15')}><SkipForward size={22} fill="currentColor" /></button>
         </div>
         <div onClick={(e) => { e.stopPropagation(); poke() }} className="pb-1 [&_span]:!text-white/80"><SeekBar /></div>
       </div>
@@ -65,7 +77,7 @@ function TheatreControls() {
         {upNext && (
           <motion.aside key="next" initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }} transition={{ type: 'spring', stiffness: 360, damping: 38 }} onClick={(e) => e.stopPropagation()}
             className="absolute inset-y-0 right-0 z-[3] flex w-[min(340px,78vw)] flex-col bg-black/80 pb-[max(12px,env(safe-area-inset-bottom))] pt-[max(12px,env(safe-area-inset-top))] text-white backdrop-blur-xl" aria-label="Up next">
-            <div className="flex items-center justify-between px-4 pb-2"><span className="text-[13px] font-semibold uppercase tracking-[0.12em] text-white/70">Up next</span><button onClick={() => setUpNext(false)} aria-label="Close up next" className={cx(round, 'h-8 w-8 bg-white/15')}><X size={15} /></button></div>
+            <div className="flex items-center justify-between px-4 pb-2"><span className="text-[13px] font-semibold uppercase tracking-[0.12em] text-white/70">Up next</span><button onClick={() => setUpNext(false)} aria-label="Close up next" className={cx(round, 'h-8 w-8', glass)}><X size={15} /></button></div>
             <ul className="flex-1 space-y-1 overflow-y-auto px-2">
               {coming.map(({ t, i }) => (
                 <li key={t.id}><button onClick={() => { void usePlayer.getState().jumpTo(i); setUpNext(false) }} className="flex w-full items-center gap-3 rounded-xl p-2 text-left transition hover:bg-white/10 active:bg-white/15">
@@ -83,8 +95,8 @@ function TheatreControls() {
 function VideoHost() {
   const cur = usePlayer((s) => s.queue[s.index]); const fullscreen = usePlayer((s) => s.fullscreen); const showVideo = usePlayer((s) => s.showVideo); const setShowVideo = usePlayer((s) => s.setShowVideo)
   const rect = useSlot((s) => s.rect); const theatre = useTheatre((s) => s.on); const setTheatre = useTheatre((s) => s.set); const box = useRef<HTMLDivElement>(null)
-  const playingNow = usePlayer((s) => s.status === 'playing' && s.position > 0)
-  const loadingNow = usePlayer((s) => s.status === 'loading' || (s.status === 'playing' && s.position === 0))
+  const playingNow = usePlayer((s) => s.status === 'playing' && s.videoLive)
+  const loadingNow = usePlayer((s) => s.status === 'loading' || (s.status === 'playing' && !s.videoLive))
   const big = theatre && showVideo && cur?.kind === 'youtube'
   useEffect(() => { if ((!showVideo || cur?.kind !== 'youtube') && theatre) setTheatre(false) }, [showVideo, cur?.kind, theatre, setTheatre])
   useEffect(() => {
@@ -128,7 +140,7 @@ function FsToggle({ size = 18, className, dark }: { size?: number; className?: s
   const on = useTheatre((s) => s.on); const set = useTheatre((s) => s.set)
   return (
     <button onClick={() => set(!on)} aria-label={on ? 'Exit full screen' : 'Full screen'} aria-pressed={on} title={on ? 'Exit full screen' : 'Full screen'}
-      className={cx(btn, 'overflow-hidden transition-colors', dark ? (on ? 'bg-white text-black' : 'bg-white/15 text-white backdrop-blur') : (on ? 'bg-accent/15 text-accent' : 'text-muted hover:bg-surface-2 hover:text-ink'), className)}>
+      className={cx(btn, 'overflow-hidden transition-colors', dark ? (on ? 'bg-white/30 text-white ring-1 ring-white/80' : 'bg-white/15 text-white backdrop-blur') : (on ? 'bg-accent/15 text-accent' : 'text-muted hover:bg-surface-2 hover:text-ink'), className)}>
       <AnimatePresence mode="wait" initial={false}>
         <motion.span key={on ? 'min' : 'max'} initial={{ scale: 0.4, rotate: on ? -45 : 45, opacity: 0 }} animate={{ scale: 1, rotate: 0, opacity: 1 }} exit={{ scale: 0.4, rotate: on ? 45 : -45, opacity: 0 }} transition={{ duration: 0.16 }} className="grid place-items-center">
           {on ? <Minimize size={size} /> : <Maximize size={size} />}

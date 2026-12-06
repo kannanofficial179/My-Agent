@@ -56,6 +56,16 @@ export interface Settings {
   alarmSound: boolean
   systemNotifications: boolean   // optional OS notifications while the app is open
   focusMinutes: number
+  // ---- assistant personality, memory and automation times ----
+  replyLang: 'auto' | 'en' | 'thanglish' | 'ta'   // language Hobbay answers in (auto = same as you)
+  replyStyle: 'friendly' | 'brief'
+  learnPrefs: boolean                              // remember preferences (like your language) automatically
+  timezone: string                                 // IANA zone used for "tomorrow morning" and schedules
+  nightModeTime: string                            // dark mode automation default (HH:MM)
+  morningModeTime: string                          // light mode automation default (HH:MM)
+  morningReminderTime: string                      // "morning" reminders ring at this time; empty = ask each time
+  afternoonReminderTime: string
+  eveningReminderTime: string
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -66,6 +76,7 @@ export const DEFAULT_SETTINGS: Settings = {
   dailyGoalMinutes: 15, preferredCategories: [], reminders: false, language: 'en',
   agentHistory: true, agentWebSearch: false, agentOnlineEnabled: false, agentOnlineUrl: 'https://api.openai.com/v1', agentOnlineModel: 'gpt-4o-mini', agentShareData: false, agentSpeak: false, agentLang: 'en-US',
   displayMode: 'fullscreen', homeGame: 'chess', alarmSound: true, systemNotifications: false, focusMinutes: 25,
+  replyLang: 'auto', replyStyle: 'friendly', learnPrefs: true, timezone: 'Asia/Kolkata', nightModeTime: '19:00', morningModeTime: '07:00', morningReminderTime: '', afternoonReminderTime: '', eveningReminderTime: '',
 }
 
 export interface PlayerInfo { name: string; kind: 'human' | 'ai'; levelId?: number; personality?: string }
@@ -173,7 +184,10 @@ export interface WorkflowStep {
   retry?: { max: number; delayMs: number }
   label?: string
 }
-export type WorkflowTrigger = { type: 'manual' } | { type: 'event'; event: string; filter?: Record<string, unknown> } | { type: 'schedule'; time: string; days: number[] } | { type: 'once'; at: number }
+/** Things the assistant remembers about the user. Not reminders: a reminder fires at a time, a memory is just known. */
+export interface Memory { id: string; kind: 'preference' | 'routine' | 'fact'; key: string; value: string; source: 'you' | 'learned'; createdAt: number; updatedAt: number }
+
+export type WorkflowTrigger = { type: 'manual' } | { type: 'event'; event: string; filter?: Record<string, unknown> } | { type: 'schedule'; time: string; days: number[]; tz?: string } | { type: 'once'; at: number }
 export interface Workflow { id: string; name: string; description?: string; enabled: boolean; trigger: WorkflowTrigger; steps: WorkflowStep[]; createdAt: number; updatedAt: number; nextRunAt?: number; lastRunAt?: number; lastStatus?: string; source?: string }
 export interface StepRun { stepId: string; status: StepStatus; startedAt?: number; finishedAt?: number; attempts: number; result?: unknown; message?: string; error?: string; approval?: boolean; approved?: boolean }
 export interface WorkflowRun { id: string; workflowId: string; workflowName: string; startedAt: number; finishedAt?: number; status: 'running' | 'waiting' | 'paused' | 'completed' | 'failed' | 'cancelled'; steps: StepRun[]; trigger: string; idempotencyKey: string; summary?: string; payload?: unknown; def?: Workflow }

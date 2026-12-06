@@ -120,6 +120,7 @@ export function mergeWhen(prev: ParsedWhen | undefined, next: ParsedWhen): Parse
 export function parseTimeAnswer(text: string, now: Date, hint?: PartOfDay): ParsedWhen {
   const w = parseWhen(/\b(am|pm|a\.m|p\.m|noon|midnight|:|o'?clock)/i.test(text) || /\bat\b/i.test(text) ? text : `at ${text.trim()}`, now)
   if (w.ambiguousHour !== undefined && hint && hint !== 'morning') { w.time = hhmm(w.ambiguousHour < 12 ? w.ambiguousHour + 12 : w.ambiguousHour, 0); w.ambiguousHour = undefined }
+  if (w.ambiguousHour !== undefined && hint === 'morning' && w.ambiguousHour >= 4 && w.ambiguousHour <= 11) { w.time = hhmm(w.ambiguousHour, 0); w.ambiguousHour = undefined }
   return w
 }
 

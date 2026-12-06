@@ -74,7 +74,7 @@ export default function Analysis() {
     }
     window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey)
   }, [game])
-  useEffect(() => { listRef.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' }) }, [ply])
+  useEffect(() => { const l = listRef.current; const el = l?.querySelector<HTMLElement>('[aria-current="true"]'); if (l && el) l.scrollTop = Math.max(0, el.offsetTop - l.clientHeight + el.offsetHeight + 8) }, [ply])
 
   if (game === undefined) return <Spinner label="Loading game…" />
   if (game === null || !rep) return <Empty title="Game not found">It may have been deleted. <div className="mt-3"><Button onClick={() => nav('/games')}>Back to games</Button></div></Empty>
@@ -204,7 +204,7 @@ export default function Analysis() {
           )}
           <Card className="p-0">
             <div className="border-b border-line px-4 py-3 text-sm font-semibold">Moves</div>
-            <div ref={listRef} className="grid max-h-80 grid-cols-[2.5rem_1fr_1fr] content-start overflow-auto p-2">
+            <div ref={listRef} className="relative grid max-h-80 grid-cols-[2.5rem_1fr_1fr] content-start overflow-auto p-2">
               {pairs.map(([w, b]) => (<div key={w} className="contents"><span className="px-2 py-1 text-sm text-muted">{w / 2 + 1}.</span>{moveBtn(w)}{b !== null ? moveBtn(b) : <span />}</div>))}
             </div>
           </Card>

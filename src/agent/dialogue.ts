@@ -14,6 +14,10 @@ import { tryCalc } from './nlp/calc'
 import { buildPlan, describePlan } from './planner'
 import { llmAssist, llmEnabled } from './llm'
 import type { Outcome } from './actions/types'
+import { answerAsEnglish, detectLang, parseThanglish } from './nlp/thanglish'
+import { fromZoned, toZoned } from './nlp/tz'
+import { thanglishFlow, thanglishTitle } from './thanglishFlow'
+import { T, replyLang } from './i18n'
 
 export interface Reply {
   text: string
@@ -91,7 +95,8 @@ async function schedule(kind: Frame['kind'], title: string | undefined, when: Pa
     await patchContext({ frame: undefined })
     return exec('createCalendarEvent', { title, date, start: when.time }, { source })
   }
-  const r = resolveWhen(when, now)
+  const tz = useApp.getState().settings.timezone
+  const r = resolveWhen(when, kind === 'reminder' ? toZoned(now, tz) : now)       // reminders are read in the chosen time zone (Asia/Kolkata by default)
   if (r.missing === 'ampm') return askFor({ kind, title, when, asking: 'ampm', hint }, now)
   if (r.missing) return askFor({ kind, title, when, asking: 'time', hint }, now)
   await patchContext({ frame: undefined })
@@ -99,7 +104,8 @@ async function schedule(kind: Frame['kind'], title: string | undefined, when: Pa
     const at = r.at!; const time = `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`
     return exec('scheduleAlarm', { time, label: title }, { source })
   }
-  return exec('createReminder', { title, at: r.at!.getTime() }, { source })
+  const at = when.offsetMs !== undefined ? now.getTime() + when.offsetMs : fromZoned(r.at!, tz).getTime()
+  return exec('createReminder', { title, at }, { source })
 }
 const parseWhenKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
@@ -249,8 +255,16 @@ export async function handleMessage(textIn: string, opts: HandleOptions = {}): P
   const text = textIn.trim()
   if (!text) return say('Say something and I will help.')
   const ctx = await loadContext()
-  const rec = recognize(text, now, { activeGame: chessActive() ? 'chess' : onSudoku() ? 'sudoku' : null, page: currentPath() })
-
+  // Thanglish / Tamil / mixed messages: answers to pending questions are understood as their English meaning, and a brand-new request drops a half-finished one.
+  const lang = detectLang(text)
+  let said = text
+  if (lang !== 'en') {
+    const th = parseThanglish(text, toZoned(now, useApp.getState().settings.timezone))
+    const newRequest = !!th && th.intent !== 'none' && !(th.intent === 'reminder' && !th.items.length) && !(ctx.frame?.asking === 'title' && th.intent === 'statement')
+    if (newRequest && (ctx.frame || ctx.pickSong)) { await patchContext({ frame: undefined, pickSong: undefined }); delete ctx.frame; delete ctx.pickSong }
+    said = ctx.frame?.asking === 'title' && !newRequest ? thanglishTitle(text, now) : answerAsEnglish(text)
+  }
+  const rec = recognize(lang !== 'en' ? said : text, now, { activeGame: chessActive() ? 'chess' : onSudoku() ? 'sudoku' : null, page: currentPath() })
   // 1. pending confirmation
   if (ctx.confirm) {
     const c = ctx.confirm
@@ -271,7 +285,7 @@ export async function handleMessage(textIn: string, opts: HandleOptions = {}): P
   }
   // 3. slot filling
   if (ctx.frame) {
-    const r = await continueFrame(ctx.frame, text, rec, now, source)
+    const r = await continueFrame(ctx.frame, lang !== 'en' ? said : text, rec, now, source)
     if (r) return r
   }
   // 3a. waiting for the answer to "which song?"
@@ -279,6 +293,8 @@ export async function handleMessage(textIn: string, opts: HandleOptions = {}): P
     const r = await answerSongChoice(ctx.pickSong, text, rec.intent, now, source)
     if (r) return r
   }
+  // 3a''. Thanglish / Tamil requests: understood, then run through the same validated actions
+  if ((lang !== 'en' || /^(remember that|note down that|forget)\b/i.test(text)) && !opts.single) { const r = await thanglishFlow(text, now, source, { exec, again: (t) => handleMessage(t, { ...opts, single: true }) }); if (r) return r }
   // 3a'. compound request: "start a 25 minute focus session and play my focus playlist" — run each clause in order, keep what succeeded
   if (!opts.single && rec.intent !== 'plan_day') { const c = await compound(text, opts, now); if (c) return c }
   // 3b. music
@@ -299,6 +315,10 @@ export async function handleMessage(textIn: string, opts: HandleOptions = {}): P
   // 4. automations / compound requests
   if (preprocessor) { const r = await preprocessor(text, now, { source }); if (r) return r }
 
+  if (lang !== 'en' && rec.intent === 'unknown') {
+    const rl = replyLang(lang, useApp.getState().settings.replyLang)
+    return say(T(rl, useApp.getState().settings.replyStyle, 'notUnderstood'), { ok: false, chips: chipsFor('Show my tasks', 'Help') })
+  }
   const e = rec.entities
   switch (rec.intent) {
     // ---- personal

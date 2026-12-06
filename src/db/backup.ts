@@ -41,6 +41,7 @@ const backupSchema = z.object({
     agentContext: rows.default([]),
     workflows: rows.default([]),
     workflowRuns: rows.default([]),
+    memories: rows.default([]),
     tracks: rows.default([]),
     playlists: rows.default([]),
     playHistory: rows.default([]),

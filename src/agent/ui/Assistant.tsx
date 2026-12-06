@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Bot, Check, ChevronRight, Clock3, History, Maximize2, Mic, MicOff, Minimize2, Plus, SendHorizontal, Settings2, Sparkles, Trash2, Volume2, VolumeX, WifiOff, X } from 'lucide-react'
+import { Bot, Check, ChevronRight, Clock3, History, Maximize2, Mic, MicOff, Minimize2, Plus, SendHorizontal, Sparkles, Trash2, WifiOff, X } from 'lucide-react'
 import { cx } from '@/components/ui'
 import { usePA } from '@/pa/store'
 import { useApp } from '@/store/app'
@@ -9,7 +9,7 @@ import { usePlayer } from '@/music/player'
 import { dateKey } from '@/pa/logic'
 import { getActiveGame } from '@/db/db'
 import { useChat, type UiMessage } from './chatStore'
-import { isListening, speak, startListening, stopListening, stopSpeaking, sttSupported, ttsSupported } from '../voice'
+import { isListening, speak, startListening, stopListening, stopSpeaking, sttSupported } from '../voice'
 
 const ICON: Record<string, string> = { note: '📝', task: '✅', tasks: '✅', reminder: '⏰', reminders: '⏰', alarm: '⏰', event: '📅', focus: '🎯', game: '🎮', progress: '📊', navigation: '↗', search: '🔎', music: '🎵', workflow: '⚙️', knowledge: '💡', web: '🌐' }
 
@@ -63,7 +63,7 @@ const Bubble = memo(function Bubble({ m, last, onAnswer }: { m: UiMessage; last:
 
 function Panel({ full }: { full: boolean }) {
   const chat = useChat(); const online = typeof navigator === 'undefined' ? true : navigator.onLine
-  const { settings, patchSettings } = useApp(); const suggestions = useSuggestions()
+  const { settings } = useApp(); const suggestions = useSuggestions()
   const [text, setText] = useState(''); const [listening, setListening] = useState(false); const [voiceMsg, setVoiceMsg] = useState('')
   const endRef = useRef<HTMLDivElement>(null); const inputRef = useRef<HTMLInputElement>(null)
   useEffect(() => { void chat.open() }, [])   // eslint-disable-line react-hooks/exhaustive-deps
@@ -98,8 +98,6 @@ function Panel({ full }: { full: boolean }) {
           {!online && <div className="flex items-center gap-1 text-[11px] text-[#b8913f]" role="status"><WifiOff size={11} />Offline — everything local still works</div>}</div>
         <button onClick={() => void chat.newChat()} aria-label="New conversation" className="rounded-full p-2 text-muted hover:bg-surface-2 hover:text-ink"><Plus size={17} /></button>
         <button onClick={() => chat.setHistoryOpen(!chat.historyOpen)} aria-label="Conversation history" aria-pressed={chat.historyOpen} className={cx('rounded-full p-2 hover:bg-surface-2', chat.historyOpen ? 'text-ink' : 'text-muted')}><History size={17} /></button>
-        {ttsSupported() && <button onClick={() => { void patchSettings({ agentSpeak: !settings.agentSpeak }); stopSpeaking() }} aria-label={settings.agentSpeak ? 'Mute spoken replies' : 'Speak replies aloud'} aria-pressed={settings.agentSpeak} className="rounded-full p-2 text-muted hover:bg-surface-2 hover:text-ink">{settings.agentSpeak ? <Volume2 size={17} /> : <VolumeX size={17} />}</button>}
-        <Link to="/settings" onClick={() => chat.setView('closed')} aria-label="Assistant settings" className="rounded-full p-2 text-muted hover:bg-surface-2 hover:text-ink"><Settings2 size={17} /></Link>
         <button onClick={() => chat.setView(full ? 'panel' : 'full')} aria-label={full ? 'Shrink to panel' : 'Open full screen'} className="hidden rounded-full p-2 text-muted hover:bg-surface-2 hover:text-ink sm:block">{full ? <Minimize2 size={17} /> : <Maximize2 size={17} />}</button>
         <button onClick={() => chat.setView('closed')} aria-label="Close assistant" className="rounded-full p-2 text-muted hover:bg-surface-2 hover:text-ink"><X size={18} /></button>
       </header>

@@ -20,6 +20,10 @@ export interface AgentContext {
   /** Offer made by the assistant that "yes" accepts (e.g. open a game after explaining). */
   offer?: { action: string; params: unknown; text: string }
   lastTopic?: string
+  /** Something the user said they will do ("naalaikku QMS poganum"). A later "remind me" with no details is about this. Not a reminder yet. */
+  topic?: { items: string[]; when: ParsedWhen; at: number; lang: string }
+  /** The language the user last wrote in (en / thanglish / ta). */
+  lastLang?: string
   /** The assistant asked "which song?" and listed these track ids, in order. */
   pickSong?: string[]
 }

@@ -1,12 +1,12 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import type {
-  DailyChallengeRow, GameRun, GameSave, GameStats, Note, Task, Reminder, Alarm, CalEvent, FocusSession, Conversation, ChatMessage, AgentActionLog, AgentContextRow, Workflow, WorkflowRun, Track, Playlist, PlayEvent, MusicFile,
+  DailyChallengeRow, GameRun, GameSave, GameStats, Note, Task, Reminder, Alarm, CalEvent, FocusSession, Conversation, ChatMessage, AgentActionLog, AgentContextRow, Memory, Workflow, WorkflowRun, Track, Playlist, PlayEvent, MusicFile,
   AchievementRow, CoachMessage, DailyStats, GameAnalysis, GameRecord, LessonProgress,
   OpeningProgress, Profile, PuzzleAttempt, PuzzleProgress, TrainingSession,
 } from './types'
 
 export const DB_NAME = 'grandmaster-ai'
-export const DB_VERSION = 5
+export const DB_VERSION = 6
 
 interface Schema extends DBSchema {
   profile: { key: string; value: Profile }
@@ -36,6 +36,7 @@ interface Schema extends DBSchema {
   agentActions: { key: string; value: AgentActionLog }
   agentContext: { key: string; value: AgentContextRow }
   workflows: { key: string; value: Workflow }
+  memories: { key: string; value: Memory; indexes: { byKind: string } }
   workflowRuns: { key: string; value: WorkflowRun; indexes: { byWorkflow: string } }
   tracks: { key: string; value: Track; indexes: { byAdded: number } }
   playlists: { key: string; value: Playlist }
@@ -48,7 +49,7 @@ export type StoreName =
   | 'training' | 'achievements' | 'openingProgress' | 'lessonProgress' | 'coach' | 'daily'
   | 'gameSaves' | 'gameRuns' | 'gameStats' | 'dailyChallenges'
   | 'notes' | 'tasks' | 'reminders' | 'alarms' | 'events' | 'focusSessions'
-  | 'conversations' | 'messages' | 'agentActions' | 'agentContext' | 'workflows' | 'workflowRuns'
+  | 'conversations' | 'messages' | 'agentActions' | 'agentContext' | 'workflows' | 'workflowRuns' | 'memories'
   | 'tracks' | 'playlists' | 'playHistory'
 /** Every persistent store, in a stable order. Used by backup/restore. */
 export const STORES: StoreName[] = [
@@ -56,7 +57,7 @@ export const STORES: StoreName[] = [
   'training', 'achievements', 'openingProgress', 'lessonProgress', 'coach', 'daily',
   'gameSaves', 'gameRuns', 'gameStats', 'dailyChallenges',
   'notes', 'tasks', 'reminders', 'alarms', 'events', 'focusSessions',
-  'conversations', 'messages', 'agentActions', 'agentContext', 'workflows', 'workflowRuns',
+  'conversations', 'messages', 'agentActions', 'agentContext', 'workflows', 'workflowRuns', 'memories',
   'tracks', 'playlists', 'playHistory',
 ]
 /** Stores whose rows carry no in-row key (key-value style). */
@@ -105,6 +106,7 @@ export function getDb(): Promise<IDBPDatabase<Schema>> {
         db.createObjectStore('playHistory', { keyPath: 'id' }).createIndex('byAt', 'at')
         db.createObjectStore('musicFiles', { keyPath: 'id' })
       }
+      if (oldVersion < 6) db.createObjectStore('memories', { keyPath: 'id' }).createIndex('byKind', 'kind')
     },
   }))
 }

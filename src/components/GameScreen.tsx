@@ -64,7 +64,7 @@ export function GameScreen({ initial, onNewGame, onRematch }: { initial: GameRec
   const ply = s.viewPly ?? game.sans.length
   const latest = s.viewPly === null
 
-  useEffect(() => { listRef.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' }) }, [ply])
+  useEffect(() => { const l = listRef.current; const el = l?.querySelector<HTMLElement>('[aria-current="true"]'); if (l && el) l.scrollTop = Math.max(0, el.offsetTop - l.clientHeight + el.offsetHeight + 8) }, [ply])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement
@@ -169,7 +169,7 @@ export function GameScreen({ initial, onNewGame, onRematch }: { initial: GameRec
               <Button size="sm" variant="ghost" onClick={() => downloadText(`game-${game.id.slice(0, 8)}.pgn`, game.pgn || '', 'application/x-chess-pgn')} icon={<Download size={14} />}>PGN</Button>
             </div>
           </div>
-          <ol ref={listRef} className="grid max-h-72 grid-cols-[2.5rem_1fr_1fr] content-start gap-y-0.5 overflow-auto p-2 text-sm" aria-label="Move list">
+          <ol ref={listRef} className="relative grid max-h-72 grid-cols-[2.5rem_1fr_1fr] content-start gap-y-0.5 overflow-auto p-2 text-sm" aria-label="Move list">
             {pairs.length === 0 && <li className="col-span-3 p-4 text-center text-muted">No moves yet — make your first move.</li>}
             {pairs.map(([w, b], i) => (
               <li key={i} className="contents">
