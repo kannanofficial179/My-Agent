@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, animate, motion, useMotionValue, type MotionValue } from 'framer-motion'
-import { ChevronDown, ListMusic, Video, VideoOff, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume1, Volume2, VolumeX, X, Heart, ExternalLink, Loader2, WifiOff, Maximize, Minimize } from 'lucide-react'
+import { ChevronDown, ListMusic, Video, VideoOff, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume1, Volume2, VolumeX, X, Heart, ExternalLink, Loader2, WifiOff, Maximize, Minimize, Captions, ListVideo } from 'lucide-react'
 import { create } from 'zustand'
 import { cx } from '@/components/ui'
 import { toggleFavourite } from '../library'
@@ -39,16 +39,20 @@ function TheatreControls({ onExit }: { onExit: () => void }) {
   const [show, setShow] = useState(true); const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const poke = () => { setShow(true); clearTimeout(timer.current); timer.current = setTimeout(() => setShow(false), 3500) }
   useEffect(() => { poke(); return () => clearTimeout(timer.current) }, [])
-  const playing = status === 'playing'
+  const playing = status === 'playing'; const position = usePlayer((x) => x.position); const live = playing && position > 0
+  const captions = usePlayer((x) => x.captions); const queue = usePlayer((x) => x.queue); const index = usePlayer((x) => x.index); const [upNext, setUpNext] = useState(false)
+  const coming = queue.map((t, i) => ({ t, i })).filter((x) => x.i !== index && x.t.kind === 'youtube').sort((a, b) => ((a.i - index + queue.length) % queue.length) - ((b.i - index + queue.length) % queue.length)).slice(0, 12)
   const stop = (fn: () => void) => (e: { stopPropagation: () => void }) => { e.stopPropagation(); fn(); poke() }
   const round = 'grid place-items-center rounded-full text-white transition active:scale-95'
   return (
     <div className="absolute inset-0 z-[2]" onClick={() => (show ? setShow(false) : poke())} role="group" aria-label="Video controls">
-      {!playing && status !== 'loading' && <div className="absolute inset-0 bg-black" />}
+      {!live && <div className="absolute inset-0 grid place-items-center bg-black">{status === 'loading' || status === 'playing' ? <Loader2 className="animate-spin text-white/70" size={30} /> : null}</div>}
       <div className={cx('absolute inset-0 flex flex-col justify-between bg-gradient-to-b from-black/60 via-transparent to-black/70 px-[max(20px,env(safe-area-inset-left))] py-[max(14px,env(safe-area-inset-top))] transition-opacity duration-300', show ? 'opacity-100' : 'pointer-events-none opacity-0')}>
         <div className="flex items-center gap-3">
           <button onClick={stop(onExit)} aria-label="Exit full screen" className={cx(round, 'h-10 w-10 bg-white/15 backdrop-blur')}><Minimize size={18} /></button>
-          <div className="min-w-0 text-white"><div className="truncate text-[15px] font-semibold">{cur?.title}</div><div className="truncate text-[12px] text-white/70">{cur?.artist ?? ''}</div></div>
+          <div className="min-w-0 flex-1 text-white"><div className="truncate text-[15px] font-semibold">{cur?.title}</div><div className="truncate text-[12px] text-white/70">{cur?.artist ?? ''}</div></div>
+          <button onClick={stop(() => usePlayer.getState().setCaptions(!captions))} aria-label={captions ? 'Turn captions off' : 'Turn captions on'} aria-pressed={captions} className={cx(round, 'h-10 w-10 backdrop-blur', captions ? 'bg-white text-black' : 'bg-white/15')}><Captions size={18} /></button>
+          {coming.length > 0 && <button onClick={stop(() => setUpNext((o) => !o))} aria-label="Up next" aria-pressed={upNext} className={cx(round, 'h-10 gap-1.5 px-3.5 text-[13px] font-medium backdrop-blur', upNext ? 'bg-white text-black' : 'bg-white/15')}><ListVideo size={17} />Up next</button>}
         </div>
         <div className="mx-auto flex items-center gap-6">
           <button onClick={stop(() => void s().prev())} aria-label="Previous track" className={cx(round, 'h-10 w-10')}><SkipBack size={22} fill="currentColor" /></button>
@@ -57,6 +61,21 @@ function TheatreControls({ onExit }: { onExit: () => void }) {
         </div>
         <div onClick={(e) => { e.stopPropagation(); poke() }} className="pb-1 [&_span]:!text-white/80"><SeekBar /></div>
       </div>
+      <AnimatePresence>
+        {upNext && (
+          <motion.aside key="next" initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }} transition={{ type: 'spring', stiffness: 360, damping: 38 }} onClick={(e) => e.stopPropagation()}
+            className="absolute inset-y-0 right-0 z-[3] flex w-[min(340px,78vw)] flex-col bg-black/80 pb-[max(12px,env(safe-area-inset-bottom))] pt-[max(12px,env(safe-area-inset-top))] text-white backdrop-blur-xl" aria-label="Up next">
+            <div className="flex items-center justify-between px-4 pb-2"><span className="text-[13px] font-semibold uppercase tracking-[0.12em] text-white/70">Up next</span><button onClick={() => setUpNext(false)} aria-label="Close up next" className={cx(round, 'h-8 w-8 bg-white/15')}><X size={15} /></button></div>
+            <ul className="flex-1 space-y-1 overflow-y-auto px-2">
+              {coming.map(({ t, i }) => (
+                <li key={t.id}><button onClick={() => { void usePlayer.getState().jumpTo(i); setUpNext(false) }} className="flex w-full items-center gap-3 rounded-xl p-2 text-left transition hover:bg-white/10 active:bg-white/15">
+                  <Artwork track={t} className="h-11 w-11 shrink-0" rounded="rounded-lg" /><div className="min-w-0 flex-1"><div className="truncate text-[13.5px] font-medium">{t.title}</div><div className="truncate text-[11.5px] text-white/60">{t.artist ?? ''}</div></div>
+                </button></li>
+              ))}
+            </ul>
+          </motion.aside>
+        )}
+      </AnimatePresence>
     </div>
   )
 }
@@ -64,7 +83,8 @@ function TheatreControls({ onExit }: { onExit: () => void }) {
 function VideoHost() {
   const cur = usePlayer((s) => s.queue[s.index]); const fullscreen = usePlayer((s) => s.fullscreen); const showVideo = usePlayer((s) => s.showVideo); const setShowVideo = usePlayer((s) => s.setShowVideo)
   const rect = useSlot((s) => s.rect); const theatre = useTheatre((s) => s.on); const setTheatre = useTheatre((s) => s.set); const box = useRef<HTMLDivElement>(null)
-  const playingNow = usePlayer((s) => s.status === 'playing' || s.status === 'loading')
+  const playingNow = usePlayer((s) => s.status === 'playing' && s.position > 0)
+  const loadingNow = usePlayer((s) => s.status === 'loading' || (s.status === 'playing' && s.position === 0))
   const big = theatre && showVideo && cur?.kind === 'youtube'
   useEffect(() => { if ((!showVideo || cur?.kind !== 'youtube') && theatre) setTheatre(false) }, [showVideo, cur?.kind, theatre, setTheatre])
   useEffect(() => {
@@ -90,7 +110,7 @@ function VideoHost() {
       <div id={YT_HOST_ID} className="pointer-events-none h-full w-full" />
       {big ? <TheatreControls onExit={() => setTheatre(false)} />
         : showVideo && <button onClick={() => void usePlayer.getState().toggle()} aria-label="Play or pause" className="absolute inset-0 z-[1] grid cursor-pointer place-items-center">
-          {!playingNow && <span className="absolute inset-0 bg-black" />}{!playingNow && <span className="relative grid h-12 w-12 place-items-center rounded-full bg-white/90 text-black"><Play size={22} fill="currentColor" /></span>}
+          {!playingNow && <span className="absolute inset-0 bg-black" />}{!playingNow && <span className="relative grid h-12 w-12 place-items-center rounded-full bg-white/90 text-black">{loadingNow ? <Loader2 size={22} className="animate-spin" /> : <Play size={22} fill="currentColor" />}</span>}
         </button>}
       {floating && <button onClick={() => setShowVideo(false)} aria-label="Hide video" className="absolute right-1.5 top-1.5 z-[2] grid h-6 w-6 place-items-center rounded-full bg-black/60 text-white"><X size={13} /></button>}
     </div>

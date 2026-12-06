@@ -16,6 +16,8 @@ export interface Backend {
   seek(ms: number): void
   setVolume(v: number): void
   release(): void
+  /** Subtitles on/off, where the source offers them. */
+  captions?(on: boolean): void
 }
 export type BackendFactory = (h: Handlers) => Backend
 
@@ -137,6 +139,7 @@ export function createYouTubeBackend(h: Handlers): Backend {
     pause() { player?.pauseVideo() },
     seek(ms) { player?.seekTo(ms / 1000, true) },
     setVolume(v) { volume = Math.round(Math.min(1, Math.max(0, v)) * 100); try { player?.setVolume(volume) } catch { /* */ } },
+    captions(on) { try { const p = player as unknown as { loadModule?: (m: string) => void; unloadModule?: (m: string) => void; setOption?: (m: string, o: string, v: unknown) => void }; if (on) { p.loadModule?.('captions'); p.setOption?.('captions', 'reload', true) } else p.unloadModule?.('captions') } catch { /* no captions for this song */ } },
     release() { stopPoll(); try { player?.pauseVideo(); player?.destroy() } catch { /* */ } player = null },
   }
 }

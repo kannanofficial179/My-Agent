@@ -40,6 +40,8 @@ interface PlayerState {
   clearQueue: () => void
   setFullscreen: (v: boolean) => void
   setShowVideo: (v: boolean) => void
+  captions: boolean
+  setCaptions: (v: boolean) => void
   setQueueOpen: (v: boolean) => void
   patchTrack: (t: Track) => void
 }
@@ -220,6 +222,8 @@ export const usePlayer = create<PlayerState>((set, get) => {
     clearQueue() { const cur = get().current(); set({ queue: cur ? [cur] : [], index: cur ? 0 : -1 }) },
     setFullscreen: (v) => set({ fullscreen: v }),
     setShowVideo: (v) => set({ showVideo: v }),
+    captions: false,
+    setCaptions(v) { set({ captions: v }); active?.captions?.(v) },
     setQueueOpen: (v) => set({ queueOpen: v }),
     patchTrack(t) { set((s) => ({ queue: s.queue.map((x) => (x.id === t.id ? t : x)) })) },
   }
