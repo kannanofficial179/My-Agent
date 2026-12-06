@@ -27,8 +27,8 @@ test.describe('personal assistant home', () => {
     await expect(page.getByRole('group', { name: 'Quick actions' }).getByRole('button')).toHaveCount(7)
     const nav = page.getByRole('navigation', { name: 'Main' })
     for (const n of ['Home', 'Games', 'Music', 'Tasks', 'Progress']) await expect(nav.getByRole('link', { name: n, exact: true })).toBeVisible()
-    await expect(nav.getByRole('link')).toHaveCount(5 + 7)          // five primary items (+ the Chess group on desktop); Notes and Settings live at the bottom of Home
-    await expect(page.getByRole('link', { name: 'Settings', exact: true })).toBeVisible()
+    await expect(nav.getByRole('link')).toHaveCount(5 + 7 + 2)        // five primary items (+ the Chess group, Notes and Settings on desktop); Notes and Settings live at the bottom of Home
+    await expect(page.getByRole('link', { name: 'Settings', exact: true }).first()).toBeVisible()
     await expect(page.getByTestId('greeting').getByRole('heading', { level: 1 })).toContainText(/Good (morning|afternoon|evening), Tester/)
     await expect(page.getByLabel('Current time')).toBeVisible()
   })

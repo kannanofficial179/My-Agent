@@ -172,3 +172,7 @@ h1, h2, h3, .font-display { letter-spacing: -0.022em; }
 @keyframes eq { 0%,100% { transform: scaleY(.35) } 50% { transform: scaleY(1) } }
 .eq-bar { transform-origin: bottom; animation: eq 0.9s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .eq-bar { animation: none; transform: scaleY(.7) } }
+
+/* Satoshi everywhere: form controls and buttons do not inherit the page font by default. */
+button, input, textarea, select, optgroup { font-family: inherit; font-feature-settings: inherit; letter-spacing: inherit; }
+code, kbd, samp, pre, .font-mono { font-family: var(--font-sans); }

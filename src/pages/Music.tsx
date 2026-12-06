@@ -108,7 +108,7 @@ function AddLink({ open, onClose, onDone }: { open: boolean; onClose: () => void
     <Modal open={open} onClose={() => { reset(); onClose() }} title="Add songs">
       <div className="space-y-3">
         <label className="block text-[13px] font-medium">Paste one link or many — one per line is easiest
-          <textarea value={text} onChange={(e) => setText(e.target.value)} autoFocus rows={4} placeholder="https://…" className={`${input} mt-1 resize-y font-mono text-[13px]`} /></label>
+          <textarea value={text} onChange={(e) => setText(e.target.value)} autoFocus rows={4} placeholder="https://…" className={`${input} mt-1 resize-y text-[13px]`} /></label>
         {bad.length > 0 && <p role="alert" className="text-[13px] text-[#b4506a]">{bad.length} link{bad.length === 1 ? ' isn’t' : 's aren’t'} supported (or couldn’t be read) and will be skipped.</p>}
         {capped && <p className="text-[12.5px] text-muted">This list is very long — I took the first 100 songs. Remove any you don’t want below.</p>}
         {n > 0 && (

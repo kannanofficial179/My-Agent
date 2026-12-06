@@ -114,6 +114,19 @@ export const usePlayer = create<PlayerState>((set, get) => {
     else { set({ status: 'paused', position: 0 }); active?.seek(0); syncMediaSession() }
   }
 
+  /** A streamed song can sit on a black screen (slow network, or autoplay refused). Nudge it once, then say so honestly instead of showing a fake "playing". */
+  function watchStart(my: number) {
+    const started = () => my !== seq || intent !== 'play' || get().position > 0 || get().status === 'error'
+    setTimeout(() => {
+      if (started()) return
+      void active?.play().catch(() => {})
+      setTimeout(() => {
+        if (started()) return
+        set({ status: 'paused', notice: 'This song is slow to start. Check your connection, then tap play — or tap the video to start it.' }); syncMediaSession()
+      }, 6000)
+    }, 6000)
+  }
+
   async function startAt(i: number, dir: 1 | -1 = 1) {
     intent = 'play'
     const my = ++seq
@@ -137,6 +150,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
       const fresh = (await getTrack(t.id)) ?? t
       void logPlay(fresh).then(() => getTrack(t.id)).then((u) => { if (u && my === seq) get().patchTrack(u) }).catch(() => { /* history is best-effort */ })
       syncMediaSession()
+      if (t.kind === 'youtube') watchStart(my)
     } catch (e) {
       if (my !== seq) return
       const name = (e as { name?: string })?.name
