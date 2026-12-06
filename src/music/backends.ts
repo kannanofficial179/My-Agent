@@ -124,7 +124,8 @@ export function createYouTubeBackend(h: Handlers): Backend {
         return
       }
       await new Promise<void>((resolve) => {
-        const vars: Record<string, unknown> = { playsinline: 1, rel: 0, autoplay: 1, start, origin: window.location.origin }
+        // No YouTube controls, logo, title or fullscreen button: only this app's own player controls are shown.
+        const vars: Record<string, unknown> = { playsinline: 1, rel: 0, autoplay: 1, start, origin: window.location.origin, controls: 0, disablekb: 1, fs: 0, modestbranding: 1, iv_load_policy: 3, cc_load_policy: 0 }
         if (!t.ytVideoId && t.ytListId) { vars.listType = 'playlist'; vars.list = t.ytListId } else if (t.ytListId) { vars.list = t.ytListId }
         player = new YT.Player(host, {
           width: '100%', height: '100%', videoId: t.ytVideoId, playerVars: vars,

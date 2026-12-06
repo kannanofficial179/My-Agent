@@ -56,9 +56,10 @@ function VideoHost() {
       inSlot && 'z-[85] rounded-2xl shadow-2xl ring-1 ring-black/10',
       floating && 'bottom-[calc(150px+env(safe-area-inset-bottom))] left-3 z-[55] h-[200px] w-[220px] rounded-2xl shadow-2xl ring-1 ring-black/10 lg:bottom-[92px] lg:left-auto lg:right-24')}
       ref={box} style={inSlot ? { top: rect.top, left: rect.left, width: rect.width, height: rect.height } : undefined} role="region" aria-label="Video" aria-hidden={!showVideo}>
-      <div id={YT_HOST_ID} className="h-full w-full" />
-      {big && <button onClick={() => setTheatre(false)} aria-label="Exit full screen" className="absolute right-3 top-[max(12px,env(safe-area-inset-top))] z-10 grid h-10 w-10 place-items-center rounded-full bg-black/55 text-white backdrop-blur"><Minimize size={18} /></button>}
-      {floating && <button onClick={() => setShowVideo(false)} aria-label="Hide video" className="absolute right-1.5 top-1.5 grid h-6 w-6 place-items-center rounded-full bg-black/60 text-white"><X size={13} /></button>}
+      <div id={YT_HOST_ID} className="pointer-events-none h-full w-full" />
+      {showVideo && <button onClick={() => void usePlayer.getState().toggle()} aria-label="Play or pause" className="absolute inset-0 z-[1] cursor-pointer" />}
+      {big && <button onClick={() => setTheatre(false)} aria-label="Exit full screen" className="absolute right-3 top-[max(12px,env(safe-area-inset-top))] z-[2] grid h-10 w-10 place-items-center rounded-full bg-black/55 text-white backdrop-blur"><Minimize size={18} /></button>}
+      {floating && <button onClick={() => setShowVideo(false)} aria-label="Hide video" className="absolute right-1.5 top-1.5 z-[2] grid h-6 w-6 place-items-center rounded-full bg-black/60 text-white"><X size={13} /></button>}
     </div>
   )
 }
