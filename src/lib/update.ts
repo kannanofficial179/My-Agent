@@ -1,8 +1,15 @@
 /** "Update app": compare this copy with the newest code on GitHub, then install the newest published version. */
+/** A GitHub Pages address (https://<owner>.github.io/<repo>/) already names the repository, so no build-time setting is needed. */
+function repoFromAddress(): string {
+  try {
+    const m = location.hostname.match(/^([^.]+)\.github\.io$/i); const repo = location.pathname.split('/').filter(Boolean)[0]
+    return m && repo ? `${m[1]}/${repo}` : ''
+  } catch { return '' }
+}
 export const appInfo = {
   commit: typeof __APP_COMMIT__ === 'string' ? __APP_COMMIT__ : '',
   built: typeof __APP_BUILT__ === 'string' ? __APP_BUILT__ : '',
-  repo: typeof __APP_REPO__ === 'string' ? __APP_REPO__ : '',
+  repo: (typeof __APP_REPO__ === 'string' && __APP_REPO__) || repoFromAddress(),
   branch: typeof __APP_BRANCH__ === 'string' ? __APP_BRANCH__ : 'main',
 }
 export const shortSha = (s: string) => s.slice(0, 7)
