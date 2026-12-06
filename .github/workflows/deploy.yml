@@ -1,7 +1,6 @@
 # Builds the app on every push to main and publishes it to GitHub Pages, so "Update app" in Settings always finds the newest code.
-# One-time setup: repo Settings → Pages → Source: "GitHub Actions". Add your Firebase values as repository secrets
-# (VITE_FIREBASE_API_KEY, VITE_FIREBASE_AUTH_DOMAIN, VITE_FIREBASE_PROJECT_ID, VITE_FIREBASE_STORAGE_BUCKET,
-# VITE_FIREBASE_MESSAGING_SENDER_ID, VITE_FIREBASE_APP_ID) and add <your-user>.github.io to Firebase → Authentication → Authorized domains.
+# One-time setup: repo Settings → Pages → Source: "GitHub Actions", and add <your-user>.github.io to Firebase → Authentication → Authorized domains.
+# The Firebase web config comes from the committed .env.production (public by design); no repository secrets are needed.
 name: Deploy to GitHub Pages
 on:
   push:
@@ -26,12 +25,6 @@ jobs:
       - run: npm run build
         env:
           VITE_BASE: /${{ github.event.repository.name }}/
-          VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
-          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
-          VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
-          VITE_FIREBASE_STORAGE_BUCKET: ${{ secrets.VITE_FIREBASE_STORAGE_BUCKET }}
-          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID }}
-          VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
       - uses: actions/upload-pages-artifact@v3
         with: { path: dist }
   deploy:

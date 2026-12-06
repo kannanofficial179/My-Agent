@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Settings as Cog, StickyNote } from 'lucide-react'
 import { Modal } from '@/components/ui'
 import { FullscreenReminder } from '@/components/DisplayMode'
@@ -15,7 +15,9 @@ import { OverviewSection } from '@/pa/OverviewSection'
  *   1. Personal assistant   2. Games & brain training   3. Daily overview
  */
 export default function Home() {
-  const nav = useNavigate()
+  const nav = useNavigate(); const loc = useLocation()
+  const focusId = (loc.state as { focus?: string } | null)?.focus
+  useEffect(() => { if (!focusId) return; const t = setTimeout(() => document.querySelector(`[data-testid="${focusId}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 350); return () => clearTimeout(t) }, [focusId, loc.key])
   const noteRef = useRef<HTMLTextAreaElement>(null)
   const [quick, setQuick] = useState<QuickKind>(null)
   const [focusOpen, setFocusOpen] = useState(false)

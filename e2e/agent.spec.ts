@@ -16,7 +16,7 @@ test('the assistant performs real actions from chat and shows honest results', a
   test.setTimeout(150_000)
   const errors: string[] = []; page.on('pageerror', (e) => errors.push(String(e)))
   await start(page); await open(page)
-  await expect(page.getByText(/Works offline/)).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Hobbay Assistant' })).toBeVisible()
 
   // 1. reminder with a missing time is asked for — never invented
   await say(page, 'Remind me to buy a spoon tomorrow')

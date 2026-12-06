@@ -5,7 +5,7 @@ export default defineConfig({
   testDir: 'e2e',
   workers: 1,
   timeout: 90_000,
-  // Tests run as a signed-out user ("continue without an account") so the Google sign-in screen doesn't block them.
-  use: { baseURL: ORIGIN, storageState: { cookies: [], origins: [{ origin: ORIGIN, localStorage: [{ name: 'gm-auth-skipped', value: '1' }] }] } },
-  webServer: { command: `npm run build && npm run preview -- --port ${PORT}`, port: PORT, reuseExistingServer: true, timeout: 180_000 },
+  // Sign-in is compulsory in the real app. The e2e build is made WITHOUT Firebase keys (VITE_FIREBASE_API_KEY= is empty) so no Google screen blocks the tests.
+  use: { baseURL: ORIGIN, },
+  webServer: { command: `npm run build && npm run preview -- --port ${PORT}`, env: { VITE_FIREBASE_API_KEY: '' }, port: PORT, reuseExistingServer: true, timeout: 180_000 },
 })

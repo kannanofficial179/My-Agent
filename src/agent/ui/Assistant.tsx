@@ -95,7 +95,7 @@ function Panel({ full }: { full: boolean }) {
       <header className="flex items-center gap-2 border-b border-line px-3.5 pb-2.5 pt-[max(10px,env(safe-area-inset-top))] sm:pt-2.5">
         <div className="grid h-8 w-8 place-items-center rounded-xl bg-ink text-bg"><Sparkles size={15} /></div>
         <div className="min-w-0 flex-1 leading-tight"><div className="text-[14.5px] font-semibold">Assistant</div>
-          <div className={cx('flex items-center gap-1 text-[11px]', online ? 'text-[#4f8a6a]' : 'text-[#b8913f]')} role="status">{online ? <><span className="h-1.5 w-1.5 rounded-full bg-current" />Works offline · on this device</> : <><WifiOff size={11} />Offline — everything local still works</>}</div></div>
+          {!online && <div className="flex items-center gap-1 text-[11px] text-[#b8913f]" role="status"><WifiOff size={11} />Offline — everything local still works</div>}</div>
         <button onClick={() => void chat.newChat()} aria-label="New conversation" className="rounded-full p-2 text-muted hover:bg-surface-2 hover:text-ink"><Plus size={17} /></button>
         <button onClick={() => chat.setHistoryOpen(!chat.historyOpen)} aria-label="Conversation history" aria-pressed={chat.historyOpen} className={cx('rounded-full p-2 hover:bg-surface-2', chat.historyOpen ? 'text-ink' : 'text-muted')}><History size={17} /></button>
         {ttsSupported() && <button onClick={() => { void patchSettings({ agentSpeak: !settings.agentSpeak }); stopSpeaking() }} aria-label={settings.agentSpeak ? 'Mute spoken replies' : 'Speak replies aloud'} aria-pressed={settings.agentSpeak} className="rounded-full p-2 text-muted hover:bg-surface-2 hover:text-ink">{settings.agentSpeak ? <Volume2 size={17} /> : <VolumeX size={17} />}</button>}

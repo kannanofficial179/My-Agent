@@ -8,7 +8,7 @@ import { ACHIEVEMENTS, advanceStreak, earnedAchievements, levelFromXp, type Achi
 import { configureSound } from '@/lib/sound'
 import { LESSONS } from '@/data/lessons'
 
-export interface Notice { id: number; title: string; body?: string; kind: 'info' | 'success' | 'gold' | 'warn'; at: number }
+export interface Notice { id: number; title: string; body?: string; kind: 'info' | 'success' | 'gold' | 'warn'; at: number; /** Page opened when the notification is tapped. */ to?: string; /** data-testid of the section to scroll to on that page. */ focus?: string; /** Opens the assistant chat instead of a page. */ assistant?: boolean }
 
 interface AppState {
   ready: boolean
@@ -112,7 +112,7 @@ export const useApp = create<AppState>((set, get) => ({
     await get().patchProfile({ xp: nextXp, streak })
     await bumpDaily({ xp, practiceMs })
     const after = levelFromXp(nextXp).level
-    if (after > before) get().notify({ title: `Level ${after} reached`, body: 'Keep learning — consistency beats intensity.', kind: 'gold' })
+    if (after > before) get().notify({ title: `Level ${after} reached`, body: 'Keep learning — consistency beats intensity.', kind: 'gold', to: '/profile' })
     else if (why) get().notify({ title: `+${xp} XP`, body: why, kind: 'info' })
     await get().checkAchievements()
   },
@@ -159,7 +159,7 @@ export const useApp = create<AppState>((set, get) => ({
       await putAchievement({ id, unlockedAt: Date.now() })
       have.add(id)
       const a = ACHIEVEMENTS.find((x) => x.id === id)
-      if (a) get().notify({ title: `Achievement: ${a.title}`, body: a.desc, kind: 'gold' })
+      if (a) get().notify({ title: `Achievement: ${a.title}`, body: a.desc, kind: 'gold', to: '/achievements' })
     }
     set({ achievementIds: [...have] })
   },

@@ -251,7 +251,7 @@ export default function Puzzles() {
         return upd
       })
       setTimeout(() => { setCurrent((cur) => { void cur; return cur }); setRush((rr) => { if (rr && !rr.over) { setCurrent(rr.pool[rr.tried % rr.pool.length]); setSerial((s) => s + 1) } return rr }) }, r.solved ? 600 : 1200)
-    } else if (r.solved && !assisted && r.firstTry && mode === 'daily') notify({ title: 'Daily puzzle complete', kind: 'success' })
+    } else if (r.solved && !assisted && r.firstTry && mode === 'daily') notify({ title: 'Daily puzzle complete', kind: 'success', to: '/puzzles' })
   }, [profile, progress, mode, patchProfile, award, notify, endRush])
 
   const solvedCount = [...progress.values()].filter((x) => x.solved).length

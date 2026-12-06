@@ -49,7 +49,7 @@ export default function App() {
   useEffect(() => (auth.user ? startAutoSync() : undefined), [auth.user])
 
   if (!ready || (firebaseConfigured && !auth.ready)) return <div className="grid h-full place-items-center"><Spinner label="Opening your library…" /></div>
-  if (firebaseConfigured && !auth.user && !auth.skipped) return <Suspense fallback={null}><Login /></Suspense>
+  if (firebaseConfigured && !auth.user) return <Suspense fallback={null}><Login /></Suspense>
   if (auth.user && restoredFor !== auth.user.uid) return <div className="grid h-full place-items-center"><Spinner label="Syncing your data…" /></div>
 
   return (

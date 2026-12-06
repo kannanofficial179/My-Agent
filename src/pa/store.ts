@@ -73,6 +73,7 @@ export const usePA = create<PAState>((set, get) => {
     if (get().rings.some((x) => x.key === key)) return
     set((s) => ({ rings: [...s.rings, { ...r, key }] }))
     osNotify(r.title, r.subtitle)
+    try { useApp.getState().notify({ title: r.kind === 'alarm' ? `⏰ ${r.title}` : r.title, body: r.subtitle, kind: 'warn', to: '/', focus: r.kind === 'alarm' ? 'alarms' : r.kind === 'reminder' ? 'reminders' : 'focus-section' }) } catch { /* store unavailable */ }
   }
 
   return {

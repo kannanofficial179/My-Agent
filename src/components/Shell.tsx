@@ -10,6 +10,7 @@ import { useApp } from '@/store/app'
 import { levelFromXp, skillTitle } from '@/lib/progress'
 import { cx, Progress } from './ui'
 import { GameSwitcher } from './game-switcher/Switcher'
+import { useOpenNotice } from './Notifications'
 import { RingOverlay } from '@/pa/RingOverlay'
 import { MusicDock } from '@/music/ui/Dock'
 import { setNavigator } from '@/agent/nav'
@@ -84,13 +85,13 @@ function ProfileChip() {
 }
 
 function Toasts() {
-  const { toasts, dismissToast } = useApp()
+  const { toasts, dismissToast } = useApp(); const openNotice = useOpenNotice()
   return (
     <div className="pointer-events-none fixed inset-x-4 z-[60] flex flex-col items-end gap-2 bottom-[calc(84px+env(safe-area-inset-bottom))] lg:inset-x-auto lg:bottom-6 lg:right-6" aria-live="polite">
       <AnimatePresence>
         {toasts.map((t) => (
           <motion.div key={t.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 10 }} transition={{ duration: 0.22 }} className="glass glass-strong pointer-events-auto flex w-full max-w-xs items-start gap-3 rounded-2xl px-4 py-3">
-            <div className="min-w-0 flex-1"><div className="text-sm font-medium">{t.title}</div>{t.body && <div className="text-xs text-muted">{t.body}</div>}</div>
+            <div className={cx('min-w-0 flex-1', (t.to || t.assistant) && 'cursor-pointer')} onClick={() => { if (t.to || t.assistant) { dismissToast(t.id); openNotice(t) } }}><div className="text-sm font-medium">{t.title}</div>{t.body && <div className="text-xs text-muted">{t.body}</div>}</div>
             <button onClick={() => dismissToast(t.id)} aria-label="Dismiss" className="text-muted hover:text-ink"><X size={14} /></button>
           </motion.div>
         ))}

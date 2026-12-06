@@ -7,4 +7,5 @@ public/engine
 .env
 .env.*
 !.env.example
+!.env.production
 .npm-cache

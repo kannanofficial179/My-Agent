@@ -128,6 +128,12 @@ test.describe('alarms, reminders and focus ring on schedule (fake clock)', () =>
     await ring.getByRole('button', { name: 'Stop' }).click(); await page.clock.fastForward(800); await expect(ring).toHaveCount(0)
     await expect(page.getByRole('switch', { name: 'Alarm 07:00 off' })).toBeVisible()            // one-time alarm turned itself off
     await page.clock.fastForward('10:00'); await expect(page.getByRole('alertdialog')).toHaveCount(0)
+    // the ring was also pushed to the notification panel; tapping it opens the alarms on Home
+    await page.getByRole('link', { name: 'Progress', exact: true }).first().click()
+    await page.getByRole('button', { name: 'Notifications' }).click()
+    await page.getByRole('button', { name: /Wake up/ }).first().click()
+    await expect(page).toHaveURL(/#\/$/)
+    await expect(page.getByTestId('alarms')).toBeInViewport()
   })
 
   test('a reminder becomes due and rings; Done completes it', async ({ page }) => {

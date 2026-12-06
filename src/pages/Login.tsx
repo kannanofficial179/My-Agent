@@ -11,9 +11,9 @@ const GoogleG = () => (
   </svg>
 )
 
-/** Sign-in screen. Google is the only method; "continue without an account" keeps the app fully usable offline. */
+/** Sign-in screen. Signing in with Google is required to use the app. */
 export default function Login() {
-  const { signIn, skip, busy, error } = useAuth()
+  const { signIn, busy, error } = useAuth()
   const offline = typeof navigator !== 'undefined' && !navigator.onLine
   return (
     <div className="grid min-h-full place-items-center px-5 py-10">
@@ -24,10 +24,9 @@ export default function Login() {
         <button onClick={() => void signIn()} disabled={busy || offline} className="mt-6 flex w-full items-center justify-center gap-3 rounded-2xl border border-line bg-surface-1 px-4 py-3 text-[15px] font-medium shadow-sm transition hover:bg-surface-2 active:scale-[0.99] disabled:opacity-60">
           {busy ? <Loader2 size={18} className="animate-spin" /> : <GoogleG />}{busy ? 'Opening Google…' : 'Continue with Google'}
         </button>
-        {offline && <p role="status" className="mt-3 flex items-center justify-center gap-1.5 text-[12.5px] text-muted"><WifiOff size={13} />You’re offline — connect to sign in, or continue without an account.</p>}
+        {offline && <p role="status" className="mt-3 flex items-center justify-center gap-1.5 text-[12.5px] text-muted"><WifiOff size={13} />You’re offline — connect to the internet to sign in.</p>}
         {error && <p role="alert" className="mt-3 text-[13px] text-[#b4506a]">{error}</p>}
-        <button onClick={skip} className="mt-5 text-[13px] text-muted underline-offset-4 hover:text-ink hover:underline">Continue without signing in</button>
-        <p className="mt-5 text-[11.5px] leading-relaxed text-muted">Your data always works offline on this device. Signing in only adds a private cloud copy that only you can access.</p>
+        <p className="mt-5 text-[11.5px] leading-relaxed text-muted">Once you’re signed in, the app keeps working offline on this device, and a private cloud copy that only you can open keeps everything safe.</p>
       </motion.div>
     </div>
   )
