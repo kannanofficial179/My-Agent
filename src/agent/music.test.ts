@@ -49,6 +49,24 @@ describe('assistant controls the real music player', () => {
     Object.defineProperty(navigator, 'onLine', { value: true, configurable: true })
   })
 
+  it('"play the song" asks which one, lists the songs, and plays the one you name, number or pick', async () => {
+    for (const n of ['Aurora', 'Blue Hour', 'Calm Piano']) await lib.addYouTubeTrack({ url: `https://youtu.be/${n === 'Aurora' ? ID : n === 'Blue Hour' ? '9bZkp7q19f0' : 'kJQP7kiw5Fk'}`, title: n })
+    const q = await handleMessage('play the song', { now: NOW })
+    expect(q.text).toMatch(/Which song/); expect(q.text).toMatch(/1\. /); expect(q.chips).toContain('Play all'); expect(usePlayer.getState().status).toBe('idle')
+    const byName = await handleMessage('blue hour', { now: NOW })
+    expect(byName.ok).toBe(true); expect(usePlayer.getState().queue.map((t) => t.title)).toEqual(['Blue Hour'])
+    usePlayer.getState().stop()
+    await handleMessage('play a song', { now: NOW }); const lines = (await handleMessage('hmm', { now: NOW })).text   // unknown answer keeps the question open
+    expect(lines).toMatch(/couldn’t find/)
+    const byNum = await handleMessage('2', { now: NOW }); expect(byNum.ok).toBe(true); expect(usePlayer.getState().queue).toHaveLength(1)
+    usePlayer.getState().stop()
+    await handleMessage('play song', { now: NOW }); await handleMessage('play all', { now: NOW }); expect(usePlayer.getState().queue).toHaveLength(3)
+    usePlayer.getState().stop()
+    await handleMessage('play the song', { now: NOW }); expect((await handleMessage('cancel', { now: NOW })).text).toMatch(/won’t play/); expect(usePlayer.getState().status).toBe('idle')
+  })
+  it('asks you to add a song when the library is empty', async () => {
+    expect((await handleMessage('play the song', { now: NOW })).text).toMatch(/library is empty/)
+  })
   it('"Play my favourite music" queues only favourites and really plays', async () => {
     const a = await lib.addYouTubeTrack({ url: `https://youtu.be/${ID}`, title: 'Fav one' }); const b = await lib.importLocalFile(audio('plain.mp3'), { probe: false }); if (!a.ok || !b.ok) throw new Error('setup')
     await lib.toggleFavourite(a.value.id)

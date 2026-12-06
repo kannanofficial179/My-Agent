@@ -1,5 +1,9 @@
-@import "@fontsource-variable/inter";
 @import "tailwindcss";
+
+@font-face{font-family:"Satoshi";font-style:normal;font-weight:400;font-display:swap;src:url("./assets/fonts/satoshi-400.woff2") format("woff2")}
+@font-face{font-family:"Satoshi";font-style:normal;font-weight:500;font-display:swap;src:url("./assets/fonts/satoshi-500.woff2") format("woff2")}
+@font-face{font-family:"Satoshi";font-style:normal;font-weight:700;font-display:swap;src:url("./assets/fonts/satoshi-700.woff2") format("woff2")}
+@font-face{font-family:"Satoshi";font-style:normal;font-weight:600;font-display:swap;src:url("./assets/fonts/satoshi-700.woff2") format("woff2")}
 
 @theme inline {
   --color-bg: var(--bg);
@@ -15,8 +19,8 @@
   --color-good: var(--good);
   --color-bad: var(--bad);
   --color-warn: var(--warn);
-  --font-sans: "Inter Variable", "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
-  --font-display: "Inter Variable", "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif;
+  --font-sans: "Satoshi", -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+  --font-display: "Satoshi", -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif;
 }
 
 /* ---------- Light (default): warm ivory ---------- */
@@ -78,7 +82,6 @@ body {
   background: var(--bg);
   color: var(--ink);
   font-family: var(--font-sans);
-  font-feature-settings: "cv11", "ss01";
   -webkit-font-smoothing: antialiased;
   letter-spacing: -0.005em;
 }

@@ -69,19 +69,29 @@ function Panel({ full }: { full: boolean }) {
   useEffect(() => { void chat.open() }, [])   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { endRef.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }) }, [chat.messages.length, chat.typing])
   useEffect(() => () => { stopListening(); stopSpeaking() }, [])
-  const submit = async (e?: FormEvent, override?: string) => {
+  // Voice conversation: what you say is sent, the reply is spoken back, and if the assistant asked a question
+  // ("Which song?", "AM or PM?", "Do it?") the microphone opens again by itself so you can just answer.
+  const listen = () => {
+    setVoiceMsg(''); setListening(true)
+    startListening({ lang: settings.agentLang, onText: (t, final) => { setText(t); if (final) { setListening(false); void submit(undefined, t, true) } }, onEnd: () => setListening(false), onError: (m) => { setVoiceMsg(m); setListening(false) } })
+  }
+  const submit = async (e?: FormEvent, override?: string, viaVoice = false) => {
     e?.preventDefault(); const v = (override ?? text).trim(); if (!v) return
-    setText(''); setVoiceMsg(''); const r = await chat.send(v, override === undefined && listening ? 'voice' : 'chat')
-    if (r && settings.agentSpeak) speak(r.text, settings.agentLang)
+    setText(''); setVoiceMsg(''); const r = await chat.send(v, viaVoice ? 'voice' : 'chat')
+    if (!r || r.signal) return
+    if (viaVoice || settings.agentSpeak) {
+      const lines = r.text.split(String.fromCharCode(10)); const asks = !!r.pendingConfirm || lines[0].trim().endsWith('?') || /\?\s*$/.test(r.text.trim())
+      const spoken = lines.length > 2 && /^\s*1[.)]/.test(lines[1]) ? `${lines[0]} ${lines.length - 1} options are on screen.` : r.text
+      speak(spoken, settings.agentLang, () => { if (viaVoice && asks) listen() })
+    }
   }
   const mic = () => {
-    if (isListening()) { stopListening(); setListening(false); return }
-    setVoiceMsg(''); setListening(true)
-    startListening({ lang: settings.agentLang, onText: (t, final) => { setText(t); if (final) { setListening(false); void submit(undefined, t) } }, onEnd: () => setListening(false), onError: (m) => { setVoiceMsg(m); setListening(false) } })
+    if (isListening()) { stopListening(); stopSpeaking(); setListening(false); return }
+    stopSpeaking(); listen()
   }
   const last = chat.messages.length - 1
   return (
-    <div className={cx('glass glass-strong flex flex-col overflow-hidden', full ? 'h-full w-full rounded-none' : 'h-[min(620px,78dvh)] w-[min(400px,calc(100vw-24px))] rounded-[26px] shadow-2xl')} role="dialog" aria-label="Grandmaster Assistant">
+    <div className={cx('glass glass-strong flex flex-col overflow-hidden', full ? 'h-full w-full rounded-none' : 'h-[min(620px,78dvh)] w-[min(400px,calc(100vw-24px))] rounded-[26px] shadow-2xl')} role="dialog" aria-label="Hobbay Assistant">
       <header className="flex items-center gap-2 border-b border-line px-3.5 pb-2.5 pt-[max(10px,env(safe-area-inset-top))] sm:pt-2.5">
         <div className="grid h-8 w-8 place-items-center rounded-xl bg-ink text-bg"><Sparkles size={15} /></div>
         <div className="min-w-0 flex-1 leading-tight"><div className="text-[14.5px] font-semibold">Assistant</div>
@@ -112,7 +122,7 @@ function Panel({ full }: { full: boolean }) {
       {voiceMsg && <div role="alert" className="mx-3 mb-1 rounded-xl bg-[#c4808f]/12 px-3 py-1.5 text-[12px]">{voiceMsg}</div>}
       <form onSubmit={(e) => void submit(e)} className="flex items-center gap-2 border-t border-line p-2.5 pb-[max(10px,env(safe-area-inset-bottom))]">
         <input ref={inputRef} value={text} onChange={(e) => setText(e.target.value)} aria-label="Message the assistant" placeholder={listening ? 'Listening…' : 'Ask me anything about your app'} enterKeyHint="send" autoComplete="off" className="min-w-0 flex-1 rounded-full border border-line bg-bg px-4 py-2.5 text-[15px] outline-none focus:border-accent" />
-        {sttSupported() ? <button type="button" onClick={mic} aria-label={listening ? 'Stop listening' : 'Start voice input'} aria-pressed={listening} title="Voice input uses your browser’s speech service" className={cx('grid h-10 w-10 shrink-0 place-items-center rounded-full', listening ? 'animate-pulse bg-[#c4808f] text-white' : 'bg-surface-2 text-muted hover:text-ink')}>{listening ? <MicOff size={17} /> : <Mic size={17} />}</button> : null}
+        {sttSupported() ? <button type="button" onClick={mic} aria-label={listening ? 'Stop listening' : 'Start voice input'} aria-pressed={listening} title="Speak to the assistant (uses your browser’s speech service)" className={cx('grid h-10 w-10 shrink-0 place-items-center rounded-full', listening ? 'animate-pulse bg-[#c4808f] text-white' : 'bg-surface-2 text-muted hover:text-ink')}>{listening ? <MicOff size={17} /> : <Mic size={17} />}</button> : null}
         <button type="submit" aria-label="Send message" disabled={!text.trim()} className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-ink text-bg disabled:opacity-40"><SendHorizontal size={17} /></button>
       </form>
     </div>

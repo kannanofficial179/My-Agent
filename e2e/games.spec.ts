@@ -6,7 +6,7 @@ import { generate as sudokuGenerate } from '../src/games/sudoku/logic'
 import { solve as lightsSolve } from '../src/games/lights-out/logic'
 import { seededRng } from '../src/games/shared/rng'
 
-const BASE = 'http://localhost:4173'
+const BASE = `http://localhost:${process.env.E2E_PORT ?? 4173}`
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 
 async function newProfile(page: Page) {
@@ -163,14 +163,14 @@ test.describe('multi-game platform', () => {
 test('games work fully offline after a browser restart, and unfinished sessions are restored', async () => {
   test.setTimeout(240_000)
   const dir = mkdtempSync(join(tmpdir(), 'gm-games-'))
-  let ctx = await chromium.launchPersistentContext(dir, { headless: true })
+  let ctx = await chromium.launchPersistentContext(dir, { headless: true }); await ctx.addInitScript(() => localStorage.setItem('gm-auth-skipped', '1'))
   let page = await ctx.newPage()
   await newProfile(page)
   await page.evaluate(() => navigator.serviceWorker.ready)
   await expect.poll(() => page.evaluate(async () => { for (const k of await caches.keys()) { const c = await caches.open(k); if ((await c.keys()).some((r) => r.url.includes('/assets/') && r.url.includes('Game-'))) return true } return false }), { timeout: 60_000, message: 'game chunks should be precached' }).toBe(true)
   await page.reload(); await ctx.close()
 
-  ctx = await chromium.launchPersistentContext(dir, { headless: true }); await ctx.setOffline(true)
+  ctx = await chromium.launchPersistentContext(dir, { headless: true }); await ctx.addInitScript(() => localStorage.setItem('gm-auth-skipped', '1')); await ctx.setOffline(true)
   page = await ctx.newPage()
   await page.goto(`${BASE}/#/g/hanoi`)
   await page.getByRole('radio', { name: '4 disks' }).click()
@@ -181,7 +181,7 @@ test('games work fully offline after a browser restart, and unfinished sessions 
   await go(page, '/g/2048'); await page.keyboard.press('ArrowLeft'); await page.waitForTimeout(600)
   await ctx.close()
 
-  ctx = await chromium.launchPersistentContext(dir, { headless: true }); await ctx.setOffline(true)       // restart again, still offline
+  ctx = await chromium.launchPersistentContext(dir, { headless: true }); await ctx.addInitScript(() => localStorage.setItem('gm-auth-skipped', '1')); await ctx.setOffline(true)       // restart again, still offline
   page = await ctx.newPage()
   await page.goto(`${BASE}/#/hub`)
   await expect(page.getByTestId('game-card-hanoi').getByText('Unfinished')).toBeVisible({ timeout: 30_000 })

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { parseYouTubeUrl, youtubeErrorMessage } from './youtube'
 
 const ID = 'dQw4w9WgXcQ'
@@ -23,5 +23,34 @@ describe('YouTube link validation', () => {
     ['https://www.youtube.com/watch?v=short'], ['https://www.youtube.com/watch'], ['javascript:alert(1)'], ['ftp://youtube.com/watch?v=dQw4w9WgXcQ'], ['https://www.youtube.com/channel/UC123']])('rejects %j', (u) => { expect(parseYouTubeUrl(u).ok).toBe(false) })
   it('explains embedding restrictions honestly', () => {
     expect(youtubeErrorMessage(101)).toMatch(/does not allow it/); expect(youtubeErrorMessage(150)).toBe(youtubeErrorMessage(101)); expect(youtubeErrorMessage(100)).toMatch(/removed or is private/)
+  })
+})
+
+import { cleanArtist, cleanTitle, extractLinks, fetchLinkMeta } from './youtube'
+describe('bulk links and automatic names', () => {
+  it('finds every link in pasted text, in any separator', () => {
+    const text = 'https://youtu.be/dQw4w9WgXcQ\nhttps://www.youtube.com/watch?v=9bZkp7q19f0, music.youtube.com/watch?v=kJQP7kiw5Fk  hello world'
+    expect(extractLinks(text)).toHaveLength(3)
+  })
+  it('cleans titles and artists', () => {
+    expect(cleanArtist('Adele - Topic')).toBe('Adele'); expect(cleanArtist('ArtistVEVO')).toBe('Artist')
+    expect(cleanTitle('Adele - Hello (Official Video)', 'Adele')).toBe('Hello')
+  })
+  it('reads the song name from the lookup and returns null on failure', async () => {
+    const ref = { kind: 'video' as const, videoId: 'dQw4w9WgXcQ', url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' }
+    const f = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(JSON.stringify({ title: 'Song (Official Video)', author_name: 'Band - Topic' })))
+    expect(await fetchLinkMeta(ref)).toEqual({ title: 'Song', artist: 'Band' })
+    f.mockRejectedValueOnce(new Error('offline')); expect(await fetchLinkMeta(ref)).toBeNull()
+    f.mockRestore()
+  })
+})
+
+describe('playlist and mix links', () => {
+  it('accepts a pure playlist link, including an auto-generated mix, as a playlist to expand', () => {
+    const r = parseYouTubeUrl('https://youtube.com/playlist?list=RDPxeWnxEK_Ok&playnext=1&si=HlxymB7zjKVScO_J')
+    expect(r.ok && r.ref).toMatchObject({ kind: 'playlist', listId: 'RDPxeWnxEK_Ok' })
+  })
+  it('a single video that merely belongs to a mix stays a single song', () => {
+    const r = parseYouTubeUrl('https://www.youtube.com/watch?v=PxeWnxEK_Ok&list=RDPxeWnxEK_Ok'); expect(r.ok && r.ref).toMatchObject({ kind: 'video', videoId: 'PxeWnxEK_Ok' })
   })
 })

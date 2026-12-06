@@ -47,7 +47,7 @@ function Logo({ compact }: { compact?: boolean }) {
   return (
     <div className="flex items-center gap-2.5">
       <div className={cx('grid place-items-center bg-ink text-bg', compact ? 'h-8 w-8 rounded-[10px]' : 'h-9 w-9 rounded-xl')}><Crown size={compact ? 15 : 17} strokeWidth={2} /></div>
-      <div className="leading-none"><div className="text-[15px] font-semibold tracking-tight">Grandmaster <span className="text-accent">AI</span></div></div>
+      <div className="leading-none"><div className="text-[15px] font-semibold tracking-tight">Hobbay</div></div>
     </div>
   )
 }
@@ -157,10 +157,9 @@ export function Shell({ children }: { children: ReactNode }) {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="glass glass-strong pt-safe sticky top-0 z-30 rounded-none border-x-0 border-t-0 px-3 shadow-none sm:px-4 lg:px-8" style={{ boxShadow: 'none' }}>
-          <div className="flex h-12 items-center gap-2">
-            <div className="lg:hidden"><Logo compact /></div>
-            <div className="ml-auto flex items-center gap-0.5">
+        <header className="pointer-events-none pt-safe sticky top-0 z-30 -mb-1 px-3 pt-1.5 sm:px-4 lg:px-8">
+          <div className="flex h-11 items-center justify-end">
+            <div className="glass glass-strong pointer-events-auto flex items-center gap-0.5 rounded-full p-1">
               {!online && <span className="tint t-remind mr-1 flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium" role="status"><WifiOff size={12} />Offline</span>}
               <FocusChip />
               <div className="hidden lg:block"><GameSwitcher /></div>

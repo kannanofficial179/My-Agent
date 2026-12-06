@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ChevronDown, ListMusic, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume1, Volume2, VolumeX, X, Heart, ExternalLink, Loader2, WifiOff } from 'lucide-react'
+import { ChevronDown, ListMusic, Video, VideoOff, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume1, Volume2, VolumeX, X, Heart, ExternalLink, Loader2, WifiOff, Maximize, Minimize } from 'lucide-react'
 import { create } from 'zustand'
 import { cx } from '@/components/ui'
 import { toggleFavourite } from '../library'
@@ -13,6 +13,9 @@ const useSlot = create<{ rect: { top: number; left: number; width: number; heigh
 
 const btn = 'grid place-items-center rounded-full transition active:scale-95 disabled:opacity-40'
 
+/** The volume slider is hidden until asked for: a speaker button, or the keyboard's volume keys. It hides itself again. */
+const useVolUi = create<{ open: boolean; stamp: number; show: () => void; hide: () => void }>((set) => ({ open: false, stamp: 0, show: () => set({ open: true, stamp: Date.now() }), hide: () => set({ open: false }) }))
+
 function PlayButton({ size = 56 }: { size?: number }) {
   const status = usePlayer((s) => s.status); const toggle = usePlayer((s) => s.toggle)
   const playing = status === 'playing'
@@ -23,19 +26,53 @@ function PlayButton({ size = 56 }: { size?: number }) {
   )
 }
 
-/** Official YouTube iframe lives here. It is never hidden: small floating card in the app, large inside the full-screen player. */
-function YouTubeHost() {
-  const cur = usePlayer((s) => s.queue[s.index]); const fullscreen = usePlayer((s) => s.fullscreen); const stop = usePlayer((s) => s.stop)
-  const rect = useSlot((s) => s.rect)
+/**
+ * The streaming player lives here and is always mounted while a streamed song plays. By default it is invisible (audio only);
+ * "Video" shows it — large inside the full-screen player, or as a small floating card elsewhere.
+ */
+/** Full-screen video ("theatre"): native fullscreen where the browser allows it, otherwise the video simply fills the screen. */
+const useTheatre = create<{ on: boolean; set: (on: boolean) => void }>((set) => ({ on: false, set: (on) => set({ on }) }))
+
+function VideoHost() {
+  const cur = usePlayer((s) => s.queue[s.index]); const fullscreen = usePlayer((s) => s.fullscreen); const showVideo = usePlayer((s) => s.showVideo); const setShowVideo = usePlayer((s) => s.setShowVideo)
+  const rect = useSlot((s) => s.rect); const theatre = useTheatre((s) => s.on); const setTheatre = useTheatre((s) => s.set); const box = useRef<HTMLDivElement>(null)
+  const big = theatre && showVideo && cur?.kind === 'youtube'
+  useEffect(() => { if ((!showVideo || cur?.kind !== 'youtube') && theatre) setTheatre(false) }, [showVideo, cur?.kind, theatre, setTheatre])
+  useEffect(() => {
+    if (!big) return
+    const el = box.current; try { void el?.requestFullscreen?.().catch(() => {}) } catch { /* fills the screen anyway */ }
+    const left = () => { if (!document.fullscreenElement) setTheatre(false) }
+    document.addEventListener('fullscreenchange', left)
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setTheatre(false) }; window.addEventListener('keydown', key)
+    return () => { document.removeEventListener('fullscreenchange', left); window.removeEventListener('keydown', key); if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}) }
+  }, [big, setTheatre])
   if (cur?.kind !== 'youtube') return null
-  const inSlot = fullscreen && rect
+  const inSlot = showVideo && fullscreen && rect && !big
+  const floating = showVideo && !inSlot && !big
   return (
-    <div className={cx('fixed overflow-hidden bg-black shadow-2xl ring-1 ring-black/10', inSlot ? 'z-[85] rounded-2xl' : 'bottom-[calc(150px+env(safe-area-inset-bottom))] left-3 z-[55] h-[200px] w-[220px] rounded-2xl lg:bottom-[92px] lg:left-auto lg:right-24')}
-      style={inSlot ? { top: rect.top, left: rect.left, width: rect.width, height: rect.height } : undefined} role="region" aria-label="YouTube player">
+    <div className={cx('fixed overflow-hidden bg-black',
+      !showVideo && 'pointer-events-none bottom-0 right-0 z-[-1] h-[200px] w-[220px] opacity-0',
+      big && 'inset-0 z-[95] h-full w-full',
+      inSlot && 'z-[85] rounded-2xl shadow-2xl ring-1 ring-black/10',
+      floating && 'bottom-[calc(150px+env(safe-area-inset-bottom))] left-3 z-[55] h-[200px] w-[220px] rounded-2xl shadow-2xl ring-1 ring-black/10 lg:bottom-[92px] lg:left-auto lg:right-24')}
+      ref={box} style={inSlot ? { top: rect.top, left: rect.left, width: rect.width, height: rect.height } : undefined} role="region" aria-label="Video" aria-hidden={!showVideo}>
       <div id={YT_HOST_ID} className="h-full w-full" />
-      {!inSlot && <button onClick={stop} aria-label="Close player" className="absolute right-1.5 top-1.5 grid h-6 w-6 place-items-center rounded-full bg-black/60 text-white"><X size={13} /></button>}
+      {big && <button onClick={() => setTheatre(false)} aria-label="Exit full screen" className="absolute right-3 top-[max(12px,env(safe-area-inset-top))] z-10 grid h-10 w-10 place-items-center rounded-full bg-black/55 text-white backdrop-blur"><Minimize size={18} /></button>}
+      {floating && <button onClick={() => setShowVideo(false)} aria-label="Hide video" className="absolute right-1.5 top-1.5 grid h-6 w-6 place-items-center rounded-full bg-black/60 text-white"><X size={13} /></button>}
     </div>
   )
+}
+
+function VideoToggle({ size = 18, className }: { size?: number; className?: string }) {
+  const cur = usePlayer((s) => s.queue[s.index]); const showVideo = usePlayer((s) => s.showVideo); const set = usePlayer((s) => s.setShowVideo)
+  if (cur?.kind !== 'youtube') return null
+  return <button onClick={() => set(!showVideo)} aria-label={showVideo ? 'Hide video' : 'Show video'} aria-pressed={showVideo} title={showVideo ? 'Hide video' : 'Watch video'} className={cx(btn, showVideo ? 'bg-accent/15 text-accent' : 'text-muted hover:bg-surface-2 hover:text-ink', className)}>{showVideo ? <VideoOff size={size} /> : <Video size={size} />}</button>
+}
+
+function FullScreenButton({ size = 18, className }: { size?: number; className?: string }) {
+  const cur = usePlayer((s) => s.queue[s.index]); const showVideo = usePlayer((s) => s.showVideo); const set = useTheatre((s) => s.set)
+  if (cur?.kind !== 'youtube' || !showVideo) return null
+  return <button onClick={() => set(true)} aria-label="Full screen" title="Full screen" className={cx(btn, 'text-muted hover:bg-surface-2 hover:text-ink', className)}><Maximize size={size} /></button>
 }
 
 function MiniPlayer() {
@@ -50,8 +87,9 @@ function MiniPlayer() {
         <div className="flex items-center gap-3 p-2 pr-3">
           <button onClick={() => setFullscreen(true)} aria-label="Open full-screen player" className="flex min-w-0 flex-1 items-center gap-3 text-left">
             <Artwork track={cur} className="h-11 w-11" rounded="rounded-xl" playing={status === 'playing'} />
-            <TrackMeta t={cur} sub={status === 'error' ? 'Can’t play — tap for details' : status === 'loading' ? 'Loading…' : [cur.artist, cur.kind === 'youtube' ? 'YouTube' : 'On this device'].filter(Boolean).join(' · ')} />
+            <TrackMeta t={cur} sub={status === 'error' ? 'Can’t play — tap for details' : status === 'loading' ? 'Loading…' : cur.artist ?? ''} />
           </button>
+          <VideoToggle size={17} className="h-9 w-9" />
           <PlayButton size={40} />
           <button onClick={() => void next()} aria-label="Next track" className={cx(btn, 'h-9 w-9 text-ink hover:bg-surface-2')}><SkipForward size={18} fill="currentColor" /></button>
         </div>
@@ -61,27 +99,58 @@ function MiniPlayer() {
   )
 }
 
-function VolumeControl() {
-  const v = usePlayer((s) => s.volume); const set = usePlayer((s) => s.setVolume)
+/** Vertical volume slider on the right edge. It adjusts this player's volume (the phone's own system volume is controlled by the phone). */
+function VerticalVolume() {
+  const open = useVolUi((s) => s.open); const stamp = useVolUi((s) => s.stamp); const show = useVolUi((s) => s.show); const hide = useVolUi((s) => s.hide)
+  const v = usePlayer((s) => s.volume); const set = usePlayer((s) => s.setVolume); const hasTrack = usePlayer((s) => !!s.queue[s.index])
   const Icon = v === 0 ? VolumeX : v < 0.5 ? Volume1 : Volume2
+  useEffect(() => {   // hide after 2.5 s without interaction
+    if (!open) return
+    const t = setTimeout(hide, 2500); return () => clearTimeout(t)
+  }, [open, stamp, v, hide])
+  useEffect(() => {   // keyboards / headsets with volume keys
+    if (!hasTrack) return
+    const k = (e: KeyboardEvent) => {
+      const cur = usePlayer.getState().volume
+      if (e.key === 'AudioVolumeUp' || e.key === 'VolumeUp') { set(Math.min(1, cur + 0.1)); show() }
+      else if (e.key === 'AudioVolumeDown' || e.key === 'VolumeDown') { set(Math.max(0, cur - 0.1)); show() }
+      else if (e.key === 'AudioVolumeMute' || e.key === 'VolumeMute') { set(cur === 0 ? 0.7 : 0); show() }
+    }
+    window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k)
+  }, [hasTrack, set, show])
   return (
-    <div className="flex items-center gap-2 text-muted"><button aria-label={v === 0 ? 'Unmute' : 'Mute'} onClick={() => set(v === 0 ? 0.7 : 0)}><Icon size={16} /></button>
-      <input type="range" className="music-range" aria-label="Volume" min={0} max={100} value={Math.round(v * 100)} style={{ '--p': `${v * 100}%` } as React.CSSProperties} onChange={(e) => set(+e.target.value / 100)} /></div>
+    <AnimatePresence>
+      {open && hasTrack && (
+        <motion.div key="vol" role="group" aria-label="Volume" initial={{ opacity: 0, x: 16 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 16 }} transition={{ duration: 0.18 }}
+          className="glass glass-strong fixed right-3 top-1/2 z-[95] flex h-[220px] -translate-y-1/2 flex-col items-center gap-2 rounded-full px-2 py-3">
+          <span className="text-[11px] font-medium tabular-nums text-muted">{Math.round(v * 100)}</span>
+          <input type="range" aria-label="Volume" min={0} max={100} value={Math.round(v * 100)} onChange={(e) => { set(+e.target.value / 100); show() }}
+            className="min-h-0 flex-1 cursor-pointer accent-[var(--accent)]" style={{ writingMode: 'vertical-lr', direction: 'rtl', width: 28 }} />
+          <button aria-label={v === 0 ? 'Unmute' : 'Mute'} onClick={() => { set(v === 0 ? 0.7 : 0); show() }} className="text-muted hover:text-ink"><Icon size={17} /></button>
+        </motion.div>
+      )}
+    </AnimatePresence>
   )
+}
+
+function VolumeButton({ className }: { className?: string }) {
+  const v = usePlayer((s) => s.volume); const show = useVolUi((s) => s.show)
+  const Icon = v === 0 ? VolumeX : v < 0.5 ? Volume1 : Volume2
+  return <button onClick={show} aria-label="Show volume" title="Volume" className={cx(btn, 'text-muted hover:bg-surface-2 hover:text-ink', className)}><Icon size={18} /></button>
 }
 
 function NowPlaying() {
   const s = usePlayer(); const cur = s.queue[s.index]; const online = useOnline()
   const slotRef = useRef<HTMLDivElement>(null); const setSlot = useSlot((x) => x.set)
-  const isYT = cur?.kind === 'youtube'
+  const isYT = cur?.kind === 'youtube'; const showVideo = s.showVideo
   useEffect(() => {
-    if (!isYT) { setSlot(null); return }
+    if (!isYT || !showVideo) { setSlot(null); return }
     const el = slotRef.current; if (!el) return
     const measure = () => { const r = el.getBoundingClientRect(); setSlot({ top: r.top, left: r.left, width: r.width, height: r.height }) }
     measure(); const ro = new ResizeObserver(measure); ro.observe(el); window.addEventListener('resize', measure); window.addEventListener('scroll', measure, true)
     const t = setTimeout(measure, 350)
     return () => { ro.disconnect(); window.removeEventListener('resize', measure); window.removeEventListener('scroll', measure, true); clearTimeout(t); setSlot(null) }
-  }, [isYT, setSlot, cur?.id])
+  }, [isYT, showVideo, setSlot, cur?.id])
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') s.setFullscreen(false) }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [s])
   if (!cur) return null
   const fav = async () => { const n = await toggleFavourite(cur.id); if (n) usePlayer.getState().patchTrack(n) }
@@ -97,18 +166,19 @@ function NowPlaying() {
         </div>
 
         <div className="mt-3 flex flex-1 items-center justify-center">
-          {isYT ? <div ref={slotRef} className="aspect-video w-full rounded-2xl bg-surface-2" aria-hidden />
+          {isYT && showVideo ? <div ref={slotRef} className="aspect-video w-full rounded-2xl bg-surface-2" aria-hidden />
             : <motion.div animate={{ scale: s.status === 'playing' ? 1 : 0.9 }} transition={{ type: 'spring', stiffness: 220, damping: 22 }} className="w-full max-w-[320px]"><Artwork track={cur} className="aspect-square w-full" rounded="rounded-[28px]" /></motion.div>}
         </div>
 
         <div className="mt-5 flex items-end justify-between gap-3">
-          <div className="min-w-0"><h2 className="truncate text-[22px] font-semibold leading-tight tracking-tight">{cur.title}</h2><p className="truncate text-[15px] text-muted">{cur.artist ?? (isYT ? 'YouTube' : cur.album ?? 'On this device')}</p></div>
-          <button onClick={() => void fav()} aria-label={cur.favourite ? 'Remove from favourites' : 'Add to favourites'} aria-pressed={cur.favourite} className={cx(btn, 'h-10 w-10 shrink-0 bg-surface-2', cur.favourite ? 'text-[#c4808f]' : 'text-muted')}><Heart size={18} fill={cur.favourite ? 'currentColor' : 'none'} /></button>
+          <div className="min-w-0"><h2 className="truncate text-[22px] font-semibold leading-tight tracking-tight">{cur.title}</h2><p className="truncate text-[15px] text-muted">{cur.artist ?? cur.album ?? ''}</p></div>
+          <div className="flex shrink-0 items-center gap-2"><VolumeButton className="h-10 w-10 bg-surface-2" /><FullScreenButton size={18} className="h-10 w-10 bg-surface-2" /><VideoToggle size={18} className="h-10 w-10 bg-surface-2" />
+          <button onClick={() => void fav()} aria-label={cur.favourite ? 'Remove from favourites' : 'Add to favourites'} aria-pressed={cur.favourite} className={cx(btn, 'h-10 w-10 shrink-0 bg-surface-2', cur.favourite ? 'text-[#c4808f]' : 'text-muted')}><Heart size={18} fill={cur.favourite ? 'currentColor' : 'none'} /></button></div>
         </div>
 
-        {s.error && <div role="alert" className="mt-3 rounded-2xl bg-[#c4808f]/12 px-3.5 py-2.5 text-[13px] text-ink ring-1 ring-[#c4808f]/30">{s.error}{isYT && cur.url && /does not allow|removed|private/.test(s.error) && <a href={cur.url} target="_blank" rel="noopener noreferrer" className="mt-1 flex items-center gap-1 font-medium text-accent underline"><ExternalLink size={13} />Open on YouTube</a>}</div>}
+        {s.error && <div role="alert" className="mt-3 rounded-2xl bg-[#c4808f]/12 px-3.5 py-2.5 text-[13px] text-ink ring-1 ring-[#c4808f]/30">{s.error}{isYT && cur.url && /does not allow|removed|private/.test(s.error) && <a href={cur.url} target="_blank" rel="noopener noreferrer" className="mt-1 flex items-center gap-1 font-medium text-accent underline"><ExternalLink size={13} />Open original link</a>}</div>}
         {!s.error && s.notice && <div role="status" className="mt-3 rounded-2xl bg-surface-2 px-3.5 py-2 text-[12.5px] text-muted">{s.notice}</div>}
-        {isYT && !online && <div role="status" className="mt-3 flex items-center gap-2 rounded-2xl bg-surface-2 px-3.5 py-2 text-[12.5px] text-muted"><WifiOff size={14} />YouTube tracks need an internet connection.</div>}
+        {isYT && !online && <div role="status" className="mt-3 flex items-center gap-2 rounded-2xl bg-surface-2 px-3.5 py-2 text-[12.5px] text-muted"><WifiOff size={14} />This song needs an internet connection.</div>}
 
         <div className="mt-4"><SeekBar /></div>
 
@@ -119,8 +189,7 @@ function NowPlaying() {
           <button onClick={() => void s.next()} aria-label="Next track" className={cx(btn, 'h-12 w-12 text-ink hover:bg-surface-2')}><SkipForward size={26} fill="currentColor" /></button>
           <button onClick={s.cycleRepeat} aria-label={`Repeat: ${s.repeat}`} aria-pressed={s.repeat !== 'off'} className={cx(btn, 'h-11 w-11', s.repeat !== 'off' ? 'bg-accent/15 text-accent' : 'text-muted hover:text-ink')}>{s.repeat === 'one' ? <Repeat1 size={19} /> : <Repeat size={19} />}</button>
         </div>
-        <div className="mt-5"><VolumeControl /></div>
-        <p className="mt-4 text-center text-[11px] text-muted">{isYT ? 'Played with YouTube’s official embedded player. Ads and controls are YouTube’s.' : 'Plays from this device — works offline.'}</p>
+        <p className="mt-4 text-center text-[11px] text-muted">{isYT ? (showVideo ? 'Tap the video button to go back to audio only.' : 'Audio only — tap the video button to watch.') : 'Plays from this device — works offline.'}</p>
       </div>
     </motion.div>
   )
@@ -142,7 +211,7 @@ function QueueDrawer() {
             <ul className="flex-1 overflow-y-auto px-2 pb-2">
               {s.queue.map((t, i) => (
                 <li key={`${t.id}-${i}`} className={cx('flex items-center gap-1 rounded-2xl px-2 py-1.5', i === s.index && 'bg-accent/10')}>
-                  <button onClick={() => void s.jumpTo(i)} className="flex min-w-0 flex-1 items-center gap-3 text-left"><Artwork track={t} className="h-10 w-10" rounded="rounded-lg" playing={i === s.index && s.status === 'playing'} /><TrackMeta t={t} sub={`${t.kind === 'youtube' ? 'YouTube' : 'On this device'}${t.durationMs ? ` · ${fmt(t.durationMs)}` : ''}`} /></button>
+                  <button onClick={() => void s.jumpTo(i)} className="flex min-w-0 flex-1 items-center gap-3 text-left"><Artwork track={t} className="h-10 w-10" rounded="rounded-lg" playing={i === s.index && s.status === 'playing'} /><TrackMeta t={t} sub={`${t.artist ?? ''}${t.artist && t.durationMs ? ' · ' : ''}${t.durationMs ? fmt(t.durationMs) : ''}`} /></button>
                   <button onClick={() => s.moveInQueue(i, i - 1)} disabled={i === 0} aria-label={`Move ${t.title} up`} className="rounded-full p-1.5 text-muted hover:bg-surface-2 disabled:opacity-30">▲</button>
                   <button onClick={() => s.moveInQueue(i, i + 1)} disabled={i === s.queue.length - 1} aria-label={`Move ${t.title} down`} className="rounded-full p-1.5 text-muted hover:bg-surface-2 disabled:opacity-30">▼</button>
                   <button onClick={() => s.removeFromQueue(i)} disabled={i === s.index} aria-label={`Remove ${t.title} from queue`} className="rounded-full p-1.5 text-muted hover:bg-surface-2 disabled:opacity-30"><X size={15} /></button>
@@ -156,7 +225,7 @@ function QueueDrawer() {
   )
 }
 
-/** Mounted once in the app shell: mini-player, full-screen player, queue and the YouTube player host. */
+/** Mounted once in the app shell: mini-player, full-screen player, queue and the (normally invisible) streaming player. */
 export function MusicDock() {
   const hasTrack = usePlayer((s) => !!s.queue[s.index]); const fullscreen = usePlayer((s) => s.fullscreen)
   const position = usePlayer((s) => s.position); const status = usePlayer((s) => s.status)
@@ -165,10 +234,11 @@ export function MusicDock() {
   useEffect(() => { if (ready && status === 'playing') updatePositionState() }, [ready, status, Math.floor(position / 5000)])  // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
-      <YouTubeHost />
+      <VideoHost />
       <AnimatePresence>{hasTrack && !fullscreen && <MiniPlayer key="mini" />}</AnimatePresence>
       <AnimatePresence>{hasTrack && fullscreen && <NowPlaying key="full" />}</AnimatePresence>
       <QueueDrawer />
+      <VerticalVolume />
     </>
   )
 }

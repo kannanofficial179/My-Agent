@@ -5,7 +5,7 @@ export type IntentName =
   | 'create_reminder' | 'create_note' | 'create_task' | 'complete_task' | 'list_tasks' | 'list_reminders' | 'search_notes' | 'delete_notes' | 'delete_note'
   | 'create_event' | 'set_alarm' | 'open_page' | 'start_game' | 'switch_game' | 'resume_game' | 'start_chess' | 'chess_color' | 'chess_difficulty' | 'chess_move'
   | 'hint' | 'undo' | 'restart' | 'chess_resign' | 'chess_analyse' | 'chess_why' | 'chess_status' | 'start_focus' | 'stop_focus' | 'check_progress'
-  | 'change_theme' | 'explain' | 'web_search' | 'clear_history' | 'list_workflows' | 'new_conversation' | 'help' | 'greeting' | 'thanks' | 'yes' | 'no' | 'unknown'
+  | 'change_theme' | 'explain' | 'web_search' | 'clear_history' | 'list_workflows' | 'new_conversation' | 'help' | 'greeting' | 'smalltalk' | 'plan_day' | 'calculate' | 'thanks' | 'yes' | 'no' | 'unknown'
 
 export interface Entities {
   text: string
@@ -15,6 +15,7 @@ export interface Entities {
   minutes?: number; move?: string; theme?: 'dark' | 'light' | 'toggle'
   period?: 'today' | 'week'; filter?: 'pending' | 'today' | 'all'; ref?: 'reminder' | 'task' | 'note' | 'event'
   scope?: 'all'
+  talk?: 'how_are_you' | 'who' | 'creator' | 'joke' | 'time' | 'date' | 'bye' | 'compliment' | 'bored' | 'sorry' | 'ok' | 'love' | 'capabilities' | 'tip'
 }
 export interface Recognized { intent: IntentName; entities: Entities; confidence: number; normalized: string }
 export interface RecognizeContext { activeGame?: string | null; page?: string }
@@ -63,6 +64,26 @@ function detectColor(t: string): 'w' | 'b' | 'random' | undefined {
   if (/\b(random colou?r|any colou?r|you choose|surprise me)\b/.test(t)) return 'random'
 }
 
+
+type Talk = NonNullable<Entities['talk']>
+/** Exact-shape small-talk questions. Anything with extra content (a task, a game, a time) is left to the other rules. */
+function smallTalk(b: string): Talk | undefined {
+  if (/^(how are you|how are you doing|how r u|how do you do|how is it going|hows it going|how are things|how have you been|whats up|what's up|wassup|you ok|are you ok|are you okay|how you doing)( today| now| bot| buddy)?$/.test(b)) return 'how_are_you'
+  if (/^(who are you|what are you|what is your name|whats your name|what's your name|your name|tell me about yourself|introduce yourself|are you a (bot|robot|human|real person|ai)|are you real)$/.test(b)) return 'who'
+  if (/^(who (made|created|built|developed|programmed) you|who is your (creator|developer|maker|owner)|where do you live|are you (chatgpt|gpt|online))$/.test(b)) return 'creator'
+  if (/^(tell me a joke|say a joke|joke|make me laugh|another joke|one more joke|tell me another joke|got any jokes|do you know any jokes)$/.test(b)) return 'joke'
+  if (/^((what|whats|what's) (is )?(the )?(current )?time( is it)?( now| right now)?|what time is it( now| right now)?|time( now| please)?|current time|tell me the time|do you have the time)$/.test(b)) return 'time'
+  if (/^((what|whats|what's) (is )?(the |todays |today's )?(date|day)( is it)?( today| now)?|what day is it( today)?|today's date|todays date|date today|current date|which day is it)$/.test(b)) return 'date'
+  if (/^(bye|goodbye|good bye|see you|see ya|cya|later|good night|gn|take care|i am leaving|im leaving|talk to you later|ttyl)( later| soon| tomorrow)?$/.test(b)) return 'bye'
+  if (/^(you are (great|awesome|amazing|smart|cool|good|nice|the best|helpful)|you're (great|awesome|amazing|smart|cool|good|nice|the best|helpful)|good (bot|job|boy)|well done|nice work|great job|good work|awesome|amazing|nice|cool|great|perfect|wow|brilliant|super|excellent)$/.test(b)) return 'compliment'
+  if (/^(i am bored|im bored|i'm bored|bored|i am sad|im sad|i'm sad|i am tired|im tired|i'm tired|i feel (bored|sad|tired|stressed|lonely)|i am stressed|im stressed|i'm stressed)$/.test(b)) return 'bored'
+  if (/^(sorry|my bad|i am sorry|im sorry|i'm sorry|oops|my mistake)$/.test(b)) return 'sorry'
+  if (/^(ok+|okay|k|fine|alright|got it|i see|understood|hmm+|hm+|oh|ah|aha|lol|haha+|hehe)$/.test(b)) return 'ok'
+  if (/^(i love you|love you|i like you|i love this app|i like this app)$/.test(b)) return 'love'
+  if (/^(what (else )?can i ask( you)?|give me (a )?(tip|idea|suggestion)|any (tips?|ideas?|suggestions?)|suggest something|what should i do( now| today)?|surprise me|recommend something|what now)$/.test(b)) return 'tip'
+  return undefined
+}
+
 export function recognize(raw: string, now: Date, ctx: RecognizeContext = {}): Recognized {
   const original = raw.trim()
   const normalized = correctText(original).replace(/[’‘]/g, "'")
@@ -78,6 +99,17 @@ export function recognize(raw: string, now: Date, ctx: RecognizeContext = {}): R
   if (/^(no|nope|nah|cancel|never ?mind|don'?t|stop that|not now)\b/.test(t) && t.split(' ').length <= 5) return done('no', 0.95)
   if (/\b(new|fresh|another) (conversation|chat)\b|\bstart over (the )?(chat|conversation)\b/.test(t)) return done('new_conversation')
   if (/\b(clear|delete|erase|wipe|forget)\b.*\b(chat|conversation|assistant)( history| context| memory)?\b|\bforget (everything|our conversation)\b/.test(t)) return done('clear_history')
+
+  // ---- small talk (whole-message patterns; checked first so a casual "hi" never falls through to search)
+  { const bare = t.replace(/[^a-z' ]/g, ' ').replace(/\s+/g, ' ').trim()
+    const GREET = /^(h+i+|h+e+y+a?|hel+o+|hallo|hiya|yo+|sup|hola|namaste|vanakkam|howdy|greetings|good (morning|afternoon|evening|night)|gm|gn)( (there|buddy|friend|bro|bot|assistant|hobbay|grandmaster|ai|everyone|all))*$/
+    const tail = bare.replace(/^(h+i+|h+e+y+a?|hel+o+|hallo|hiya|yo+|hola|namaste|vanakkam|howdy)( (there|buddy|friend|bro|bot|assistant|ai))? ?/, '')
+    if (GREET.test(bare)) return done('greeting', 0.95)
+    if (tail !== bare && tail.length > 0) { const r = smallTalk(tail); if (r) return done('smalltalk', 0.9, { talk: r }) }
+    const r = smallTalk(bare); if (r) return done('smalltalk', 0.9, { talk: r }) }
+
+  // ---- planning a day (an instruction — "how can I organise my day?" is a question and goes to the knowledge base)
+  if (/\b(plan|organi[sz]e|schedule|structure|arrange|map out|sort out)\b.*\b(my |the )?(day|today|tomorrow|morning|afternoon|evening)\b/.test(t) && !/^(how|what|why|when|can you explain|explain|tips|any tips|give me tips|teach)\b/.test(t)) return done('plan_day', 0.9)
 
   // ---- destructive note requests (always high risk)
   if (/\b(delete|remove|erase|wipe|clear|trash)\b.*\b(all|every)( of)?( my)? notes?\b|\b(delete|remove|erase|wipe|clear)\b( all)? my notes\b/.test(t)) return done('delete_notes', 0.95, { scope: 'all' })
@@ -143,13 +175,14 @@ export function recognize(raw: string, now: Date, ctx: RecognizeContext = {}): R
   if (/\b(show|find|search|look for)\b.*\b(that|the last|my last|the) note\b|\bshow that note\b|\bopen that note\b/.test(t)) return done('search_notes', 0.7, { ref: 'note' })
   if (/\b(create|make|add|write|take|save|start|new|jot|put)\b.*\bnotes?\b|\bjot (this )?down\b|\bwrite (this |that )?down\b|\bnote (to self|that|:)/.test(t) && !/\b(show|list|my notes|open|go to|take me)\b/.test(t.replace(/take (a )?note/, ''))) {
     const m = /\bnotes?\s*(?:about|on|for|called|titled|named|regarding|that says|saying|:|that)\s*(.+)$/.exec(t) ?? /\b(?:jot|write) (?:this |that )?down:?\s*(.+)$/.exec(t) ?? /\bnotes?\s+(.+)$/.exec(t)
-    const content = m ? clean(m[1]) : ''
+    const raw0 = m ? clean(m[1]) : ''
+    const content = /^(and |then )?(save|store|keep|write|add|put)( it| this| that)?( down| too| there)?$/.test(raw0) ? '' : raw0
     const isShort = content.split(' ').length <= 8 && !/[.!?]\s/.test(content)
     return done('create_note', 0.9, { title: content ? cap(content) : undefined, body: !isShort ? content : undefined })
   }
 
   // ---- tasks
-  if (/\b(show|list|what are|what'?s|see|view|get|display)\b.*\b(tasks?|to-?dos?)\b|\bwhat do i (have|need) to do\b|\bwhat'?s on my (list|plate)\b|\bmy pending\b|\bpending tasks\b/.test(t)) {
+  if (/\b(show|list|what are|what'?s|see|view|get|display|find|check|give me|tell me|do i have|any)\b.*\b(tasks?|to-?dos?)\b|\b(unfinished|incomplete|outstanding|undone|open|remaining) (work|things|items)\b|\bwhat do i (have|need) to do\b|\bwhat'?s on my (list|plate)\b|\bmy pending\b|\bpending tasks\b/.test(t)) {
     return done('list_tasks', 0.9, { filter: /\btoday\b|today'?s\b/.test(t) ? 'today' : /\ball\b/.test(t) ? 'all' : 'pending' })
   }
   if (/\b(mark|set)\b.*\b(done|complete|completed|finished)\b|\b(complete|finish|tick off|check off|cross off)\b( the)?( task)?\b|\bi (just )?(finished|completed|did)\b/.test(t) && !/\bfocus|sudoku|chess\b/.test(t)) {

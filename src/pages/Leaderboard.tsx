@@ -50,7 +50,7 @@ export default function Leaderboard() {
         </Card>
       </div>
       <Card className="mt-6 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-start gap-3">{online ? <Cloud className="mt-0.5 text-muted" /> : <WifiOff className="mt-0.5 text-warn" />}<div><div className="font-medium">Online leaderboards <Badge tone="warn">Optional · not enabled</Badge></div><p className="max-w-xl text-sm text-muted">{online ? 'Global rankings would require an online service. GRANDMASTER AI stays fully local by default, so no data leaves your device.' : 'You are offline — and that is fine. All local features, including this page, keep working.'}</p></div></div>
+        <div className="flex items-start gap-3">{online ? <Cloud className="mt-0.5 text-muted" /> : <WifiOff className="mt-0.5 text-warn" />}<div><div className="font-medium">Online leaderboards <Badge tone="warn">Optional · not enabled</Badge></div><p className="max-w-xl text-sm text-muted">{online ? 'Global rankings would require an online service. Hobbay stays fully local by default, so no data leaves your device.' : 'You are offline — and that is fine. All local features, including this page, keep working.'}</p></div></div>
         <Button disabled>Join online ranking — coming later</Button>
       </Card>
     </div>

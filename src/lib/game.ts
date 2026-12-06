@@ -36,7 +36,7 @@ export function buildPgn(g: Pick<GameRecord, 'white' | 'black' | 'sans' | 'start
   for (const san of g.sans) c.move(san)
   const d = new Date(g.createdAt)
   const pad = (n: number) => String(n).padStart(2, '0')
-  c.setHeader('Event', 'GRANDMASTER AI game')
+  c.setHeader('Event', 'Hobbay game')
   c.setHeader('Site', 'Local')
   c.setHeader('Date', `${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())}`)
   c.setHeader('White', g.white.name)

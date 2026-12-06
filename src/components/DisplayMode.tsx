@@ -42,7 +42,7 @@ export function DisplayModeSetting() {
       <div className="rounded-2xl bg-surface-2/70 p-3 text-xs leading-relaxed text-muted">
         <div className="mb-1 flex items-center gap-1.5 font-medium text-ink"><Smartphone size={14} />Install for a true app view</div>
         Websites cannot hide the browser address bar by themselves — installing is the reliable way. {inst.standalone ? 'You are already using the installed app.' : guide}
-        {inst.canPrompt && !inst.standalone && <div className="mt-2"><Button size="sm" variant="primary" onClick={() => void inst.install()}>Install GRANDMASTER AI</Button></div>}
+        {inst.canPrompt && !inst.standalone && <div className="mt-2"><Button size="sm" variant="primary" onClick={() => void inst.install()}>Install Hobbay</Button></div>}
       </div>
     </div>
   )

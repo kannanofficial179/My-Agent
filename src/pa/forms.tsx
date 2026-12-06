@@ -50,7 +50,7 @@ export function ReminderForm({ onDone }: { onDone: () => void }) {
       <Field label="Remind me to…"><input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} className={inputCls} aria-label="Reminder title" /></Field>
       <Field label="When"><input type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} className={inputCls} aria-label="Reminder time" /></Field>
       <Field label="Repeat"><select value={repeat} onChange={(e) => setRepeat(e.target.value as Reminder['repeat'])} className={inputCls} aria-label="Repeat"><option value="none">Does not repeat</option><option value="daily">Every day</option><option value="weekly">Every week</option></select></Field>
-      <p className="text-xs text-muted">Reminders appear while GRANDMASTER AI is open. If the app was closed, they show up the next time you open it.</p>
+      <p className="text-xs text-muted">Reminders appear while Hobbay is open. If the app was closed, they show up the next time you open it.</p>
       <Actions onCancel={onDone} label="Add reminder" disabled={!title.trim()} />
     </form>
   )
@@ -66,7 +66,7 @@ export function AlarmForm({ initial, onDone }: { initial?: Alarm; onDone: () => 
       <Field label="Label (optional)"><input value={label} onChange={(e) => setLabel(e.target.value)} className={inputCls} placeholder="Wake up" aria-label="Alarm label" /></Field>
       <div><div className="mb-1.5 text-[13px] text-muted">Repeat <span className="text-xs">(none selected = rings once)</span></div>
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="Repeat days">{[1, 2, 3, 4, 5, 6, 0].map((d) => <button type="button" key={d} aria-pressed={days.includes(d)} onClick={() => toggle(d)} className={cx('h-9 rounded-full px-3 text-[13px] font-medium transition', days.includes(d) ? 'bg-ink text-bg' : 'bg-surface-2 text-muted hover:text-ink')}>{DAY_LABELS[d]}</button>)}</div></div>
-      <p className="text-xs text-muted">Alarms ring while GRANDMASTER AI is open in a tab or installed window. Browsers cannot wake a closed web app, so a missed alarm is shown the next time you open it.</p>
+      <p className="text-xs text-muted">Alarms ring while Hobbay is open in a tab or installed window. Browsers cannot wake a closed web app, so a missed alarm is shown the next time you open it.</p>
       <Actions onCancel={onDone} label={initial ? 'Save alarm' : 'Add alarm'} />
     </form>
   )

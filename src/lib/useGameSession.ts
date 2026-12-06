@@ -76,7 +76,7 @@ export function useGameSession(initial: GameRecord) {
     }
     const done: GameRecord = {
       ...base, status: 'finished', result, reason, updatedAt: Date.now(), ratingDelta,
-      pgn: buildPgn({ ...base, result }, base.mode === 'ai' ? { Annotator: 'GRANDMASTER AI' } : {}),
+      pgn: buildPgn({ ...base, result }, base.mode === 'ai' ? { Annotator: 'Hobbay' } : {}),
     }
     setGame(done)
     await persist(done)

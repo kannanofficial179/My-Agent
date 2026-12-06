@@ -82,13 +82,16 @@ export function Segmented<T extends string | number>({ value, options, onChange,
 
 export function Modal({ open, onClose, title, children, wide }: { open: boolean; onClose: () => void; title: string; children: ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
+  // Keep the latest onClose without re-running the effect: callers pass inline functions, and re-running it on every
+  // keystroke used to pull focus off the text field (closing the phone keyboard after each letter).
+  const closeRef = useRef(onClose); closeRef.current = onClose
   useEffect(() => {
     if (!open) return
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') closeRef.current() }
     window.addEventListener('keydown', onKey)
-    ref.current?.focus()
+    if (!ref.current?.contains(document.activeElement)) ref.current?.focus()   // an autoFocus field keeps focus
     return () => window.removeEventListener('keydown', onKey)
-  }, [open, onClose])
+  }, [open])
   if (!open) return null
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/25 p-3 pt-[max(12px,env(safe-area-inset-top))] pb-[max(12px,env(safe-area-inset-bottom))] backdrop-blur-sm sm:p-4" onMouseDown={onClose}>

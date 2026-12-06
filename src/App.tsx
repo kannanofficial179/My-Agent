@@ -1,10 +1,14 @@
-import { lazy, Suspense, useEffect } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { useApp } from './store/app'
 import { Shell } from './components/Shell'
 import { Spinner } from './components/ui'
 import { LaunchGame } from './components/LaunchGame'
+import { startAuth, useAuth } from './lib/auth'
+import { firebaseConfigured } from './lib/firebase'
+import { startAutoSync, syncOnSignIn } from './lib/cloud'
 
+const Login = lazy(() => import('./pages/Login'))
 const Welcome = lazy(() => import('./pages/Welcome'))
 const Home = lazy(() => import('./pages/Home'))
 const Notes = lazy(() => import('./pages/Notes'))
@@ -32,9 +36,21 @@ const Workflows = lazy(() => import('./pages/Workflows'))
 
 export default function App() {
   const { ready, profile, init } = useApp()
+  const auth = useAuth()
+  const [restoredFor, setRestoredFor] = useState<string | null>(null)
   useEffect(() => { void init() }, [init])
+  // Google session: when someone signs in, merge their cloud copy into this device first (so a new device gets its data
+  // before the "create profile" screen), then keep the cloud copy fresh.
+  useEffect(() => {
+    void startAuth(async (u) => {
+      try { if (navigator.onLine) await Promise.race([syncOnSignIn(), new Promise((r) => setTimeout(r, 20_000))]); await useApp.getState().reload() } finally { setRestoredFor(u.uid) }
+    })
+  }, [])
+  useEffect(() => (auth.user ? startAutoSync() : undefined), [auth.user])
 
-  if (!ready) return <div className="grid h-full place-items-center"><Spinner label="Opening your local library…" /></div>
+  if (!ready || (firebaseConfigured && !auth.ready)) return <div className="grid h-full place-items-center"><Spinner label="Opening your library…" /></div>
+  if (firebaseConfigured && !auth.user && !auth.skipped) return <Suspense fallback={null}><Login /></Suspense>
+  if (auth.user && restoredFor !== auth.user.uid) return <div className="grid h-full place-items-center"><Spinner label="Syncing your data…" /></div>
 
   return (
     <Suspense fallback={<div className="grid h-full place-items-center"><Spinner label="Loading…" /></div>}>

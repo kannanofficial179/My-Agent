@@ -20,6 +20,8 @@ export interface AgentContext {
   /** Offer made by the assistant that "yes" accepts (e.g. open a game after explaining). */
   offer?: { action: string; params: unknown; text: string }
   lastTopic?: string
+  /** The assistant asked "which song?" and listed these track ids, in order. */
+  pickSong?: string[]
 }
 
 const KEY = 'ctx'

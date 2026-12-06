@@ -9,7 +9,7 @@ import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-const BASE = 'http://localhost:4173'
+const BASE = `http://localhost:${process.env.E2E_PORT ?? 4173}`
 const puzzles: { id: string; fen: string; solution: string[] }[] = JSON.parse(readFileSync('src/data/puzzles.json', 'utf8'))
 
 function dailyPuzzleNow() {
@@ -23,7 +23,7 @@ async function clickSquare(page: Page, sq: string) { await page.locator(`[data-s
 test('offline-first acceptance run', async () => {
   test.setTimeout(300_000)
   const dir = mkdtempSync(join(tmpdir(), 'gm-profile-'))
-  let ctx: BrowserContext = await chromium.launchPersistentContext(dir, { headless: true, acceptDownloads: true })
+  let ctx: BrowserContext = await chromium.launchPersistentContext(dir, { headless: true, acceptDownloads: true }); await ctx.addInitScript(() => localStorage.setItem('gm-auth-skipped', '1'))
   let page = await ctx.newPage()
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(String(e)))
@@ -43,7 +43,7 @@ test('offline-first acceptance run', async () => {
 
   // 3–4. go fully offline and RESTART the browser.
   await ctx.close()
-  ctx = await chromium.launchPersistentContext(dir, { headless: true, acceptDownloads: true })
+  ctx = await chromium.launchPersistentContext(dir, { headless: true, acceptDownloads: true }); await ctx.addInitScript(() => localStorage.setItem('gm-auth-skipped', '1'))
   await ctx.setOffline(true)
   page = await ctx.newPage()
   page.on('pageerror', (e) => errors.push(String(e)))
@@ -90,7 +90,7 @@ test('offline-first acceptance run', async () => {
 
   // 9–11. close the browser completely, reopen, verify persistence (still offline).
   await ctx.close()
-  ctx = await chromium.launchPersistentContext(dir, { headless: true, acceptDownloads: true })
+  ctx = await chromium.launchPersistentContext(dir, { headless: true, acceptDownloads: true }); await ctx.addInitScript(() => localStorage.setItem('gm-auth-skipped', '1'))
   await ctx.setOffline(true)
   page = await ctx.newPage()
   await page.goto(`${BASE}/#/games`)
@@ -110,6 +110,7 @@ test('offline-first acceptance run', async () => {
   await expect(page.getByLabel('Your name')).toBeVisible({ timeout: 30_000 }) // back at Welcome
   await page.getByLabel('Your name').fill('Fresh')
   await page.getByRole('button', { name: 'Start learning' }).click()
+  await expect(page.getByText(/Good (morning|afternoon|evening), Fresh/)).toBeVisible()
   await page.goto(`${BASE}/#/games`)
   await expect(page.getByText('No games yet')).toBeVisible({ timeout: 20_000 })
   await page.goto(`${BASE}/#/settings`)

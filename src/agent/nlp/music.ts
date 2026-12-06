@@ -62,7 +62,12 @@ export function parseMusic(raw: string, now: Date, ctx: { chessActive?: boolean 
   if (/\b(play|put on|start)\b.*\b(my )?favou?rite(s| music| songs| tracks)?\b/.test(t) && !/\bgame\b/.test(t)) return { action: 'playMusic', params: { mode: 'favourites', shuffle } }
   if (/\bplay (?:my |the )?(?:recently played|recent|last played)(?: music| songs| tracks)?\b/.test(t)) return { action: 'playMusic', params: { mode: 'recent' } }
   { const m = /\b(?:play|start|shuffle|put on)(?: my| the)?(?: playlist)? (?:called |named )?(.+?) playlist\b|\b(?:play|start|shuffle) (?:my |the )?playlist (?:called |named )?(.+)$/.exec(t); if (m) return { action: 'playMusic', params: { mode: 'playlist', playlist: (m[1] ?? m[2]).trim(), shuffle } } }
+  // "play a song" / "play the song" with no name → the assistant asks which one.
+  if (/^(please )?(?:can|could) you (?:please )?(?:play|put on)(?: me)?(?: an?| the| any| one| some)? ?(?:song|track|tune)(?: for me)?(?: please)?$|^(please )?(?:play|put on|start)(?: me)?(?: an?| the| any| one| some)? ?(?:song|track|tune)(?: for me)?(?: please)?$|^(?:i want to|let'?s|let me) (?:listen to|hear) (?:a |some |the )?(?:song|music|something)$/.test(t)) return { action: '__askSong', params: {} }
   { const m = /\bplay (?:the )?(?:song|track) (.+)$/.exec(t); if (m) return { action: 'playMusic', params: { mode: 'search', query: m[1].replace(/^(called|named|titled)\s+/, '') } } }
+  { const m = /^(?:please )?(?:play|put on|start)(?: me)?(?: some| a bit of| a little)? (relaxing|relaxed|calm|chill|soothing|peaceful|study|focus|workout|gym|party|sad|happy|romantic|energetic|upbeat|sleep|morning|night|lofi|lo-fi|classical|instrumental|devotional|melody|melodies|love|dance|rock|pop|hip hop|jazz|old|new|tamil|hindi|telugu|malayalam|kannada|english)(?: music| songs?| tracks?| tunes?| playlist)?$/.exec(t)
+    if (m) return { action: 'playMusic', params: { mode: 'search', query: m[1] } } }
+  if (/^play all( of)?( my)?( music| songs| tracks)?$/.test(t)) return { action: 'playMusic', params: { mode: 'all', shuffle: false } }
   if (/^(please )?(play|put on|start|shuffle)( some| my| the)?( music| songs| tracks| tunes)\b|^play something\b|^shuffle( my)? (music|library|songs)\b/.test(t)) return { action: 'playMusic', params: { mode: 'all', shuffle: shuffle ?? true } }
 
   if (/\b(open|show|go to|take me to)\b.*\b(music|music library|my songs)\b/.test(t) && MUSIC_WORD.test(t)) return { action: 'navigateTo', params: { path: '/music' } }

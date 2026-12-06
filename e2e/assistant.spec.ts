@@ -3,7 +3,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-const BASE = 'http://localhost:4173'
+const BASE = `http://localhost:${process.env.E2E_PORT ?? 4173}`
 async function newProfile(page: Page) {
   await page.goto(BASE)
   await page.getByLabel('Your name').fill('Tester')
@@ -160,14 +160,14 @@ test.describe('alarms, reminders and focus ring on schedule (fake clock)', () =>
 test('the assistant works offline and its data survives restarting the browser', async () => {
   test.setTimeout(240_000)
   const dir = mkdtempSync(join(tmpdir(), 'gm-pa-'))
-  let ctx = await chromium.launchPersistentContext(dir, { headless: true })
+  let ctx = await chromium.launchPersistentContext(dir, { headless: true }); await ctx.addInitScript(() => localStorage.setItem('gm-auth-skipped', '1'))
   let page = await ctx.newPage()
   await newProfile(page)
   await page.evaluate(() => navigator.serviceWorker.ready)
   await expect.poll(() => page.evaluate(async () => { for (const k of await caches.keys()) { const c = await caches.open(k); if ((await c.keys()).some((r) => r.url.includes('/assets/Home-'))) return true } return false }), { timeout: 60_000 }).toBe(true)
   await page.reload(); await ctx.close()
 
-  ctx = await chromium.launchPersistentContext(dir, { headless: true }); await ctx.setOffline(true)
+  ctx = await chromium.launchPersistentContext(dir, { headless: true }); await ctx.addInitScript(() => localStorage.setItem('gm-auth-skipped', '1')); await ctx.setOffline(true)
   page = await ctx.newPage(); await page.goto(BASE)
   await expect(page.getByTestId('greeting')).toBeVisible({ timeout: 30_000 })
   await page.getByLabel('Add a task for today').fill('Offline task'); await page.keyboard.press('Enter')
@@ -175,7 +175,7 @@ test('the assistant works offline and its data survives restarting the browser',
   await expect(page.getByTestId('today-tasks').getByText('Offline task')).toBeVisible()
   await page.waitForTimeout(600); await ctx.close()
 
-  ctx = await chromium.launchPersistentContext(dir, { headless: true }); await ctx.setOffline(true)
+  ctx = await chromium.launchPersistentContext(dir, { headless: true }); await ctx.addInitScript(() => localStorage.setItem('gm-auth-skipped', '1')); await ctx.setOffline(true)
   page = await ctx.newPage(); await page.goto(BASE)
   await expect(page.getByTestId('today-tasks').getByText('Offline task')).toBeVisible({ timeout: 30_000 })
   await expect(page.getByTestId('quick-notes').getByText('Offline note')).toBeVisible()

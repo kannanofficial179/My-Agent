@@ -24,9 +24,13 @@ const E: Entry[] = [
   { keys: /\b(elo|rating)\b/, title: 'Elo rating', text: 'An Elo rating estimates playing strength. You gain points for beating stronger opponents and lose points for losing to weaker ones. Here it is calculated locally from your games.' },
 ]
 
-export function lookup(topic: string): { title: string; text: string } | null {
-  const t = topic.toLowerCase()
+import { MORE } from './knowledge2'
+
+/** Specific entries (part 2) are checked before the broad ones so “how does gravity work” isn’t caught by a loose keyword. */
+export function lookup(topic: string): { title: string; text: string; follow?: string[] } | null {
+  const t = topic.toLowerCase().replace(/[’‘]/g, "'")
+  for (const e of MORE) if (e.keys.test(t)) return { title: e.title, text: e.text, follow: e.follow }
   for (const e of E) if (e.keys.test(t)) return { title: e.title, text: e.text }
   return null
 }
-export const KNOWN_TOPICS = E.map((e) => e.title)
+export const KNOWN_TOPICS = [...MORE, ...E].map((e) => e.title)

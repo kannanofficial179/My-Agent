@@ -73,7 +73,7 @@ export function parseBackup(text: string): ParseResult {
   const parsed = backupSchema.safeParse(json)
   if (!parsed.success) {
     const first = parsed.error.issues[0]
-    return { ok: false, error: `Not a GRANDMASTER AI backup (${first.path.join('.') || 'root'}: ${first.message}).` }
+    return { ok: false, error: `Not a Hobbay backup (${first.path.join('.') || 'root'}: ${first.message}).` }
   }
   const d = parsed.data.data
   for (const g of d.games) {

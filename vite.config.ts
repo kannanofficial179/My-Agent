@@ -4,29 +4,43 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import path from 'node:path'
+import { execSync } from 'node:child_process'
+
+// Baked into the build so the app can tell whether GitHub has newer code than the copy you are running.
+const git = (cmd: string, fallback = '') => { try { return execSync(`git ${cmd}`, { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() } catch { return fallback } }
+const commit = process.env.GITHUB_SHA ?? git('rev-parse HEAD')
+const repo = (git('remote get-url origin').match(/github\.com[:/]([^/]+\/[^/.]+)/)?.[1]) ?? ''
 
 export default defineConfig({
+  base: process.env.VITE_BASE ?? '/',
+  define: {
+    __APP_COMMIT__: JSON.stringify(commit),
+    __APP_BUILT__: JSON.stringify(new Date().toISOString()),
+    __APP_REPO__: JSON.stringify(repo),
+    __APP_BRANCH__: JSON.stringify(git('branch --show-current', 'main') || 'main'),
+  },
   resolve: { alias: { '@': path.resolve(import.meta.dirname, 'src') } },
   plugins: [
     react(),
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.svg', 'engine/*'],
+      includeAssets: ['favicon.ico', 'favicon-32.png', 'apple-touch-icon.png', 'splash-logo.png', 'engine/*'],
       manifest: {
-        name: 'GRANDMASTER AI',
-        short_name: 'Grandmaster',
-        description: 'Offline-first chess academy: play Stockfish, solve puzzles, learn and analyse.',
-        theme_color: '#f6f3ea',
-        background_color: '#f6f3ea',
+        name: 'Hobbay',
+        short_name: 'Hobbay',
+        description: 'Hobbay — your personal AI assistant: tasks, notes, music, games and more.',
+        theme_color: '#1b1639',
+        background_color: '#1b1639',
         // Standalone removes the browser address bar once installed. True full screen is an in-app toggle (Settings → Appearance).
         display: 'standalone',
         display_override: ['standalone', 'minimal-ui'],
         orientation: 'any',
         start_url: '.',
         icons: [
-          { src: 'icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
-          { src: 'icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'maskable' },
+          { src: 'icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: 'icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
       workbox: {

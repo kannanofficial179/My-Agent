@@ -18,6 +18,8 @@ interface PlayerState {
   error: string | null
   notice: string | null
   fullscreen: boolean
+  /** Songs play as audio only; the video is shown just while this is on. */
+  showVideo: boolean
   queueOpen: boolean
   current: () => Track | null
   playTracks: (tracks: Track[], start?: number, o?: { shuffle?: boolean }) => Promise<void>
@@ -37,6 +39,7 @@ interface PlayerState {
   moveInQueue: (from: number, to: number) => void
   clearQueue: () => void
   setFullscreen: (v: boolean) => void
+  setShowVideo: (v: boolean) => void
   setQueueOpen: (v: boolean) => void
   patchTrack: (t: Track) => void
 }
@@ -56,12 +59,45 @@ let originalOrder: string[] = []
 const online = () => (typeof navigator === 'undefined' ? true : navigator.onLine !== false)
 const playable = (t: Track) => t.kind === 'local' || online()
 
+// ------------------------------------------------------------ background playback
+// What the listener last asked for. A pause that the phone/browser forces when the screen turns off is NOT a user pause,
+// so while the user wants music we quietly press play again (a couple of tries) instead of letting the song die.
+let intent: 'play' | 'pause' = 'pause'
+let hiddenAt = 0; let resumeTries = 0; let resumeWindow = 0
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.hidden) { hiddenAt = Date.now(); resumeTries = 0 } else hiddenAt = 0 })
+const recentlyHidden = () => typeof document !== 'undefined' && (document.hidden || (hiddenAt > 0 && Date.now() - hiddenAt < 2500))
+
+/** A silent, looping audio track. While a streamed song plays it makes the phone treat this page as an active media player, so the
+ *  lock-screen / notification controls stay available and the page isn't put to sleep. */
+function silentWavUrl() {
+  const rate = 8000, n = rate, b = new Uint8Array(44 + n); const dv = new DataView(b.buffer)
+  const w = (o: number, s: string) => { for (let i = 0; i < s.length; i++) b[o + i] = s.charCodeAt(i) }
+  w(0, 'RIFF'); dv.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true); dv.setUint32(24, rate, true); dv.setUint32(28, rate, true); dv.setUint16(32, 1, true); dv.setUint16(34, 8, true); w(36, 'data'); dv.setUint32(40, n, true)
+  b.fill(128, 44)
+  let bin = ''; for (const x of b) bin += String.fromCharCode(x)
+  return `data:audio/wav;base64,${btoa(bin)}`
+}
+let keep: HTMLAudioElement | null = null
+function keepAlive(on: boolean) {
+  if (typeof Audio === 'undefined' || /jsdom/i.test(navigator.userAgent)) return
+  try {
+    if (on) { if (!keep) { keep = new Audio(silentWavUrl()); keep.loop = true } void keep.play()?.catch(() => { /* needs a user gesture first */ }) }
+    else keep?.pause()
+  } catch { /* unsupported */ }
+}
+
 export const usePlayer = create<PlayerState>((set, get) => {
   const handlers: Handlers = {
     time: (ms, dur) => set((s) => ({ position: ms, duration: dur ?? s.duration })),
     state: (st) => {
       if (st === 'playing') set({ status: 'playing', error: null })
-      else if (st === 'paused') set((s) => (s.status === 'loading' ? s : { status: 'paused' }))
+      else if (st === 'paused') {
+        if (intent === 'play' && recentlyHidden() && get().status === 'playing') {      // paused by the phone going to the background
+          if (Date.now() - resumeWindow > 10_000) { resumeWindow = Date.now(); resumeTries = 0 }
+          if (resumeTries++ < 3) { void active?.play().catch(() => {}); return }
+        }
+        set((s) => (s.status === 'loading' ? s : { status: 'paused' }))
+      }
       else if (st === 'ended') void onEnded()
     },
     error: (message) => { set({ status: 'error', error: message }); syncMediaSession() },
@@ -79,6 +115,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
   }
 
   async function startAt(i: number, dir: 1 | -1 = 1) {
+    intent = 'play'
     const my = ++seq
     let q = get().queue; let idx = i
     // Skip tracks that cannot play right now (YouTube while offline).
@@ -86,10 +123,10 @@ export const usePlayer = create<PlayerState>((set, get) => {
     while (idx >= 0 && idx < q.length && !playable(q[idx])) { skipped++; idx += dir }
     if (idx < 0 || idx >= q.length) {
       if (get().repeat === 'all' && skipped < q.length) idx = dir === 1 ? q.findIndex(playable) : q.length - 1 - [...q].reverse().findIndex(playable)
-      if (idx < 0 || idx >= q.length || !playable(q[idx])) { set({ status: 'error', error: 'You’re offline, and the rest of this queue is on YouTube. Local music plays without internet.', index: Math.min(Math.max(i, 0), q.length - 1) }); return }
+      if (idx < 0 || idx >= q.length || !playable(q[idx])) { set({ status: 'error', error: 'You’re offline, and the rest of this queue needs internet to stream.', index: Math.min(Math.max(i, 0), q.length - 1) }); return }
     }
     const t = q[idx]
-    set({ index: idx, status: 'loading', error: null, notice: skipped ? `Skipped ${skipped} YouTube track${skipped === 1 ? '' : 's'} — you’re offline.` : null, position: 0, duration: t.durationMs ?? 0 })
+    set({ index: idx, status: 'loading', error: null, notice: skipped ? `Skipped ${skipped} song${skipped === 1 ? '' : 's'} — you’re offline.` : null, position: 0, duration: t.durationMs ?? 0 })
     try {
       const b = backendFor(t.kind)
       await b.load(t, t.kind === 'youtube' ? (t.ytStart ?? 0) * 1000 : 0)
@@ -109,7 +146,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
   }
 
   return {
-    queue: [], index: -1, status: 'idle', position: 0, duration: 0, volume: readVolume(), shuffle: false, repeat: 'off', error: null, notice: null, fullscreen: false, queueOpen: false,
+    queue: [], index: -1, status: 'idle', position: 0, duration: 0, volume: readVolume(), shuffle: false, repeat: 'off', error: null, notice: null, fullscreen: false, showVideo: false, queueOpen: false,
     current: () => get().queue[get().index] ?? null,
 
     async playTracks(tracks, start = 0, o = {}) {
@@ -125,12 +162,13 @@ export const usePlayer = create<PlayerState>((set, get) => {
       const s = get()
       if (s.index < 0 && s.queue.length) return startAt(0)
       if (s.status === 'error' && s.queue[s.index]) return startAt(s.index)
+      intent = 'play'
       if (!active) return
       try { await active.play(); set({ status: 'playing', error: null }) } catch (e) { set({ error: e instanceof Error ? e.message : 'Could not resume.' }) }
       syncMediaSession()
     },
-    pause() { active?.pause(); set((s) => (s.status === 'playing' || s.status === 'loading' ? { status: 'paused' } : s)); syncMediaSession() },
-    stop() { seq++; active?.pause(); set({ status: 'idle', position: 0, queue: [], index: -1, error: null, notice: null, fullscreen: false }); syncMediaSession() },
+    pause() { intent = 'pause'; active?.pause(); set((s) => (s.status === 'playing' || s.status === 'loading' ? { status: 'paused' } : s)); syncMediaSession() },
+    stop() { seq++; intent = 'pause'; active?.pause(); set({ status: 'idle', position: 0, queue: [], index: -1, error: null, notice: null, fullscreen: false, showVideo: false }); syncMediaSession() },
     async next() {
       const { index, queue, repeat } = get(); if (!queue.length) return
       const n = index + 1 < queue.length ? index + 1 : repeat === 'all' ? 0 : -1
@@ -167,19 +205,29 @@ export const usePlayer = create<PlayerState>((set, get) => {
     },
     clearQueue() { const cur = get().current(); set({ queue: cur ? [cur] : [], index: cur ? 0 : -1 }) },
     setFullscreen: (v) => set({ fullscreen: v }),
+    setShowVideo: (v) => set({ showVideo: v }),
     setQueueOpen: (v) => set({ queueOpen: v }),
     patchTrack(t) { set((s) => ({ queue: s.queue.map((x) => (x.id === t.id ? t : x)) })) },
   }
 })
 
 // ------------------------------------------------------------ MediaSession (lock-screen / notification controls)
+const art = (t: Track): MediaImage[] => t.artwork ? [{ src: t.artwork, sizes: '512x512' }]
+  : t.ytVideoId ? [{ src: `https://i.ytimg.com/vi/${t.ytVideoId}/hqdefault.jpg`, sizes: '480x360', type: 'image/jpeg' }, { src: `https://i.ytimg.com/vi/${t.ytVideoId}/mqdefault.jpg`, sizes: '320x180', type: 'image/jpeg' }]
+  : [{ src: `${import.meta.env.BASE_URL}icon-512.png`, sizes: '512x512', type: 'image/png' }]
+// Keep the lock-screen card, the keep-alive track and play/pause state in step with the player.
+usePlayer.subscribe((s, prev) => {
+  if (s.status !== prev.status || s.index !== prev.index || s.queue[s.index]?.id !== prev.queue[prev.index]?.id) {
+    keepAlive(s.status === 'playing' && s.current()?.kind === 'youtube'); syncMediaSession()
+  }
+})
 function syncMediaSession() {
   try {
     const ms = navigator.mediaSession; if (!ms) return
     const s = usePlayer.getState(); const t = s.current()
     ms.playbackState = s.status === 'playing' ? 'playing' : s.status === 'paused' ? 'paused' : 'none'
     if (!t) { ms.metadata = null; return }
-    if (typeof MediaMetadata !== 'undefined') ms.metadata = new MediaMetadata({ title: t.title, artist: t.artist ?? (t.kind === 'youtube' ? 'YouTube' : 'Grandmaster Music'), album: t.album ?? '', artwork: t.artwork ? [{ src: t.artwork, sizes: '512x512' }] : [{ src: '/icon-512.png', sizes: '512x512', type: 'image/png' }] })
+    if (typeof MediaMetadata !== 'undefined') ms.metadata = new MediaMetadata({ title: t.title, artist: t.artist ?? 'Hobbay Music', album: t.album ?? '', artwork: art(t) })
   } catch { /* unsupported */ }
 }
 export function installMediaSession() {

@@ -26,8 +26,13 @@ export function startListening(o: { lang: string; onText: (t: string, final: boo
 }
 export function stopListening() { try { active?.stop() } catch { /* */ } active = null }
 
-export function speak(text: string, lang: string) {
-  if (!ttsSupported()) return
-  try { window.speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text.replace(/[•*_`]/g, '').slice(0, 400)); u.lang = lang; window.speechSynthesis.speak(u) } catch { /* */ }
+/** Speak a reply. `onDone` fires when speech ends (or immediately if speech isn't available) — used to listen again for the answer. */
+export function speak(text: string, lang: string, onDone?: () => void) {
+  if (!ttsSupported()) { onDone?.(); return }
+  try {
+    window.speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text.replace(/[•*_`]/g, '').slice(0, 400)); u.lang = lang
+    if (onDone) { let fired = false; const fin = () => { if (!fired) { fired = true; onDone() } }; u.onend = fin; u.onerror = fin; setTimeout(fin, 15_000) }
+    window.speechSynthesis.speak(u)
+  } catch { onDone?.() }
 }
 export function stopSpeaking() { try { window.speechSynthesis?.cancel() } catch { /* */ } }

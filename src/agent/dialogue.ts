@@ -9,6 +9,10 @@ import { recognize, type Recognized } from './nlp/intents'
 import { parseMusic } from './nlp/music'
 import { webSearch } from './online'
 import { runAction } from './pipeline'
+import * as musicLib from '@/music/library'
+import { tryCalc } from './nlp/calc'
+import { buildPlan, describePlan } from './planner'
+import { llmAssist, llmEnabled } from './llm'
 import type { Outcome } from './actions/types'
 
 export interface Reply {
@@ -20,7 +24,7 @@ export interface Reply {
   signal?: 'new_conversation'
   ok?: boolean
 }
-export interface HandleOptions { now?: Date; source?: 'chat' | 'voice' }
+export interface HandleOptions { now?: Date; source?: 'chat' | 'voice'; /** Internal: this text is already one clause of a compound request. */ single?: boolean }
 
 /** Pluggable pre-processor so the workflow module can claim compound / automation requests without a circular import. */
 type Preprocessor = (text: string, now: Date, opts?: { when?: ParsedWhen; source?: 'chat' | 'voice' }) => Promise<Reply | null>
@@ -72,6 +76,7 @@ async function askFor(frame: Frame, now: Date): Promise<Reply> {
 /** Decide whether a scheduling-type request can run, or which single detail is still missing. */
 async function schedule(kind: Frame['kind'], title: string | undefined, when: ParsedWhen, now: Date, source: 'chat' | 'voice', hint?: Frame['hint']): Promise<Reply> {
   if (!title && kind !== 'alarm') return askFor({ kind, title, when, asking: 'title', hint }, now)
+  if (kind === 'note') { await patchContext({ frame: undefined }); return exec('createNote', { title: title!.slice(0, 80), body: title!.length > 80 ? title : undefined }, { source }) }
   if (kind === 'task') {
     await patchContext({ frame: undefined })
     const r = resolveWhen(when, now)
@@ -106,6 +111,8 @@ async function continueFrame(frame: Frame, text: string, rec: Recognized, now: D
     const same = ['create_reminder', 'create_task', 'create_event', 'set_alarm'].includes(rec.intent)
     if (!same || rec.entities.title) { await patchContext({ frame: undefined }); return null }
   }
+  // A fresh question ("how can I improve my logical thinking?") is not the answer to "what time?" — drop the half-finished request.
+  if (frame.asking !== 'title' && (rec.intent === 'unknown' || rec.intent === 'explain') && /^(how|what|why|when|where|who|which|can you|could you|explain|tell me|teach|is |are |do |does |should )/i.test(t) && t.split(/\s+/).length >= 4) { await patchContext({ frame: undefined }); return null }
   if (frame.kind === 'workflow') {
     const ans = parseTimeAnswer(t, now, frame.hint)
     if (!(ans.time || ans.ambiguousHour !== undefined || ans.date)) return say('Sorry, I didn’t catch the time. Try “10 AM”.', { chips: chipsFor('Cancel') })
@@ -132,9 +139,108 @@ const HELP = [
   '• Notes, tasks, reminders, alarms, calendar events and focus timers',
   '• Open any game, start Sudoku, or play chess against Stockfish (“Let’s play chess”, “You play Black”, “e4”)',
   '• Hints, undo, game analysis and explanations of the AI’s moves',
+  '• Music: “play my music”, “next song”, or paste a song link to add it',
   '• Progress summaries and settings (“switch to dark mode”)',
+  '• Small talk too — say hi, ask for a joke, the time or the date',
   '• Automations (“Every morning at 8 show my tasks”)',
 ].join('\n')
+
+
+// ---------------------------------------------------------------- compound requests
+const CLAUSE_SPLIT = /\s*(?:,\s*(?:and\s+)?(?:then\s+)?|;\s*|\s+and then\s+|\s+then\s+|\s+and\s+(?=(?:please\s+)?(?:play|start|open|show|set|remind|create|add|pause|stop|turn|switch|find|search|take|go|resume|skip|put|save|make|mark|complete|delete|plan)\b))\s*/i
+/** Splits a message into independent clauses only when EVERY clause is something the assistant understands on its own. */
+async function compound(text: string, opts: HandleOptions, now: Date): Promise<Reply | null> {
+  if (/\b(every|each|after i|when i|whenever|once i|before i|chess)\b/i.test(text)) return null       // automations and chess have their own handling
+  const parts = text.split(CLAUSE_SPLIT).map((p) => p.trim()).filter((p) => p.split(/\s+/).length >= 2)
+  if (parts.length < 2 || parts.length > 4) return null
+  const ok = parts.every((p) => { const r = recognize(p, now, {}); return (r.intent !== 'unknown' && r.confidence >= 0.8 && !['yes', 'no', 'help', 'greeting', 'smalltalk', 'thanks', 'explain'].includes(r.intent)) || !!parseMusic(p, now, {}) })
+  if (!ok) return null
+  const replies: Reply[] = []
+  for (const p of parts) {
+    const r = await handleMessage(p, { ...opts, single: true }); replies.push(r)
+    if (r.pendingConfirm || r.chips?.includes('Cancel')) break                                   // waiting for the user: stop here, the rest is not run
+  }
+  const done = replies.length; const skipped = parts.length - done
+  const lines = replies.map((r) => `${r.ok === false ? '✗' : '✓'} ${r.text.split('\n')[0]}`)
+  const last = replies[replies.length - 1]
+  return { text: lines.join('\n') + (skipped ? `\n\nI paused before the remaining ${skipped} step${skipped === 1 ? '' : 's'} — answer the question above, then ask again for those.` : ''), source: 'app', ok: replies.every((r) => r.ok !== false), pendingConfirm: last?.pendingConfirm, chips: last?.chips, cards: replies.flatMap((r) => r.cards ?? []) }
+}
+
+// ---------------------------------------------------------------- "which song?"
+const shortTitle = (t: { title: string }) => (t.title.length > 38 ? `${t.title.slice(0, 37)}…` : t.title)
+async function askWhichSong(): Promise<Reply> {
+  const all = await musicLib.listTracks()
+  if (!all.length) return say('Your music library is empty. Paste a song link here or in the Music screen and I’ll add it.', { chips: chipsFor('Open music') })
+  if (all.length === 1) return exec('playMusic', { mode: 'search', query: all[0].title }, { source: 'chat' })
+  const list = [...all].sort((a, b) => (b.lastPlayedAt ?? 0) - (a.lastPlayedAt ?? 0) || b.addedAt - a.addedAt).slice(0, 8)
+  await patchContext({ pickSong: list.map((t) => t.id) })
+  const lines = list.map((t, i) => `${i + 1}. ${t.title}${t.artist ? ` — ${t.artist}` : ''}`)
+  return say(`Which song would you like to play?\n${lines.join('\n')}`, { chips: [...list.slice(0, 5).map(shortTitle), 'Play all'] })
+}
+async function answerSongChoice(ids: string[], text: string, intent: string, now: Date, source: 'chat' | 'voice'): Promise<Reply | null> {
+  const t = text.trim().toLowerCase().replace(/[.!?]+$/, '')
+  if (intent === 'no' || /^(cancel|never ?mind|none|nothing|stop|forget it)$/.test(t)) { await patchContext({ pickSong: undefined }); return say('Okay, I won’t play anything.') }
+  // a different, clearly music-related command takes over
+  const mc = parseMusic(text, now, {}); if (mc && mc.action !== '__askSong') { await patchContext({ pickSong: undefined }); return null }
+  if (/^(play )?(all|everything|them all|all of them|shuffle|surprise me|any|anything|you choose|random)( songs| music)?$/.test(t)) { await patchContext({ pickSong: undefined }); return exec('playMusic', { mode: 'all', shuffle: true }, { source }) }
+  const ORD: Record<string, number> = { first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8 }
+  const digit = /^(?:number |no\.? |song |option )?(\d)(?:st|nd|rd|th)?$/.exec(t)?.[1]
+  const word = /^(?:the )?(first|second|third|fourth|fifth|sixth|seventh|eighth|one|two|three|four|five|six|seven|eight)(?: one| song)?$/.exec(t)?.[1]
+  const n = digit ? +digit : word ? ORD[word] : undefined
+  const all = await musicLib.listTracks(); const byId = new Map(all.map((x) => [x.id, x]))
+  let pick = n ? byId.get(ids[n - 1]) : undefined
+  if (!pick) {
+    const q = t.replace(/^(play|put on|the song|song|the|i want|i'd like|can you play)\s+/g, '').trim()
+    const hits = q ? musicLib.searchTracks(all, q) : []
+    pick = hits.find((h) => ids.includes(h.id)) ?? hits[0]
+  }
+  if (!pick) return say(`I couldn’t find “${text.length > 40 ? `${text.slice(0, 40)}…` : text}” in your library. Say a number from the list, a song name, or “cancel”.`, { chips: chipsFor('Play all', 'Cancel') })
+  await patchContext({ pickSong: undefined })
+  return exec('playMusic', { mode: 'search', query: pick.title }, { source })
+}
+
+// ---------------------------------------------------------------- small talk
+let talkCount = 0
+const pick = (list: string[]) => list[talkCount++ % list.length]
+const JOKES = [
+  'Why did the pawn go to the party? It heard there would be a promotion. ♟️',
+  'Why don’t programmers like nature? Too many bugs. 🐛',
+  'I told my computer I needed a break. Now it won’t stop sending me vacation ads.',
+  'Why was the chess player calm during the storm? Nothing could rattle a rook.',
+  'There are 10 kinds of people: those who understand binary and those who don’t.',
+  'What is a chess player’s favourite snack? Pawn chips… and a little cheese for the fork.',
+]
+const TIPS = [
+  'Try a 25 minute focus session — say “start a focus session”.',
+  'Solve one puzzle to warm up your brain: say “open puzzles”.',
+  'Say “play my music” and I’ll start your library while you work.',
+  'Jot something down: “note: ideas for the weekend”.',
+  'Challenge me to a game of chess: “let’s play chess”.',
+]
+function greeting(now: Date): string {
+  const h = now.getHours(); const part = h < 5 ? 'Hello, night owl' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'
+  const name = useApp.getState().profile?.name
+  return `${part}${name ? `, ${name}` : ''}! 👋 What would you like to do — notes, tasks, music, a game of chess?`
+}
+function smallTalkReply(talk: string | undefined, now: Date): Reply {
+  const chips = chipsFor('Show my tasks', 'Let’s play chess', 'Play my music')
+  switch (talk) {
+    case 'how_are_you': return say(pick(['I’m doing great, thanks for asking! How can I help you today?', 'Running smoothly and ready to help. What’s on your mind?']), { chips })
+    case 'who': return say('I’m Hobbay, your personal assistant. I live inside this app and can manage your notes, tasks, reminders and calendar, play chess with you, open games, control your music and run automations. Say “what can you do?” for the full list.', { chips })
+    case 'creator': return say('I was built into this app as your personal assistant. I run on your device, so your notes and tasks stay yours.', { chips })
+    case 'joke': return say(pick(JOKES), { chips: chipsFor('Another joke', 'Let’s play chess') })
+    case 'time': return say(`It’s ${now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`, { chips })
+    case 'date': return say(`Today is ${now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}.`, { chips })
+    case 'bye': return say(pick(['Goodbye! Come back any time. 👋', 'See you soon!', 'Take care — I’ll be here.']))
+    case 'compliment': return say(pick(['Thank you, that’s kind! 😊', 'Glad I could help!', 'You’re making my day.']), { chips })
+    case 'bored': return say(`Let’s fix that. ${pick(TIPS)}`, { chips: chipsFor('Let’s play chess', 'Open Sudoku', 'Play my music') })
+    case 'sorry': return say('No worries at all!')
+    case 'ok': return say(pick(['👍', 'Okay! Tell me whenever you need something.', 'Got it.']), { chips })
+    case 'love': return say('That’s lovely to hear! 💛 Let me know what else I can do for you.', { chips })
+    case 'tip': return say(pick(TIPS), { chips })
+    default: return say(HELP, { chips })
+  }
+}
 
 // ---------------------------------------------------------------- main entry
 export async function handleMessage(textIn: string, opts: HandleOptions = {}): Promise<Reply> {
@@ -161,22 +267,35 @@ export async function handleMessage(textIn: string, opts: HandleOptions = {}): P
       return exec(o.action, o.params, { source })
     }
     await patchContext({ offer: undefined })
-    if (rec.intent === 'no') return say('No problem — I will stay offline.')
+    if (rec.intent === 'no') return say(o.action === 'enableWebSearch' ? 'No problem — I will stay offline.' : 'Okay — I did not do that.')
   }
   // 3. slot filling
   if (ctx.frame) {
     const r = await continueFrame(ctx.frame, text, rec, now, source)
     if (r) return r
   }
+  // 3a. waiting for the answer to "which song?"
+  if (ctx.pickSong) {
+    const r = await answerSongChoice(ctx.pickSong, text, rec.intent, now, source)
+    if (r) return r
+  }
+  // 3a'. compound request: "start a 25 minute focus session and play my focus playlist" — run each clause in order, keep what succeeded
+  if (!opts.single && rec.intent !== 'plan_day') { const c = await compound(text, opts, now); if (c) return c }
   // 3b. music
   { const mc = parseMusic(text, now, { chessActive: chessActive() })
     if (mc) {
+      if (mc.action === '__askSong') return askWhichSong()
       if (mc.action === '__invalid') return say(String(mc.params.error), { ok: false })
-      if (mc.action === '__needUrl') return say('Paste the YouTube link in your message (for example “add https://youtu.be/… called My Song”) or use Add in the Music screen.', { chips: chipsFor('Open music') })
+      if (mc.action === '__needUrl') return say('Paste the song link in your message (for example “add https://…”) and I’ll fetch the name for you, or use Add link in the Music screen.', { chips: chipsFor('Open music') })
       const r = await exec(mc.action, mc.params, { source })
       if (r.ok && mc.action === 'playMusic') r.chips = chipsFor('Pause music', 'Next song', 'Add this song to my favourites')
+      if (!r.ok && mc.action === 'playMusic' && mc.params.mode === 'search') r.chips = chipsFor('Play all my music', 'Play a song')
       return r
     } }
+  // 3c. day planning (reads the real tasks and calendar; saves only after you confirm)
+  if (rec.intent === 'plan_day') return planDayReply(text, now)
+  // 3d. arithmetic
+  { const c = tryCalc(text); if (c) return say(`${c.expr.replace(/\*/g, '×').replace(/\//g, '÷')} = ${c.text}`, { chips: chipsFor('Show my tasks', 'Tell me a joke') }) }
   // 4. automations / compound requests
   if (preprocessor) { const r = await preprocessor(text, now, { source }); if (r) return r }
 
@@ -241,30 +360,65 @@ export async function handleMessage(textIn: string, opts: HandleOptions = {}): P
     case 'new_conversation': return say('Started a fresh conversation.', { signal: 'new_conversation' })
 
     // ---- knowledge
-    case 'explain': return explain(e.topic ?? text)
+    case 'explain': return explain(e.topic ?? text, text, now)
     case 'web_search': return doSearch(e.query ?? text)
 
     // ---- small talk
     case 'help': return say(HELP, { chips: chipsFor('Show my tasks', 'Let’s play chess', 'Open Sudoku') })
-    case 'greeting': return say('Hi! What would you like to do — notes, tasks, a game of chess?', { chips: chipsFor('Show my tasks', 'Let’s play chess', 'What can you do?') })
-    case 'thanks': return say('You’re welcome! 😊')
+    case 'greeting': return say(greeting(now), { chips: chipsFor('Show my tasks', 'Let’s play chess', 'What can you do?') })
+    case 'smalltalk': return smallTalkReply(e.talk, now)
+    case 'thanks': return say(pick(['You’re welcome! 😊', 'Anytime!', 'Happy to help!', 'No problem at all.']))
     case 'yes': return say('Yes to what? Tell me what you’d like me to do.')
     case 'no': return say('Okay.')
     default: {
+      const k = lookup(text)
+      if (k) return knowledgeReply(k)
       const r = await exec('searchApplication', { query: text }, { source })
       if (r.cards?.length) return r
-      return say(`I’m not sure what you meant by “${text.length > 60 ? `${text.slice(0, 60)}…` : text}”. I understand things like “remind me to call Sam tomorrow at 10 AM”, “open Sudoku” or “let’s play chess”.`, { chips: chipsFor('What can you do?', 'Show my tasks') })
+      const llm = await tryLlm(text, now, source); if (llm) return llm
+      if (looksLikeQuestion(text)) return explainMiss(text)
+      return say(`I didn’t quite get “${text.length > 60 ? `${text.slice(0, 60)}…` : text}”. Try things like “remind me to call Sam tomorrow at 10 AM”, “play my music”, “open Sudoku” or just chat — ask me for a joke or the time.`, { chips: chipsFor('What can you do?', 'Show my tasks') })
     }
   }
 }
 
-async function explain(topic: string): Promise<Reply> {
-  const k = lookup(topic)
-  if (k) {
-    await patchContext({ lastTopic: k.title })
-    return { text: k.text, source: 'knowledge', ok: true, cards: [{ kind: 'knowledge', title: k.title, lines: ['Offline knowledge'] }] }
-  }
-  return say(`I don’t have an offline explanation for “${topic}” yet.${useApp.getState().settings.agentWebSearch ? ' Let me look it up…' : ' If you allow web search (only your search words are sent), I can look it up.'}`, { chips: chipsFor(`Search the web for ${topic}`) })
+const looksLikeQuestion = (t: string) => /^(how|what|why|when|where|who|which|can|could|is|are|do|does|did|should|would|explain|tell me|teach|define|describe|give me|suggest)\b/i.test(t.trim()) || t.trim().endsWith('?')
+const cleanTopic = (t: string) => t.replace(/\b(works?|working|step by step|please|for me|to me|in simple terms|simply|briefly)\b/gi, ' ').replace(/^(how|what|why)\s+(does|do|is|are|can|did)\s+/i, '').replace(/\s+/g, ' ').trim() || t
+
+async function knowledgeReply(k: { title: string; text: string; follow?: string[] }): Promise<Reply> {
+  await patchContext({ lastTopic: k.title })
+  return { text: k.text, source: 'knowledge', ok: true, chips: k.follow, cards: [{ kind: 'knowledge', title: k.title, lines: ['Offline knowledge'] }] }
+}
+
+/** Optional AI provider: answers in words and may request tools — each one still validated, run and verified by the app. */
+async function tryLlm(text: string, now: Date, source: 'chat' | 'voice'): Promise<Reply | null> {
+  if (!llmEnabled()) return null
+  const r = await llmAssist(text, now, currentPath())
+  if (r.kind === 'unavailable') return null
+  if (r.confirm) await patchContext({ confirm: { action: r.confirm.action, params: r.confirm.params, text: r.confirm.text } })
+  void source
+  return { text: r.text + (r.confirm ? '\n\nReply “yes” to confirm or “no” to cancel.' : ''), source: 'online', ok: r.steps.every((s) => s.outcome.status === 'ok' || s.outcome.status === 'needs_confirmation'), pendingConfirm: !!r.confirm, chips: r.confirm ? chipsFor('Yes, do it', 'No, cancel') : undefined }
+}
+
+/** A question the offline knowledge doesn't cover: AI provider if enabled, else (with consent) a web lookup, else an honest "I don't know". */
+async function explainMiss(text: string, now: Date = new Date()): Promise<Reply> {
+  const llm = await tryLlm(text, now, 'chat'); if (llm) return llm
+  return doSearch(cleanTopic(text.replace(/[?!.]+$/, '')))
+}
+
+async function planDayReply(text: string, now: Date): Promise<Reply> {
+  const plan = buildPlan(text, now)
+  const body = describePlan(plan)
+  if (!plan.blocks.length && !plan.reminder) return say(body, { chips: chipsFor('Show my tasks', 'Add a task') })
+  await patchContext({ offer: { action: 'applyDayPlan', params: { blocks: plan.blocks, reminder: plan.reminder }, text: 'Add this plan to your calendar' } })
+  return say(`${body}\n\nShall I add these to your calendar${plan.reminder ? ' and set the reminder' : ''}?`, { chips: chipsFor('Yes, add them', 'No thanks') })
+}
+
+async function explain(topic: string, full: string, now: Date): Promise<Reply> {
+  const k = lookup(topic) ?? lookup(full)
+  if (k) return knowledgeReply(k)
+  if (looksLikeQuestion(full) || llmEnabled()) { const llm = await tryLlm(full, now, 'chat'); if (llm) return llm }
+  return doSearch(cleanTopic(topic))      // asks for consent first, or searches if already allowed
 }
 
 async function doSearch(query: string): Promise<Reply> {

@@ -5,6 +5,9 @@ import { PASettings } from '@/components/PASettings'
 import { DisplayModeSetting } from '@/components/DisplayMode'
 import { Badge, Button, Card, Modal, PageHeader, Segmented } from '@/components/ui'
 import { useApp } from '@/store/app'
+import { AccountCard } from '@/components/AccountCard'
+import { UpdateCard } from '@/components/UpdateCard'
+import { ProfileCard } from '@/components/ProfileCard'
 import { applyBackup, createBackup, downloadText, exportAllPgn, parseBackup, type BackupSummary } from '@/db/backup'
 import { wipeAll } from '@/db/db'
 import { LEVELS, PERSONALITIES } from '@/engine/difficulty'
@@ -47,7 +50,7 @@ export default function Settings() {
   }, [])
 
   const backup = async () => {
-    downloadText(`grandmaster-backup-${new Date().toISOString().slice(0, 10)}.json`, await createBackup())
+    downloadText(`hobbay-backup-${new Date().toISOString().slice(0, 10)}.json`, await createBackup())
     localStorage.setItem('gm-backups', String(Number(localStorage.getItem('gm-backups') ?? 0) + 1))
     notify({ title: 'Backup exported', body: 'Keep the file somewhere safe — it contains all your data.', kind: 'success' })
     void useApp.getState().checkAchievements()
@@ -99,16 +102,20 @@ export default function Settings() {
           <div className="flex flex-wrap items-center justify-between gap-3 py-3"><span className="text-sm">Analysis depth<span className="block text-xs text-muted">Deeper = slower but more reliable labels.</span></span><Segmented value={s.analysisDepth} onChange={(analysisDepth) => set({ analysisDepth })} label="Analysis depth" options={[{ value: 10, label: 'Quick (10)' }, { value: 12, label: 'Standard (12)' }, { value: 16, label: 'Deep (16)' }]} /></div>
         </Card>
 
+        <ProfileCard />
+
+        <AccountCard />
+
         <PASettings />
         <AssistantSettings />
         <GameSettings />
 
         <Card className="space-y-5">
           <div className="flex items-center gap-2"><Database size={20} className="text-accent" /><h2 className="text-xl font-semibold">Your data</h2></div>
-          <p className="text-sm text-muted">Everything — games, analysis, progress, puzzles, achievements and settings — is stored in this browser’s IndexedDB. Nothing is uploaded. Browsers can clear site data, so make a backup now and then.</p>
+          <p className="text-sm text-muted">Everything — games, analysis, progress, puzzles, achievements and settings — is stored in this browser’s IndexedDB. It works fully offline. If you sign in above, a private copy is also saved to your cloud account. Browsers can clear site data, so a backup now and then is still wise.</p>
           <div className="flex flex-wrap gap-2">
             <Button variant="primary" onClick={backup} icon={<Download size={16} />}>Export full backup (JSON)</Button>
-            <Button onClick={async () => downloadText('grandmaster-games.pgn', await exportAllPgn(), 'application/x-chess-pgn')} icon={<FileText size={16} />}>Export games (PGN)</Button>
+            <Button onClick={async () => downloadText('hobbay-games.pgn', await exportAllPgn(), 'application/x-chess-pgn')} icon={<FileText size={16} />}>Export games (PGN)</Button>
             <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void chooseFile(f); e.target.value = '' }} />
             <Button onClick={() => fileRef.current?.click()} icon={<Upload size={16} />}>Restore from backup…</Button>
           </div>
@@ -116,6 +123,8 @@ export default function Settings() {
           {storage && <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-surface-2 p-3 text-sm"><HardDrive size={16} className="text-muted" />Using {mb(storage.used)} of {mb(storage.quota)} · {storage.persisted ? <Badge tone="good">Persistent storage</Badge> : <><Badge tone="warn">Best-effort storage</Badge><Button size="sm" onClick={async () => { const ok = await navigator.storage.persist?.(); setStorage({ ...storage, persisted: !!ok }); notify({ title: ok ? 'Storage will persist' : 'Browser declined', kind: ok ? 'success' : 'warn' }) }}>Request persistence</Button></>}</div>}
           <div className="border-t border-line pt-4"><Button variant="danger" onClick={() => setWipe(true)} icon={<Trash2 size={16} />}>Delete all data…</Button></div>
         </Card>
+
+        <UpdateCard />
 
         <Card className="space-y-3">
           <div className="flex items-center gap-2"><Wifi size={20} className="text-accent" /><h2 className="text-xl font-semibold">Offline status</h2></div>
@@ -125,7 +134,7 @@ export default function Settings() {
 
         <Card className="space-y-2 text-sm text-muted">
           <div className="flex items-center gap-2 text-ink"><ShieldCheck size={18} className="text-accent" /><b>About &amp; licences</b></div>
-          <p>GRANDMASTER AI is local-first: no server, accounts or analytics. Chess rules by chess.js (BSD-2). Engine: Stockfish 19 (lite, single-thread WASM build by Stockfish.js), licensed GPL-3.0 — its licence is bundled at /engine/LICENSE-stockfish-GPL3.txt. Strength labels are nominal; move quality and accuracy are engine estimates, not intelligence scores.</p>
+          <p>Hobbay is local-first: it works fully offline, with optional Google sign-in for a private cloud backup and no analytics. Chess rules by chess.js (BSD-2). Engine: Stockfish 19 (lite, single-thread WASM build by Stockfish.js), licensed GPL-3.0 — its licence is bundled at /engine/LICENSE-stockfish-GPL3.txt. Strength labels are nominal; move quality and accuracy are engine estimates, not intelligence scores.</p>
         </Card>
       </div>
 

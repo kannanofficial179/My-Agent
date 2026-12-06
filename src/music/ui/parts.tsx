@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties } from 'react'
-import { Music2, MonitorPlay, Heart } from 'lucide-react'
+import { Music2, Heart } from 'lucide-react'
 import type { Playlist, Track } from '@/db/types'
 import { cx } from '@/components/ui'
 import { listPlaylists, listTracks, onLibraryChange } from '../library'
@@ -44,7 +44,7 @@ export function Artwork({ track, className, rounded = 'rounded-2xl', playing }: 
   return (
     <div className={cx('relative isolate grid shrink-0 place-items-center overflow-hidden shadow-[0_8px_24px_-12px_rgba(60,50,90,.45)] ring-1 ring-black/5', rounded, className)} style={style} aria-hidden>
       {src ? <img src={src} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" onError={() => setBroken(true)} draggable={false} />
-        : <><div className="absolute inset-0 opacity-60" style={{ background: 'radial-gradient(circle at 25% 20%, rgba(255,255,255,.7), transparent 55%)' }} />{track?.kind === 'youtube' ? <MonitorPlay className="relative text-[#6b5b95]/70" size={22} strokeWidth={1.6} /> : <Music2 className="relative text-[#6b5b95]/70" size={22} strokeWidth={1.6} />}</>}
+        : <><div className="absolute inset-0 opacity-60" style={{ background: 'radial-gradient(circle at 25% 20%, rgba(255,255,255,.7), transparent 55%)' }} />{track?.kind === 'youtube' ? <Music2 className="relative text-[#6b5b95]/70" size={22} strokeWidth={1.6} /> : <Music2 className="relative text-[#6b5b95]/70" size={22} strokeWidth={1.6} />}</>}
       {playing && <span className="absolute bottom-1.5 right-1.5 flex h-4 items-end gap-[2px] rounded-md bg-black/45 px-1 py-[3px]">{[0, 0.2, 0.4].map((d) => <i key={d} className="eq-bar block h-full w-[3px] rounded-full bg-white" style={{ animationDelay: `${d}s` }} />)}</span>}
     </div>
   )
@@ -67,7 +67,7 @@ export function TrackMeta({ t, sub }: { t: Track; sub?: string }) {
   return (
     <div className="min-w-0 flex-1 text-left">
       <div className="flex items-center gap-1 truncate text-[14px] font-medium">{t.favourite && <Heart size={11} className="shrink-0 fill-current text-[#c4808f]" aria-label="Favourite" />}<span className="truncate">{t.title}</span></div>
-      <div className="truncate text-[12px] text-muted">{sub ?? ([t.artist, t.kind === 'youtube' ? 'YouTube' : 'On this device'].filter(Boolean).join(' · '))}</div>
+      <div className="truncate text-[12px] text-muted">{sub ?? t.artist ?? ''}</div>
     </div>
   )
 }

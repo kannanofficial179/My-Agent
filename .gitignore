@@ -4,3 +4,7 @@ test-results
 playwright-report
 public/engine
 *.tsbuildinfo
+.env
+.env.*
+!.env.example
+.npm-cache

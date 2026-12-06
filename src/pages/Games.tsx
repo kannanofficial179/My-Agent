@@ -56,7 +56,7 @@ export default function Games() {
       <PageHeader title="Games & Analysis" subtitle="Every game is saved on this device. Reopen, replay, continue, analyse, export or delete."
         actions={<>
           <Button onClick={() => setImportOpen(true)} icon={<Upload size={16} />}>Import PGN</Button>
-          <Button disabled={!games?.length} onClick={async () => downloadText('grandmaster-games.pgn', await exportAllPgn(), 'application/x-chess-pgn')} icon={<Download size={16} />}>Export all PGN</Button>
+          <Button disabled={!games?.length} onClick={async () => downloadText('hobbay-games.pgn', await exportAllPgn(), 'application/x-chess-pgn')} icon={<Download size={16} />}>Export all PGN</Button>
         </>} />
       <Card className="mb-5 flex flex-wrap items-center gap-3">
         <div className="relative min-w-52 flex-1"><Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search players, moves, results…" aria-label="Search games" className="h-10 w-full rounded-xl border border-line bg-surface-2 pl-9 pr-3 text-sm outline-none focus:border-accent" /></div>

@@ -74,6 +74,30 @@ export function loadYouTubeApi(): Promise<YTNamespace> {
 
 export const YT_HOST_ID = 'gm-youtube-player'
 
+/**
+ * Reads the song ids out of a playlist (or an auto-generated mix) with a short-lived, invisible player.
+ * Resolves [] when offline, blocked, or nothing loads in time. Order is the playlist's own order; capped at `limit`.
+ */
+export async function expandPlaylist(listId: string, opts: { limit?: number; timeoutMs?: number } = {}): Promise<string[]> {
+  const limit = opts.limit ?? 100; const timeoutMs = opts.timeoutMs ?? 15000
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return []
+  let YT: YTNamespace; try { YT = await loadYouTubeApi() } catch { return [] }
+  return new Promise<string[]>((resolve) => {
+    const host = document.createElement('div'); host.style.cssText = 'position:fixed;right:0;bottom:0;width:220px;height:200px;opacity:0;pointer-events:none;z-index:-1'
+    const el = document.createElement('div'); host.appendChild(el); document.body.appendChild(host)
+    let p: (YTPlayer & { getPlaylist?: () => string[] | null }) | null = null; let done = false
+    const finish = (ids: string[]) => { if (done) return; done = true; clearTimeout(timer); try { p?.destroy() } catch { /* */ } host.remove(); resolve(ids.slice(0, limit)) }
+    const timer = setTimeout(() => finish([]), timeoutMs)
+    try {
+      p = new YT.Player(el, { width: '100%', height: '100%', playerVars: { listType: 'playlist', list: listId, autoplay: 0, origin: window.location.origin },
+        events: {
+          onReady: () => { const tryRead = (n: number) => { const ids = p?.getPlaylist?.() ?? []; if (ids.length || n <= 0) finish([...new Set(ids)]); else setTimeout(() => tryRead(n - 1), 800) }; setTimeout(() => tryRead(6), 800) },
+          onError: () => finish([]),
+        } }) as unknown as typeof p
+    } catch { finish([]) }
+  })
+}
+
 export function createYouTubeBackend(h: Handlers): Backend {
   let player: YTPlayer | null = null
   let timer: ReturnType<typeof setInterval> | null = null

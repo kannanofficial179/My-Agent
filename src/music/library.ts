@@ -1,7 +1,7 @@
 import { getDb } from '@/db/db'
 import type { PlayEvent, Playlist, Track } from '@/db/types'
 import { newId } from '@/lib/game'
-import { parseYouTubeUrl } from './youtube'
+import { fetchLinkMeta, parseYouTubeUrl } from './youtube'
 import { readTags, type Tags } from './tags'
 
 export const AUDIO_EXT = /\.(mp3|m4a|aac|wav|ogg|oga|opus|flac|weba|webm|mp4)$/i
@@ -29,8 +29,11 @@ export async function addYouTubeTrack(input: { url: string; title?: string; arti
   const all = await listTracks()
   const dup = all.find((t) => t.kind === 'youtube' && t.ytVideoId === ref.videoId && t.ytListId === ref.listId && (t.ytStart ?? 0) === (ref.start ?? 0))
   if (dup) return { ok: true, value: dup, duplicate: true }
-  const title = input.title?.trim() || (ref.kind === 'playlist' ? `YouTube playlist ${ref.listId!.slice(-6)}` : `YouTube video ${ref.videoId}`)
-  const t: Track = { id: newId(), kind: 'youtube', title: title.slice(0, 160), artist: input.artist?.trim().slice(0, 120) || undefined, url: ref.url, ytVideoId: ref.videoId, ytListId: ref.listId, ytStart: ref.start, addedAt: Date.now(), favourite: false, playCount: 0 }
+  // No name given → fetch it from the link automatically.
+  const meta = input.title?.trim() ? null : await fetchLinkMeta(ref)
+  const title = input.title?.trim() || meta?.title || (ref.kind === 'playlist' ? `Playlist ${ref.listId!.slice(-6)}` : 'Untitled song')
+  const artist = input.artist?.trim() || meta?.artist
+  const t: Track = { id: newId(), kind: 'youtube', title: title.slice(0, 160), artist: artist?.slice(0, 120) || undefined, url: ref.url, ytVideoId: ref.videoId, ytListId: ref.listId, ytStart: ref.start, addedAt: Date.now(), favourite: false, playCount: 0 }
   await putTrack(t)
   return { ok: true, value: t }
 }
@@ -103,7 +106,7 @@ export function searchTracks(tracks: Track[], query: string, filter: TrackFilter
   if (!q) return base
   const words = q.split(' ')
   return base
-    .map((t) => { const hay = norm(`${t.title} ${t.artist ?? ''} ${t.album ?? ''} ${t.kind === 'youtube' ? 'youtube' : 'local offline'}`); return { t, s: hay === q ? 3 : hay.includes(q) ? 2 : words.every((w) => hay.includes(w)) ? 1 : 0 } })
+    .map((t) => { const hay = norm(`${t.title} ${t.artist ?? ''} ${t.album ?? ''} `); return { t, s: hay === q ? 3 : hay.includes(q) ? 2 : words.every((w) => hay.includes(w)) ? 1 : 0 } })
     .filter((x) => x.s > 0).sort((a, b) => b.s - a.s || b.t.addedAt - a.t.addedAt).map((x) => x.t)
 }
 export const recentlyAdded = (tracks: Track[], n = 12) => [...tracks].sort((a, b) => b.addedAt - a.addedAt).slice(0, n)

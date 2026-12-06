@@ -62,7 +62,7 @@ export default function Versus() {
         </Card>
         <Card className="space-y-4">
           <div className="flex items-center gap-2"><Globe className="text-muted" size={20} /><h2 className="text-xl font-semibold">Online multiplayer</h2><Badge tone="warn">Optional · not enabled</Badge></div>
-          <p className="text-sm text-muted">Private rooms, matchmaking, ratings and cloud sync would need a server. GRANDMASTER AI is built local-first, so none of that is required — and none of it is faked here.</p>
+          <p className="text-sm text-muted">Private rooms, matchmaking, ratings and cloud sync would need a server. Hobbay is built local-first, so none of that is required — and none of it is faked here.</p>
           <div className={cx('flex items-center gap-2 rounded-xl p-3 text-sm', online ? 'bg-surface-2 text-muted' : 'bg-warn/10 text-warn')}>
             {online ? <Globe size={16} /> : <WifiOff size={16} />}
             {online ? 'You are online, but no multiplayer service is configured in this build.' : 'You are offline. Local play is unaffected.'}

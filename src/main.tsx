@@ -13,3 +13,14 @@ createRoot(document.getElementById('root')!).render(
     </HashRouter>
   </StrictMode>,
 )
+
+// Dismiss the splash once the first frame is painted, but keep it up long enough to see the intro animation.
+const splash = document.getElementById('splash')
+if (splash) {
+  const minMs = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1300
+  const t0 = performance.now()
+  requestAnimationFrame(() => setTimeout(() => {
+    splash.classList.add('hide')
+    setTimeout(() => splash.remove(), 600)
+  }, Math.max(0, minMs - (performance.now() - t0))))
+}
