@@ -93,7 +93,7 @@ describe('the DJ builds and updates the real queue', () => {
   it('feel-good request in Thanglish answers in Thanglish', async () => { await seed(); const r = await say('Enakku feel-good songs venum.'); expect(r.ok).toBe(true); expect(r.text).toMatch(/feel-good songs select panni queue prepare panren/); expect(titles()).toContain('Happy Day Smile') })
   it('empty library: says so, nothing plays', async () => { const r = await say('Mass songs podu'); expect(r.ok).toBe(false); expect(r.text).toMatch(/library is empty/i); expect(usePlayer.getState().status).toBe('idle') })
   it('no matches: explains and offers real alternatives instead of a fake queue', async () => {
-    await seed(); const d = await say('Travel songs venum'); expect(d.ok).toBe(false); expect(d.text).toMatch(/no Travel songs in your library of/); expect(usePlayer.getState().status).toBe('idle')
+    await seed(); const d = await say('Travel songs venum'); expect(d.ok).toBe(false); expect(d.text).toMatch(/no suitable Travel songs in your library of/); expect(usePlayer.getState().status).toBe('idle')
   })
   it('follow-up "innum konjam energetic-ah venum" keeps the song playing and re-ranks the upcoming ones', async () => {
     await seed(); await say('Mass songs podu'); const cur = usePlayer.getState().current()!.id; log = []

@@ -3,7 +3,7 @@ import type { Track } from '@/db/types'
 import * as lib from '@/music/library'
 import { usePlayer } from '@/music/player'
 import { useSleep, fmtRemaining } from '@/music/sleep'
-import { MODE_LIST, buildQueue, classifyMood, modeLabel, trackLanguage, type Mode, type Lang, LANGS } from '@/music/mood'
+import { MODE_LIST, buildQueue, similarTracks, classifyMood, modeLabel, trackLanguage, type Mode, type Lang, LANGS } from '@/music/mood'
 import { getDj, setDj } from '@/music/dj'
 import { defineAction, fail, ok } from './types'
 import { cut } from './util'
@@ -16,13 +16,14 @@ const card = (title: string, lines: string[], tone: 'ok' | 'warn' | 'info' = 'ok
 
 /** Real, playable tracks only: offline, streamed songs are left out (and counted). */
 async function candidates() { const all = await lib.listTracks(); const can = all.filter((t) => t.kind === 'local' || online()); return { all, can, offlineSkipped: all.length - can.length } }
-async function plan(p: { mode: Mode; language?: Lang; count?: number; boost?: 'energetic' | 'calmer'; exclude?: string[] }) {
+async function plan(p: { mode: Mode; language?: Lang; count?: number; boost?: 'energetic' | 'calmer'; exclude?: string[]; fresh?: boolean }) {
   const { all, can, offlineSkipped } = await candidates()
   const history = (await lib.listHistory(100)).map((h) => ({ trackId: h.trackId, at: h.at }))
-  return { all, offlineSkipped, plan: buildQueue(can, { mode: p.mode, language: p.language, limit: p.count ?? 20, boost: p.boost, history, exclude: p.exclude }) }
+  const cur = P().current()?.id; const last = getDj()?.lastIds
+  return { all, offlineSkipped, plan: buildQueue(can, { mode: p.mode, language: p.language, limit: p.count ?? 12, boost: p.boost, history, exclude: p.exclude, currentId: cur, avoid: p.fresh ? last : undefined }) }
 }
-const noMatch = (m: Mode, lang: Lang | undefined, n: number, alts: Track[], total: number) =>
-  `I found ${n === 0 ? 'no' : `only ${n}`} ${lang ? `${lang} ` : ''}${modeLabel(m)} song${n === 1 ? '' : 's'} in your library of ${total}. Mood is estimated from titles and artists, so nothing is guessed beyond that.${alts.length ? ` I can play your most-played songs instead: ${alts.slice(0, 3).map((t) => cut(t.title, 28)).join(', ')}.` : ''}`
+const noMatch = (m: Mode, lang: Lang | undefined, n: number, alts: Track[], total: number, nearby: Track[] = []) =>
+  `I found ${n === 0 ? 'no' : 'only one'} suitable ${lang ? `${lang} ` : ''}${modeLabel(m)} song${n === 1 ? '' : 's'} in your library of ${total}. I only use songs you really have, and the mood comes from their metadata, so I won’t pretend there are more.${nearby.length ? ` Close matches you could try: ${nearby.slice(0, 3).map((t) => cut(t.title, 28)).join(', ')}.` : alts.length ? ` Your most-played songs instead: ${alts.slice(0, 3).map((t) => cut(t.title, 28)).join(', ')}.` : ''}`
 
 export const analyseAvailableTracks = defineAction({
   name: 'analyseAvailableTracks', group: 'music', risk: 'low', description: 'Count the songs in your library that fit each mood (estimated from titles, artists and language — audio is not analysed).', schema: z.object({}),
@@ -48,11 +49,11 @@ export const searchMusicLibrary = defineAction({
 
 export const generateMusicQueue = defineAction({
   name: 'generateMusicQueue', group: 'music', risk: 'low', description: 'Build a queue for a mood from the songs really in your library; optionally start it.',
-  schema: z.object({ mode, language: language.optional(), count: z.number().int().min(1).max(100).optional(), boost: z.enum(['energetic', 'calmer']).optional(), play: z.boolean().default(true), add: z.boolean().default(false), keepCurrent: z.boolean().default(false) }),
+  schema: z.object({ mode, language: language.optional(), count: z.number().int().min(1).max(100).optional(), boost: z.enum(['energetic', 'calmer']).optional(), play: z.boolean().default(true), add: z.boolean().default(false), keepCurrent: z.boolean().default(false), fresh: z.boolean().default(false) }),
   async run(p) {
     const { all, plan: q, offlineSkipped } = await plan(p)
     if (!all.length) return fail('Your music library is empty. Open Music and add songs first.')
-    if (!q.matched) return fail(noMatch(p.mode, p.language, 0, q.alternatives, all.length), { data: { alternatives: q.alternatives.map((t) => t.id) } })
+    if (!q.matched) return fail(noMatch(p.mode, p.language, 0, q.alternatives, all.length, q.nearby), { data: { alternatives: q.alternatives.map((t) => t.id), nearby: q.nearby.map((t) => t.id) } })
     const s = P()
     if (p.add && s.queue.length) {                                               // "innum 5 mass songs add pannu": only songs not already queued
       const have = new Set(s.queue.map((t) => t.id)); const fresh = q.tracks.filter((t) => !have.has(t.id)).slice(0, p.count ?? 5)
@@ -66,8 +67,8 @@ export const generateMusicQueue = defineAction({
       const cur = s.current()!; s.clearQueue(); q.tracks.filter((t) => t.id !== cur.id).forEach((t) => P().enqueue(t))
     } else await s.playTracks(q.tracks, 0, { shuffle: false })
     const st = P(); if (st.status === 'error') return fail(st.error ?? 'I couldn’t start playback.')
-    setDj({ mode: p.mode, language: p.language, boost: p.boost, startedAt: Date.now() })
-    const short = q.matched < 5 ? ` Only ${q.matched} matched in your library${q.alternatives.length ? '; I can add your favourites to fill the gap' : ''}.` : ''
+    setDj({ mode: p.mode, language: p.language, boost: p.boost, startedAt: Date.now(), lastIds: q.tracks.map((t) => t.id) })
+    const short = q.matched === 1 ? ` ${noMatch(p.mode, p.language, 1, q.alternatives, all.length, q.nearby)}` : q.matched < 5 ? ` Only ${q.matched} songs in your library fit${q.nearby.length ? `; close matches: ${q.nearby.slice(0, 2).map((t) => cut(t.title, 24)).join(', ')}` : ''}.` : ''
     return ok(`${modeLabel(p.mode)} queue ready: ${q.matched} songs from your library${st.current() ? `, starting with ${cut(st.current()!.title, 36)}` : ''}.${short}${offlineSkipped ? ` (${offlineSkipped} streamed song${offlineSkipped === 1 ? '' : 's'} skipped — you’re offline.)` : ''}`,
       { data: { count: q.matched, ids: q.tracks.map((t) => t.id), estimated: true }, card: card(`${modeLabel(p.mode)} mode`, q.tracks.slice(0, 5).map(line)) })
   },
@@ -80,7 +81,7 @@ export const setMusicMood = defineAction({
     const cur = getDj(); const m = p.mode ?? cur?.mode
     if (!m) return fail('There’s no music session to adjust yet. Tell me a mood first, like “mass songs podu”.')
     const keep = P().status === 'playing'
-    const r = await generateMusicQueue.run({ mode: m, language: p.language ?? cur?.language, boost: p.boost ?? cur?.boost, play: true, add: false, keepCurrent: keep })
+    const r = await generateMusicQueue.run({ mode: m, language: p.language ?? cur?.language, boost: p.boost ?? cur?.boost, play: true, add: false, keepCurrent: keep, fresh: false })
     return r.ok ? { ...r, message: p.boost ? `Okay — upcoming songs are now ${p.boost === 'energetic' ? 'more energetic' : 'calmer'}${keep ? '; the current song keeps playing' : ''}.` : r.message } : r
   },
 })
@@ -161,6 +162,38 @@ export const createPlaylist = defineAction({
   },
 })
 
+// ------------------------------------------------------------------------------------------------------------ feedback & similar songs
+export const markTrackMood = defineAction({
+  name: 'markTrackMood', group: 'music', risk: 'normal', description: 'Record that a song is (or is not) right for a mood — saved as your own correction and used for all future queues. If it is playing and not suitable, it is skipped.',
+  schema: z.object({ verdict: z.enum(['yes', 'no']), mode: mode.optional(), query: z.string().optional() }),
+  async run(p) {
+    const t = p.query ? lib.searchTracks(await lib.listTracks(), p.query)[0] : P().current(); if (!t) return fail(p.query ? `I couldn’t find “${p.query}” in your library.` : 'Nothing is playing, so I don’t know which song you mean.')
+    const m = p.mode ?? getDj()?.mode ?? classifyMood(t)[0]?.mode; if (!m || m === 'surprise') return fail('Which mood is it not right for? For example “idhu mass song illa”.')
+    const fresh = await lib.getTrack(t.id); if (!fresh) return fail('That song no longer exists.')
+    await lib.putTrack({ ...fresh, userMoods: { ...(fresh.userMoods ?? {}), [m]: p.verdict } }); const upd = await lib.getTrack(t.id); if (upd) P().patchTrack(upd)
+    let extra = ''
+    if (p.verdict === 'no') {
+      const s = P(); const i = s.queue.findIndex((x) => x.id === t.id)
+      if (i >= 0 && i === s.index && s.queue.length > 1) { await s.next(); extra = ' Skipped it.' } else if (i >= 0 && i !== s.index) { s.removeFromQueue(i); extra = ' Removed it from the queue.' }
+    }
+    return ok(p.verdict === 'no' ? `Noted — “${cut(t.title, 36)}” won’t be picked for ${modeLabel(m)} again.${extra}` : `Noted — “${cut(t.title, 36)}” counts as a ${modeLabel(m)} song from now on.`, { data: { id: t.id, mode: m, verdict: p.verdict } })
+  },
+  verify: async (_p, r) => { const d = r.data as { id: string; mode: string; verdict: string }; return (await lib.getTrack(d.id))?.userMoods?.[d.mode] === d.verdict },
+})
+export const playSimilarTracks = defineAction({
+  name: 'playSimilarTracks', group: 'music', risk: 'low', description: 'Find songs in your library like the playing one (same artist, language, mood, genre, tempo) and queue them next.',
+  schema: z.object({ count: z.number().int().min(1).max(30).default(8), query: z.string().optional() }),
+  async run(p) {
+    const ref = p.query ? lib.searchTracks(await lib.listTracks(), p.query)[0] : P().current(); if (!ref) return fail(p.query ? `I couldn’t find “${p.query}”.` : 'Nothing is playing, so I have no song to match.')
+    const { can } = await candidates(); const s = P(); const have = new Set(s.queue.slice(0, s.index + 1).map((t) => t.id))
+    const sim = similarTracks(can, ref, p.count, { exclude: [...have] })
+    if (!sim.length) return fail(`I couldn’t find anything in your library that matches “${cut(ref.title, 36)}” — its metadata (artist, language, mood words) shares nothing with your other songs.`)
+    const upcoming = new Set(s.queue.slice(s.index + 1).map((t) => t.id)); sim.reverse().forEach((t) => { if (upcoming.has(t.id)) s.removeFromQueue(P().queue.findIndex((x) => x.id === t.id)); P().enqueue(t, true) })
+    return ok(`Queued ${sim.length} song${sim.length === 1 ? '' : 's'} like “${cut(ref.title, 30)}” next: ${sim.slice().reverse().slice(0, 3).map((t) => cut(t.title, 24)).join(', ')}.`, { data: { ids: sim.map((t) => t.id) }, card: card(`Like ${cut(ref.title, 24)}`, sim.slice().reverse().slice(0, 5).map(line)) })
+  },
+  verify: (_p, r) => { const ids = (r.data as { ids: string[] }).ids; const q = P().queue.map((t) => t.id); return ids.every((id) => q.includes(id)) },
+})
+
 // ------------------------------------------------------------------------------------------------------------ sleep timer
 const clockMs = (h: number, m: number) => { const d = new Date(); d.setHours(h, m, 0, 0); if (d.getTime() <= Date.now() + 30_000) d.setDate(d.getDate() + 1); return d.getTime() }
 export const startSleepTimer = defineAction({
@@ -188,4 +221,4 @@ export const cancelSleepTimer = defineAction({
   async run() { return useSleep.getState().cancel() ? ok('Sleep timer cancelled.') : fail('There’s no sleep timer running.') }, verify: () => !useSleep.getState().timer,
 })
 
-export const MUSIC_DJ_ACTIONS = [analyseAvailableTracks, classifyMusicMood, searchMusicLibrary, generateMusicQueue, setMusicMood, getUpcomingTracks, removeFromQueue, addToQueue, reorderQueue, shuffleQueue, repeatQueue, seekTrack, getCurrentTrack, getPlaybackStatus, getListeningHistory, addToFavourites, createPlaylist, startSleepTimer, extendSleepTimer, cancelSleepTimer]
+export const MUSIC_DJ_ACTIONS = [analyseAvailableTracks, classifyMusicMood, searchMusicLibrary, generateMusicQueue, setMusicMood, getUpcomingTracks, removeFromQueue, addToQueue, reorderQueue, shuffleQueue, repeatQueue, seekTrack, getCurrentTrack, getPlaybackStatus, getListeningHistory, addToFavourites, createPlaylist, startSleepTimer, extendSleepTimer, cancelSleepTimer, markTrackMood, playSimilarTracks]

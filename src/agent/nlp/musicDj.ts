@@ -3,9 +3,10 @@ import type { Mode, Lang } from '@/music/mood'
 
 /** Understands DJ / queue / sleep-timer requests in English, Tamil and Thanglish. Conservative: returns null unless the meaning is clear. */
 export type DjCommand =
-  | { kind: 'mood'; mode: Mode; language?: Lang; play: boolean; count?: number; add?: boolean; lang: 'en' | 'thanglish' }
+  | { kind: 'mood'; mode: Mode; language?: Lang; play: boolean; count?: number; add?: boolean; fresh?: boolean; lang: 'en' | 'thanglish' }
+  | { kind: 'feedback'; verdict: 'yes' | 'no'; mode?: Mode; lang: 'en' | 'thanglish' }
   | { kind: 'boost'; boost: 'energetic' | 'calmer'; lang: 'en' | 'thanglish' }
-  | { kind: 'similar'; lang: 'en' | 'thanglish' }
+  | { kind: 'similar'; praise?: boolean; lang: 'en' | 'thanglish' }
   | { kind: 'history'; lang: 'en' | 'thanglish' }
   | { kind: 'continue'; lang: 'en' | 'thanglish' }
   | { kind: 'sleep'; sleepKind: 'time' | 'track' | 'queue'; minutes?: number; atClock?: { h: number; m: number }; alsoPlay: boolean; lang: 'en' | 'thanglish' }
@@ -94,6 +95,17 @@ export function parseDj(textIn: string): DjCommand | null {
   if (has(/^stop (the )?(music|song|songs|playback)$|^music (stop|nirutthu|niruthu|off)|music nirutt?h(u|idu)/) && !mins) return { kind: 'stop', lang }
   if (has(/same (mood|vibe)|continue|same maari|mood-?la continue/) && (musicWord || has(/mood|vibe/))) return { kind: 'continue', lang }
 
+  // ---- feedback on the song that is playing ("idhu mass song illa") — must come before any mood parsing, it contains a mood word
+  { const fm = MOODS.find(([, re]) => re.test(t))
+    const neg = !!fm && has(/\b(illa|illai|alla|ille|not|isn'?t)\b/) && has(/\b(idhu|ithu|indha|intha|this|that|it)\b/) && !has(/\b(podu|play|venum|add)\b/)
+    if (neg || has(/not (a |the )?(mass|melody|romantic|sad|relax|party|feel ?good|workout|focus)/) && has(/(idhu|ithu|this|that|it)/)) return { kind: 'feedback', verdict: 'no', mode: fm?.[0], lang }
+    if (fm && has(/(idhu|ithu|indha|intha|this)( song| paatu)? (is |)?(a )?(mass|melody|romantic|sad|relax|party|feel ?good|workout|focus)( song| paatu)? (dhaan|than|tha[an]|thaan|aana song|song)?$/) && !has(/(podu|play|venum)/)) return { kind: 'feedback', verdict: 'yes', mode: fm[0], lang }
+  }
+  if (has(/(super|semma|nalla|nalladhu|good|great|love|awesome|vera level).*(idhu|ithu|indha|intha|this|it)( song| paatu)? (maari|mari|like)|(idhu|ithu|this|it) (maari|mari|like).*(songs?|paatu)/) && !has(/mass songs|melody songs/)) return { kind: 'similar', praise: has(/super|semma|nalla|good|great|love|awesome/), lang }
+  // "innum mass songs podu" / "another mass queue": a different set for the same mood, not a tweak of the current one
+  { const fm = MOODS.find(([, re]) => re.test(t)); const asks = has(/(podu|play|venum|pannu|kekkanum|queue|ready)/)
+    if (fm && asks && has(/(innum|inum|again|another|different|vera|maaththi|marubadi|new)/) && !has(/(add|serthu|sethu)/) && !/(innum|inum|another|add|more) +\d+/.test(t)) return { kind: 'mood', mode: fm[0], language: LANGS.find(([, re]) => re.test(t))?.[0], play: true, fresh: true, lang }
+  }
   // ---- follow-ups that change the running session --------------------------------------------------------------------
   if (has(/(innum|inum|more|konjam|little|bit) (more )?(energetic|energy|high energy|fast|mass|upbeat|thuruthuru|vera level)/) || has(/energetic|upbeat/) && has(/innum|more|konjam|venum/)) return { kind: 'boost', boost: 'energetic', lang }
   if (has(/(innum|inum|more|konjam|little|bit) (more )?(calm|relax|slow|soft|peaceful|mellow|amaidhi)(?!\s*(songs?|music|paatu|padal))|music (konjam )?slow|slow (pannu|aa)/) && !has(/slow songs? (venum|podu|play)/)) return { kind: 'boost', boost: 'calmer', lang }
@@ -105,10 +117,10 @@ export function parseDj(textIn: string): DjCommand | null {
   const mood = MOODS.find(([, re]) => re.test(t))
   const language = LANGS.find(([, re]) => re.test(t))?.[0]
   const notDj = /https?:\/\/|youtu\.?be|www\./.test(t) || has(/\b(playlist|session|pomodoro|favou?rites?|reminder|remind|alarm|task|note|workflow|automation)\b/) || has(/\bfocus (timer|session)\b/)
-  if (mood && !notDj && (wantsVerb || musicWord || has(/mode/))) {
+  if (mood && !notDj && (wantsVerb || musicWord || has(/mode/) || mood[0] === 'surprise')) {
     const count = t.match(/(?:innum|inum|another|add|more)\s+(\d+)/)?.[1]
     const add = has(/\badd\b|innum|inum|more|serthu|sethu/) && !!count
-    return { kind: 'mood', mode: mood[0], language, play: !has(/\b(prepare|ready pannu|queue only|just queue)\b/) || has(/\bplay|podu/), count: count ? Number(count) : undefined, add, lang }
+    return { kind: 'mood', mode: mood[0], language, play: !has(/\b(prepare|ready pannu|queue only|just queue)\b/) || has(/\bplay|podu/), count: count ? Number(count) : undefined, add, fresh: has(/(innum|inum|again|another|different|vera)/) && !add, lang }
   }
   if (language && wantsVerb && musicWord && has(/hits|songs|music|paatu/)) return { kind: 'mood', mode: has(/old|pazhaya|classic/) ? 'nostalgia' : 'surprise', language, play: true, lang }
   return null

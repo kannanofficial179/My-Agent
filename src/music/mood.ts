@@ -38,21 +38,27 @@ const LANG: Record<string, RegExp> = {
 }
 export type Lang = keyof typeof LANG
 export const LANGS = Object.keys(LANG) as Lang[]
-const textOf = (t: Track) => `${t.title} ${t.artist ?? ''} ${t.album ?? ''} ${(t.fileName ?? '').replace(/\.[a-z0-9]+$/i, '')}`.replace(/[_\-.]+/g, ' ')
+const textOf = (t: Track) => `${t.title} ${t.artist ?? ''} ${t.album ?? ''} ${t.genre ?? ''} ${t.language ?? ''} ${(t.tags ?? []).join(' ')} ${(t.fileName ?? '').replace(/\.[a-z0-9]+$/i, '')}`.replace(/[_\-.]+/g, ' ')
 
-export function trackLanguage(t: Track): Lang | null { const x = textOf(t); return LANGS.find((l) => LANG[l].test(x)) ?? null }
+export function trackLanguage(t: Track): Lang | null { const own = (t.language ?? '').toLowerCase() as Lang; if (LANGS.includes(own)) return own; const x = textOf(t); return LANGS.find((l) => LANG[l].test(x)) ?? null }
 
-/** Estimated fit (0 = no evidence) of one track for a mode, with the words that caused it. */
-export function classifyTrack(t: Track, mode: Mode): { score: number; evidence: string[] } {
+/** Estimated fit (0 = no evidence) of one track for a mode, with the evidence. The user's own correction always wins; tempo (BPM) is used only when the track has one. */
+export function classifyTrack(t: Track, mode: Mode): { score: number; evidence: string[]; nearOnly?: number } {
+  const verdict = t.userMoods?.[mode]
+  if (verdict === 'no') return { score: 0, evidence: ['you said no'] }
   const d = MODES[mode]; const x = textOf(t); const ev: string[] = []
   const own = x.match(new RegExp(d.words.source, 'gi')) ?? []
   own.forEach((w) => ev.push(w.toLowerCase()))
   let score = own.length * 3
-  for (const n of d.near ?? []) { const m = x.match(new RegExp(MODES[n].words.source, 'gi')) ?? []; if (m.length) { score += m.length; m.forEach((w) => ev.push(w.toLowerCase())) } }
+  if (t.bpm) {                                                      // measured/entered tempo: real evidence about energy
+    if (d.energy === 'high' && t.bpm >= 115) { score += 3; ev.push(`${t.bpm} bpm`) } else if (d.energy === 'low' && t.bpm <= 95) { score += 3; ev.push(`${t.bpm} bpm`) } else if ((d.energy === 'high' && t.bpm <= 85) || (d.energy === 'low' && t.bpm >= 125)) score -= 4
+  }
+  let near = 0
+  for (const n of d.near ?? []) { const m = x.match(new RegExp(MODES[n].words.source, 'gi')) ?? []; near += m.length }
   if (d.avoid?.test(x)) score -= 4
-  // related-mood words only help rank tracks that already have a word of their own for this mood
-  if (!own.length) return { score: 0, evidence: [] }
-  return { score: score > 0 ? score : 0, evidence: [...new Set(ev)] }
+  if (verdict === 'yes') return { score: Math.max(score, 0) + 6, evidence: [...ev, 'you said yes'] }
+  if (score <= 0 || !own.length && !(t.bpm && score > 0)) return { score: 0, evidence: [], nearOnly: near > 0 && !d.avoid?.test(x) ? near : 0 }
+  return { score: score + near * 0.5, evidence: [...new Set(ev)] }
 }
 /** The modes a track plausibly belongs to (estimated), best first. */
 export function classifyMood(t: Track): { mode: Mode; score: number; evidence: string[] }[] {
@@ -64,34 +70,92 @@ export interface QueueOptions {
   /** "more energetic" / "calmer": prefer tracks of that estimated energy among the matches */
   boost?: 'energetic' | 'calmer'
   history?: { trackId: string; at: number }[]
+  /** How many of the most recently played tracks to keep out when there are enough alternatives (default 20). */
+  recentWindow?: number
+  /** The song that is playing now: never repeated unless nothing else fits. */
+  currentId?: string
+  /** Songs from the previous queue ("innum …" asks for a different set). */
+  avoid?: string[]
   dislikes?: string[]; exclude?: string[]; now?: number; rng?: () => number
 }
-export interface QueuePlan { tracks: Track[]; matched: number; mode: Mode; language?: Lang; shortfall: number; alternatives: Track[]; estimated: true; note?: string }
+export interface QueuePlan { tracks: Track[]; matched: number; mode: Mode; language?: Lang; shortfall: number; alternatives: Track[]; nearby: Track[]; estimated: true; relaxed: boolean; note?: string }
 
-/** Rank the songs that really are in the library. Never invents tracks; says so when there are too few matches. */
+/**
+ * Rank the songs that really are in the library, then pick a varied queue.
+ * Relevance decides who is eligible and the order of tiers; randomness only chooses among near-equal candidates, so the same request
+ * does not return the same first song every time. Recently played songs, the current song and the previous queue are held back
+ * whenever enough other suitable songs exist (relevance is never sacrificed to find them). Never invents tracks.
+ */
 export function buildQueue(all: Track[], o: QueueOptions): QueuePlan {
   const limit = o.limit ?? 20; const now = o.now ?? Date.now(); const rng = o.rng ?? Math.random
   const bad = new Set(o.dislikes ?? []); const ex = new Set(o.exclude ?? [])
   const pool = all.filter((t) => !bad.has(t.id) && !ex.has(t.id))
   const lastPlayed = new Map<string, number>(); for (const h of o.history ?? []) lastPlayed.set(h.trackId, Math.max(lastPlayed.get(h.trackId) ?? 0, h.at))
+  const recent = new Set([...lastPlayed].sort((a, b) => b[1] - a[1]).slice(0, o.recentWindow ?? 20).map(([id]) => id))
+  const avoid = new Set(o.avoid ?? [])
   const inLang = (t: Track) => !o.language || trackLanguage(t) === o.language
   const wantHigh = o.boost === 'energetic', wantLow = o.boost === 'calmer'
-  const extra = (t: Track) => {
-    let b = (t.favourite ? 1.5 : 0) + Math.min(2, Math.log2(1 + t.playCount) * 0.6)
-    const lp = lastPlayed.get(t.id) ?? t.lastPlayedAt; if (lp && now - lp < 20 * 60_000) b -= 3      // not the same song again right away
+  const base = (t: Track) => {
+    let b = (t.favourite ? 1 : 0) + Math.min(1.5, Math.log2(1 + t.playCount) * 0.4)
     if (wantHigh) b += classifyTrack(t, 'mass').score * 0.5 + classifyTrack(t, 'workout').score * 0.3
     if (wantLow) b += classifyTrack(t, 'relax').score * 0.5 + classifyTrack(t, 'melody').score * 0.3
-    return b + rng() * 0.4                                                                          // variety between sessions
+    return b
   }
-  let scored: { t: Track; s: number }[]
-  if (o.mode === 'surprise') scored = pool.filter(inLang).map((t) => ({ t, s: 1 + extra(t) + (t.playCount === 0 ? 1 : 0) }))
-  else scored = pool.filter(inLang).map((t) => ({ t, s: classifyTrack(t, o.mode).score })).filter((x) => x.s > 0).map((x) => ({ t: x.t, s: x.s + extra(x.t) }))
-  // a language / "old hits" request with no mood word: any track of that language counts
-  scored.sort((a, b) => b.s - a.s)
-  const seen = new Set<string>(); const tracks: Track[] = []
-  for (const { t } of scored) { const k = `${t.title.toLowerCase()}|${(t.artist ?? '').toLowerCase()}`; if (seen.has(t.id) || seen.has(k)) continue; seen.add(t.id); seen.add(k); tracks.push(t); if (tracks.length >= limit) break }
-  const matched = tracks.length
-  const alternatives = matched >= Math.min(limit, 5) ? [] : [...pool].filter((t) => !seen.has(t.id)).sort((a, b) => (b.favourite ? 1 : 0) - (a.favourite ? 1 : 0) || b.playCount - a.playCount).slice(0, 8)
-  return { tracks, matched, mode: o.mode, language: o.language, shortfall: Math.max(0, Math.min(limit, 5) - matched), alternatives, estimated: true,
-    note: 'Mood is estimated from song titles, artists and your listening history — Hobbay does not measure the audio.' }
+  let cands: { t: Track; rel: number }[]; let nearby: Track[] = []
+  if (o.mode === 'surprise') cands = pool.filter(inLang).map((t) => ({ t, rel: 3 + (t.playCount === 0 ? 1 : 0) }))
+  else {
+    cands = []
+    for (const t of pool.filter(inLang)) { const c = classifyTrack(t, o.mode); if (c.score > 0) cands.push({ t, rel: c.score }); else if (c.nearOnly) nearby.push(t) }
+  }
+  // 1. dedupe by identity and by title+artist
+  const seen = new Set<string>(); cands = cands.filter(({ t }) => { const k = `${t.title.toLowerCase()}|${(t.artist ?? '').toLowerCase()}`; if (seen.has(t.id) || seen.has(k)) return false; seen.add(t.id); seen.add(k); return true })
+  const total = cands.length
+  // 2. hold back the current song, the previous queue and recently played songs — only while enough suitable songs remain
+  const need = Math.min(limit, 5)
+  let relaxed = false
+  let eligible = cands
+  for (const held of [(t: Track) => t.id === o.currentId, (t: Track) => avoid.has(t.id), (t: Track) => recent.has(t.id)]) {
+    const next = eligible.filter(({ t }) => !held(t))
+    if (next.length >= need) eligible = next                       // enough other suitable songs: leave these out
+    else if (next.length < eligible.length) relaxed = true         // too few matches to leave them out: keep (ranked lower)
+  }
+  // the current song is excluded even in a small library, as long as something else matches
+  if (o.currentId && eligible.length > 1) eligible = eligible.filter(({ t }) => t.id !== o.currentId)
+  // 3. pick: relevance bands with randomness inside the band, and a gentle limit on the same artist back-to-back
+  const picked: Track[] = []; const artists = new Map<string, number>(); let rest = eligible.map((e) => ({ t: e.t, adj: e.rel + base(e.t) }))
+  while (picked.length < limit && rest.length) {
+    const scored = rest.map((r) => ({ ...r, s: r.adj - (artists.get((r.t.artist ?? '').toLowerCase()) ?? 0) * 1.5 - (recent.has(r.t.id) ? 2 : 0) - (avoid.has(r.t.id) ? 3 : 0) }))
+    const top = Math.max(...scored.map((x) => x.s)); const band = scored.filter((x) => x.s >= top - Math.max(2, Math.abs(top) * 0.3))
+    const weights = band.map((x) => 1 + Math.max(0, x.s - (top - 2)) * 0.2); const sum = weights.reduce((a, b) => a + b, 0)
+    let r = rng() * sum; let pick = band[band.length - 1]; for (let i = 0; i < band.length; i++) { r -= weights[i]; if (r <= 0) { pick = band[i]; break } }
+    picked.push(pick.t); rest = rest.filter((x) => x.t.id !== pick.t.id); const a = (pick.t.artist ?? '').toLowerCase(); artists.set(a, (artists.get(a) ?? 0) + 1)
+  }
+  // not enough "fresh" songs to fill the queue: top up with the held-back suitable ones, best first (still relevant, only repeated)
+  if (picked.length < limit) {
+    const have = new Set(picked.map((t) => t.id))
+    for (const { t } of [...cands].sort((a, b) => b.rel + base(b.t) - (a.rel + base(a.t)))) { if (picked.length >= limit) break; if (have.has(t.id) || (t.id === o.currentId && cands.length > 1)) continue; picked.push(t); have.add(t.id) }
+  }
+  const pickedIds = new Set(picked.map((t) => t.id)); const nearbyList = nearby.filter((t) => !pickedIds.has(t.id)).slice(0, 8)
+  const alternatives = picked.length >= need ? [] : [...pool].filter((t) => !pickedIds.has(t.id) && inLang(t)).sort((a, b) => (b.favourite ? 1 : 0) - (a.favourite ? 1 : 0) || b.playCount - a.playCount).slice(0, 8)
+  void total; void now
+  return { tracks: picked, matched: picked.length, mode: o.mode, language: o.language, shortfall: Math.max(0, need - picked.length), alternatives, nearby: nearbyList, estimated: true, relaxed,
+    note: 'Mood is estimated from the song’s metadata (title, artist, album, genre, tags, tempo when known), your corrections and your listening history — Hobbay does not analyse the audio.' }
+}
+
+/** How alike two songs are, from the metadata they share. 0 = nothing in common. Used for "songs like this one". */
+export function similarity(a: Track, b: Track): number {
+  if (a.id === b.id) return 0
+  let s = 0
+  if (a.artist && b.artist && a.artist.toLowerCase() === b.artist.toLowerCase()) s += 3
+  if (a.album && b.album && a.album.toLowerCase() === b.album.toLowerCase()) s += 2
+  const la = trackLanguage(a), lb = trackLanguage(b); if (la && la === lb) s += 1.5
+  if (a.genre && b.genre && a.genre.toLowerCase() === b.genre.toLowerCase()) s += 2
+  if (a.tags?.length && b.tags?.some((t) => a.tags!.includes(t))) s += 2
+  const ma = new Map(classifyMood(a).map((m) => [m.mode, m.score])); for (const m of classifyMood(b)) { const x = ma.get(m.mode); if (x) s += Math.min(x, m.score) * 0.6 }
+  if (a.bpm && b.bpm) { const d = Math.abs(a.bpm - b.bpm); if (d <= 10) s += 2; else if (d >= 40) s -= 2 }
+  return s
+}
+export function similarTracks(all: Track[], ref: Track, limit = 10, o: { exclude?: string[]; rng?: () => number } = {}): Track[] {
+  const rng = o.rng ?? Math.random; const ex = new Set(o.exclude ?? [])
+  return all.filter((t) => !ex.has(t.id)).map((t) => ({ t, s: similarity(ref, t) })).filter((x) => x.s > 0).map((x) => ({ ...x, s: x.s + rng() * 0.5 })).sort((a, b) => b.s - a.s).slice(0, limit).map((x) => x.t)
 }

@@ -203,6 +203,10 @@ export interface Track {
   fileId?: string; mime?: string; size?: number; fileName?: string
   /** Small data: URL (<= ~60 KB) taken from the file's embedded cover art. */
   artwork?: string
+  /** Optional descriptive metadata the user (or a file's tags) supplied. Used for mood matching when present. */
+  genre?: string; language?: string; tags?: string[]; bpm?: number
+  /** The user's own corrections: "this is / is not a Mass song". They outrank any estimate. */
+  userMoods?: Record<string, 'yes' | 'no'>
 }
 export interface Playlist { id: string; name: string; trackIds: string[]; favourite: boolean; createdAt: number; updatedAt: number; description?: string }
 export interface PlayEvent { id: string; trackId: string; at: number; title: string; kind: 'youtube' | 'local' }

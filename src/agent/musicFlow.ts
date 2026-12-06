@@ -2,7 +2,7 @@ import { parseDj, type DjCommand } from './nlp/musicDj'
 import type { Reply } from './dialogue'
 import { usePlayer } from '@/music/player'
 import { getDj } from '@/music/dj'
-import { classifyMood, trackLanguage, type Mode } from '@/music/mood'
+import { type Mode } from '@/music/mood'
 
 type Exec = (action: string, params: unknown, opts?: { confirmed?: boolean; source?: 'chat' | 'voice' }) => Promise<Reply>
 const reply = (text: string, extra: Partial<Reply> = {}): Reply => ({ text, source: 'local', ok: true, ...extra })
@@ -38,7 +38,7 @@ export async function runDj(c: DjCommand, source: 'chat' | 'voice', exec: Exec):
   switch (c.kind) {
     case 'mood': {
       if (c.add) return exec('generateMusicQueue', { mode: c.mode, language: c.language, count: c.count ?? 5, add: true }, { source })
-      const r = await exec('generateMusicQueue', { mode: c.mode, language: c.language, count: c.count, play: c.play, keepCurrent: false }, { source })
+      const r = await exec('generateMusicQueue', { mode: c.mode, language: c.language, count: c.count, play: c.play, keepCurrent: false, fresh: !!c.fresh }, { source })
       return done(r, LEAD[c.mode])
     }
     case 'boost': {
@@ -49,12 +49,8 @@ export async function runDj(c: DjCommand, source: 'chat' | 'voice', exec: Exec):
       const d = getDj(); if (!d) return reply(th ? 'Edha mood-la continue pannanum? Mood sollunga.' : 'Which mood should I continue? Tell me one first.')
       return exec('generateMusicQueue', { mode: d.mode, language: d.language, boost: d.boost, count: 10, add: true }, { source })
     }
-    case 'similar': {
-      const cur = p.current(); if (!cur) return reply(th ? 'Ippo entha song-um play aagala. Oru song start pannunga.' : 'Nothing is playing, so I have no song to match.')
-      const top = classifyMood(cur)[0]?.mode ?? 'surprise'; const lang = trackLanguage(cur) ?? undefined
-      const r = await exec('generateMusicQueue', { mode: top, language: lang, count: 8, add: true }, { source })
-      return r.ok ? r : reply(`I couldn’t tell this song’s mood from its title, so I can’t match it. ${r.text}`, { ok: false })
-    }
+    case 'similar': return exec('playSimilarTracks', {}, { source })
+    case 'feedback': return exec('markTrackMood', { verdict: c.verdict, mode: c.mode }, { source })
     case 'history': return exec('playMusic', { mode: 'recent' }, { source })
     case 'sleep': {
       if (c.alsoPlay && !p.current()) { const r = await exec('playMusic', { mode: 'all' }, { source }); if (!r.ok) return r }
