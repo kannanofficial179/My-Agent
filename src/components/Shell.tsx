@@ -3,7 +3,7 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useRegisterSW } from 'virtual:pwa-register/react'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
-  LayoutDashboard, Swords, Users, Puzzle, Library, GraduationCap, Bot, History, ListTodo, Timer, Activity, Dices,
+  LayoutDashboard, StickyNote, Swords, Users, Puzzle, Library, GraduationCap, Bot, History, ListTodo, Timer, Activity, Dices,
   Settings as Cog, Music as MusicIcon, WifiOff, X, Crown, Flame,
 } from 'lucide-react'
 import { useApp } from '@/store/app'
@@ -63,6 +63,7 @@ function Sidebar() {
       {PRIMARY.map((n) => link(n.to, n.label, n.icon))}
       <div className="mb-1 mt-4 px-3 text-[11px] font-medium text-muted/80">Chess</div>
       {CHESS.map((n) => link(n.to, n.label, n.icon, true))}
+      <div className="mt-3">{link('/notes', 'Notes', StickyNote)}{link('/settings', 'Settings', Cog)}</div>
     </nav>
   )
 }
