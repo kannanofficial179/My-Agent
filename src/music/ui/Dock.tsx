@@ -83,7 +83,9 @@ function MiniPlayer() {
   return (
     <motion.div initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 40, opacity: 0 }} transition={{ type: 'spring', stiffness: 420, damping: 38 }}
       className="pointer-events-none fixed inset-x-0 bottom-[calc(84px+env(safe-area-inset-bottom))] z-[56] flex justify-center px-3 lg:bottom-4 lg:left-60 lg:justify-end lg:px-6">
-      <div className="glass glass-strong pointer-events-auto relative w-full max-w-md overflow-hidden rounded-[22px] lg:max-w-sm" role="region" aria-label="Mini player">
+      <motion.div drag="x" dragSnapToOrigin dragElastic={0.7} dragMomentum={false} style={{ touchAction: 'pan-y' }}
+        onDragEnd={(_, i) => { if (Math.abs(i.offset.x) > 90 || Math.abs(i.velocity.x) > 600) usePlayer.getState().stop() }}
+        className="glass glass-strong pointer-events-auto relative w-full max-w-md overflow-hidden rounded-[22px] lg:max-w-sm" role="region" aria-label="Mini player — swipe left or right to close">
         <div className="flex items-center gap-3 p-2 pr-3">
           <button onClick={() => setFullscreen(true)} aria-label="Open full-screen player" className="flex min-w-0 flex-1 items-center gap-3 text-left">
             <Artwork track={cur} className="h-11 w-11" rounded="rounded-xl" playing={status === 'playing'} />
@@ -94,7 +96,7 @@ function MiniPlayer() {
           <button onClick={() => void next()} aria-label="Next track" className={cx(btn, 'h-9 w-9 text-ink hover:bg-surface-2')}><SkipForward size={18} fill="currentColor" /></button>
         </div>
         <div className="absolute inset-x-3 bottom-0 h-[2px] overflow-hidden rounded-full bg-ink/10"><div className="h-full bg-accent transition-[width] duration-500 ease-linear" style={{ width: `${pct}%` }} /></div>
-      </div>
+      </motion.div>
     </motion.div>
   )
 }

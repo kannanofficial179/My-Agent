@@ -94,7 +94,7 @@ export function Modal({ open, onClose, title, children, wide }: { open: boolean;
   }, [open])
   if (!open) return null
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/25 p-3 pt-[max(12px,env(safe-area-inset-top))] pb-[max(12px,env(safe-area-inset-bottom))] backdrop-blur-sm sm:p-4" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-[70] grid place-items-center bg-black/25 p-3 pt-[max(12px,env(safe-area-inset-top))] pb-[max(12px,env(safe-area-inset-bottom))] backdrop-blur-sm sm:p-4" onMouseDown={onClose}>
       <motion.div
         ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title}
         initial={{ opacity: 0, y: 12, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }}
