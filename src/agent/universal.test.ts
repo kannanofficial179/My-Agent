@@ -62,6 +62,8 @@ describe('tasks, notes and follow-ups', () => {
 
 describe('plan my day', () => {
   it('reads real tasks + calendar, proposes, and only saves after confirmation', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(2026, 11, 6, 8, 0))     // fixed morning, so the test does not depend on the time it is run
+    try {
     await usePA.getState().addTask({ title: 'Finish assignment', priority: 'high', due: '2026-12-06' }); await usePA.getState().addTask({ title: 'Tidy desk' })
     await usePA.getState().addEvent({ title: 'Team call', date: '2026-12-06', start: '10:00', end: '11:00' })
     const r = await say('Plan my day, show my pending work, schedule my chess practice and remind me in the evening.')
@@ -72,6 +74,7 @@ describe('plan my day', () => {
     const ok = await say('Yes, add them'); expect(ok.ok).toBe(true); expect(ok.text).toMatch(/Saved your plan/)
     const evs = usePA.getState().events; expect(evs.length).toBeGreaterThanOrEqual(3); expect(evs.some((e) => e.title === 'Finish assignment')).toBe(true); expect(evs.some((e) => e.title === 'Chess practice')).toBe(true)
     expect(usePA.getState().reminders.some((x) => /Evening check-in/.test(x.title))).toBe(true)
+    } finally { vi.useRealTimers() }
   })
   it('declining saves nothing', async () => {
     await usePA.getState().addTask({ title: 'Read chapter' }); await say('Plan my day'); const r = await say('No thanks'); expect(r.text).toMatch(/did not do that|Okay/i)
