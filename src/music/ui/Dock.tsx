@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, animate, motion, useMotionValue, type MotionValue } from 'framer-motion'
-import { ChevronDown, ListMusic, Video, VideoOff, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume1, Volume2, VolumeX, X, Heart, ExternalLink, Loader2, WifiOff, Maximize, Minimize, Captions, ListVideo } from 'lucide-react'
+import { ListMusic, Video, VideoOff, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume1, Volume2, VolumeX, X, ExternalLink, Loader2, WifiOff, Maximize, Minimize, Captions, ListVideo, Star, MoreHorizontal } from 'lucide-react'
 import { create } from 'zustand'
 import { cx } from '@/components/ui'
 import { toggleFavourite } from '../library'
@@ -150,12 +150,6 @@ function FsToggle({ size = 18, className, dark }: { size?: number; className?: s
   )
 }
 
-function FullScreenButton({ size = 18, className }: { size?: number; className?: string }) {
-  const cur = usePlayer((s) => s.queue[s.index]); const showVideo = usePlayer((s) => s.showVideo)
-  if (cur?.kind !== 'youtube' || !showVideo) return null
-  return <FsToggle size={size} className={className} />
-}
-
 /** Swipe a card left or right to dismiss it. Taps on buttons inside still work: dragging only starts after a few pixels of sideways movement. */
 function useSwipeAway(x: MotionValue<number>, onAway: () => void) {
   const st = useRef<{ x0: number; moving: boolean } | null>(null)
@@ -249,15 +243,36 @@ function VerticalVolume() {
   )
 }
 
-function VolumeButton({ className }: { className?: string }) {
-  const v = usePlayer((s) => s.volume); const show = useVolUi((s) => s.show)
-  const Icon = v === 0 ? VolumeX : v < 0.5 ? Volume1 : Volume2
-  return <button onClick={show} aria-label="Show volume" title="Volume" className={cx(btn, 'text-muted hover:bg-surface-2 hover:text-ink', className)}><Icon size={18} /></button>
+/** Blurred copy of the cover behind everything: the screen takes on the colours of the song, like Apple Music. */
+function Backdrop({ cover, seed }: { cover?: string; seed: string }) {
+  const hue = [...seed].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7)
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 overflow-hidden bg-[#1c2428]">
+      <div className="absolute inset-0" style={{ background: `radial-gradient(90% 55% at 20% 10%, hsl(${hue} 45% 45% / .85), transparent 70%), radial-gradient(80% 60% at 90% 90%, hsl(${(hue + 50) % 360} 40% 35% / .8), transparent 70%)` }} />
+      {cover && <img src={cover} alt="" className="absolute inset-0 h-full w-full scale-150 object-cover opacity-80 blur-[70px] saturate-150" />}
+      <div className="absolute inset-0 bg-gradient-to-b from-white/10 via-black/10 to-black/45" />
+    </div>
+  )
+}
+
+/** Thin rounded slider with a round-ended fill (used for position and volume). */
+function Slim({ value, onChange, onCommit, label, disabled, tall }: { value: number; onChange: (v: number) => void; onCommit?: (v: number) => void; label: string; disabled?: boolean; tall?: boolean }) {
+  const ref = useRef<HTMLDivElement>(null); const last = useRef(value)
+  const at = (e: { clientX: number }) => { const r = ref.current!.getBoundingClientRect(); const v = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); last.current = v; onChange(v) }
+  return (
+    <div ref={ref} role="slider" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(value * 100)} aria-disabled={disabled} tabIndex={disabled ? -1 : 0}
+      onPointerDown={(e) => { if (disabled) return; e.currentTarget.setPointerCapture(e.pointerId); at(e) }} onPointerMove={(e) => { if (!disabled && e.buttons) at(e) }} onPointerUp={() => { if (!disabled) onCommit?.(last.current) }}
+      onKeyDown={(e) => { if (disabled) return; const d = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 0.05 : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -0.05 : 0; if (d) { const v = Math.min(1, Math.max(0, value + d)); onChange(v); onCommit?.(v) } }}
+      className={cx('group relative w-full touch-none select-none outline-none', tall ? 'h-6' : 'h-5', disabled ? 'opacity-50' : 'cursor-pointer')}>
+      <div className="absolute inset-x-0 top-1/2 h-[5px] -translate-y-1/2 overflow-hidden rounded-full bg-white/25"><div className="h-full rounded-full bg-white/85" style={{ width: `${value * 100}%` }} /></div>
+    </div>
+  )
 }
 
 function NowPlaying() {
-  const s = usePlayer(); const cur = s.queue[s.index]; const online = useOnline()
+  const s = usePlayer(); const cur = s.queue[s.index]; const online = useOnline(); const [menu, setMenu] = useState(false); const theatre = useTheatre()
   const slotRef = useRef<HTMLDivElement>(null); const setSlot = useSlot((x) => x.set)
+  const [drag, setDrag] = useState<number | null>(null)
   const isYT = cur?.kind === 'youtube'; const showVideo = s.showVideo
   useEffect(() => {
     if (!isYT || !showVideo) { setSlot(null); return }
@@ -267,45 +282,63 @@ function NowPlaying() {
     const t = setTimeout(measure, 350)
     return () => { ro.disconnect(); window.removeEventListener('resize', measure); window.removeEventListener('scroll', measure, true); clearTimeout(t); setSlot(null) }
   }, [isYT, showVideo, setSlot, cur?.id])
-  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') s.setFullscreen(false) }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [s])
+  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { if (menu) setMenu(false); else s.setFullscreen(false) } }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [s, menu])
   if (!cur) return null
   const fav = async () => { const n = await toggleFavourite(cur.id); if (n) usePlayer.getState().patchTrack(n) }
+  const cover = cur.artwork ?? (cur.ytVideoId ? `https://i.ytimg.com/vi/${cur.ytVideoId}/mqdefault.jpg` : undefined)
+  const pos = drag ?? s.position; const frac = s.duration > 0 ? Math.min(1, pos / s.duration) : 0
+  const glass = 'grid place-items-center rounded-full bg-white/20 text-white backdrop-blur-xl transition active:scale-95'
   return (
     <motion.div role="dialog" aria-modal="true" aria-label="Now playing" initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} transition={{ type: 'spring', stiffness: 320, damping: 36 }}
-      className="fixed inset-0 z-[80] flex flex-col overflow-y-auto bg-bg pb-[max(16px,env(safe-area-inset-bottom))] pt-[max(12px,env(safe-area-inset-top))]">
-      <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 opacity-70" style={{ background: 'radial-gradient(120% 60% at 50% 0%, rgba(176,160,226,.45), transparent 60%), radial-gradient(90% 50% at 100% 100%, rgba(226,205,160,.4), transparent 60%)' }} />
+      className="fixed inset-0 z-[80] flex flex-col overflow-y-auto text-white pb-[max(18px,env(safe-area-inset-bottom))] pt-[max(8px,env(safe-area-inset-top))]">
+      <Backdrop cover={cover} seed={cur.title} />
       <div className="mx-auto flex w-full max-w-md flex-1 flex-col px-6">
-        <div className="flex items-center justify-between py-1">
-          <button onClick={() => s.setFullscreen(false)} aria-label="Minimise player" className={cx(btn, 'h-10 w-10 text-ink hover:bg-surface-2')}><ChevronDown size={24} /></button>
-          <div className="text-[11px] font-medium uppercase tracking-[0.14em] text-muted">Now playing</div>
-          <button onClick={() => s.setQueueOpen(true)} aria-label="Open queue" className={cx(btn, 'h-10 w-10 text-ink hover:bg-surface-2')}><ListMusic size={20} /></button>
+        <button onClick={() => s.setFullscreen(false)} aria-label="Minimise player" className="mx-auto grid h-7 w-24 place-items-center"><span className="h-[5px] w-10 rounded-full bg-white/45" /></button>
+
+        <div className="mt-2 flex flex-1 items-center justify-center">
+          {isYT && showVideo ? <div ref={slotRef} className="aspect-video w-full rounded-2xl bg-black/30" aria-hidden />
+            : <motion.div animate={{ scale: s.status === 'playing' ? 1 : 0.92 }} transition={{ type: 'spring', stiffness: 220, damping: 22 }} className="w-full max-w-[340px] drop-shadow-[0_24px_40px_rgba(0,0,0,.35)]"><Artwork track={cur} className="aspect-square w-full" rounded="rounded-[20px]" /></motion.div>}
         </div>
 
-        <div className="mt-3 flex flex-1 items-center justify-center">
-          {isYT && showVideo ? <div ref={slotRef} className="aspect-video w-full rounded-2xl bg-surface-2" aria-hidden />
-            : <motion.div animate={{ scale: s.status === 'playing' ? 1 : 0.9 }} transition={{ type: 'spring', stiffness: 220, damping: 22 }} className="w-full max-w-[320px]"><Artwork track={cur} className="aspect-square w-full" rounded="rounded-[28px]" /></motion.div>}
+        <div className="mt-6 flex items-center justify-between gap-3">
+          <div className="min-w-0"><h2 className="truncate text-[20px] font-semibold leading-tight tracking-tight">{cur.title}</h2><p className="truncate text-[18px] leading-tight text-white/60">{cur.artist ?? cur.album ?? ''}</p></div>
+          <div className="relative flex shrink-0 items-center gap-2.5">
+            <button onClick={() => void fav()} aria-label={cur.favourite ? 'Remove from favourites' : 'Add to favourites'} aria-pressed={cur.favourite} className={cx(glass, 'h-8 w-8', cur.favourite && 'bg-white text-[#c4808f]')}><Star size={15} fill={cur.favourite ? 'currentColor' : 'none'} /></button>
+            <button onClick={() => setMenu((v) => !v)} aria-label="More options" aria-expanded={menu} className={cx(glass, 'h-8 w-8')}><MoreHorizontal size={16} /></button>
+            {menu && (
+              <div role="menu" className="absolute bottom-11 right-0 z-10 w-52 overflow-hidden rounded-2xl bg-[#20282c]/90 py-1.5 text-[14px] shadow-2xl ring-1 ring-white/15 backdrop-blur-2xl">
+                {isYT && <button role="menuitem" onClick={() => { s.setShowVideo(!showVideo); setMenu(false) }} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-white/10">{showVideo ? <VideoOff size={16} /> : <Video size={16} />}{showVideo ? 'Hide video' : 'Watch video'}</button>}
+                {isYT && showVideo && <button role="menuitem" onClick={() => { theatre.set(true); setMenu(false) }} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-white/10"><Maximize size={16} />Full screen video</button>}
+                <button role="menuitem" onClick={() => { s.setQueueOpen(true); setMenu(false) }} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-white/10"><ListMusic size={16} />Queue</button>
+              </div>
+            )}
+          </div>
         </div>
 
-        <div className="mt-5 flex items-end justify-between gap-3">
-          <div className="min-w-0"><h2 className="truncate text-[22px] font-semibold leading-tight tracking-tight">{cur.title}</h2><p className="truncate text-[15px] text-muted">{cur.artist ?? cur.album ?? ''}</p></div>
-          <div className="flex shrink-0 items-center gap-2"><VolumeButton className="h-10 w-10 bg-surface-2" /><FullScreenButton size={18} className="h-10 w-10 bg-surface-2" /><VideoToggle size={18} className="h-10 w-10 bg-surface-2" />
-          <button onClick={() => void fav()} aria-label={cur.favourite ? 'Remove from favourites' : 'Add to favourites'} aria-pressed={cur.favourite} className={cx(btn, 'h-10 w-10 shrink-0 bg-surface-2', cur.favourite ? 'text-[#c4808f]' : 'text-muted')}><Heart size={18} fill={cur.favourite ? 'currentColor' : 'none'} /></button></div>
+        {s.error && <div role="alert" className="mt-3 rounded-2xl bg-black/30 px-3.5 py-2.5 text-[13px] ring-1 ring-white/20">{s.error}{isYT && cur.url && /does not allow|removed|private/.test(s.error) && <a href={cur.url} target="_blank" rel="noreferrer" className="ml-1 inline-flex items-center gap-1 underline">Open on YouTube <ExternalLink size={12} /></a>}</div>}
+        {!s.error && s.notice && <div role="status" className="mt-3 rounded-2xl bg-black/25 px-3.5 py-2 text-[12.5px] text-white/80">{s.notice}</div>}
+        {isYT && !online && <div role="status" className="mt-3 flex items-center gap-2 rounded-2xl bg-black/25 px-3.5 py-2 text-[12.5px] text-white/80"><WifiOff size={14} />This song needs an internet connection.</div>}
+
+        <div className="mt-5">
+          <Slim label="Seek" value={frac} disabled={!s.duration} onChange={(v) => setDrag(v * s.duration)} onCommit={(v) => { s.seek(v * s.duration); setDrag(null) }} />
+          <div className="-mt-0.5 flex justify-between text-[12px] tabular-nums text-white/55"><span>{fmt(pos)}</span><span>{s.duration ? `-${fmt(Math.max(0, s.duration - pos))}` : '--:--'}</span></div>
         </div>
 
-        {s.error && <div role="alert" className="mt-3 rounded-2xl bg-[#c4808f]/12 px-3.5 py-2.5 text-[13px] text-ink ring-1 ring-[#c4808f]/30">{s.error}{isYT && cur.url && /does not allow|removed|private/.test(s.error) && <a href={cur.url} target="_blank" rel="noopener noreferrer" className="mt-1 flex items-center gap-1 font-medium text-accent underline"><ExternalLink size={13} />Open original link</a>}</div>}
-        {!s.error && s.notice && <div role="status" className="mt-3 rounded-2xl bg-surface-2 px-3.5 py-2 text-[12.5px] text-muted">{s.notice}</div>}
-        {isYT && !online && <div role="status" className="mt-3 flex items-center gap-2 rounded-2xl bg-surface-2 px-3.5 py-2 text-[12.5px] text-muted"><WifiOff size={14} />This song needs an internet connection.</div>}
-
-        <div className="mt-4"><SeekBar /></div>
-
-        <div className="mt-2 flex items-center justify-between">
-          <button onClick={s.toggleShuffle} aria-label="Shuffle" aria-pressed={s.shuffle} className={cx(btn, 'h-11 w-11', s.shuffle ? 'bg-accent/15 text-accent' : 'text-muted hover:text-ink')}><Shuffle size={19} /></button>
-          <button onClick={() => void s.prev()} aria-label="Previous track" className={cx(btn, 'h-12 w-12 text-ink hover:bg-surface-2')}><SkipBack size={26} fill="currentColor" /></button>
-          <PlayButton size={68} />
-          <button onClick={() => void s.next()} aria-label="Next track" className={cx(btn, 'h-12 w-12 text-ink hover:bg-surface-2')}><SkipForward size={26} fill="currentColor" /></button>
-          <button onClick={s.cycleRepeat} aria-label={`Repeat: ${s.repeat}`} aria-pressed={s.repeat !== 'off'} className={cx(btn, 'h-11 w-11', s.repeat !== 'off' ? 'bg-accent/15 text-accent' : 'text-muted hover:text-ink')}>{s.repeat === 'one' ? <Repeat1 size={19} /> : <Repeat size={19} />}</button>
+        <div className="mt-3 flex items-center justify-between px-6">
+          <button onClick={() => void s.prev()} aria-label="Previous track" className="grid h-16 w-16 place-items-center text-white transition active:scale-90"><SkipBack size={38} fill="currentColor" /></button>
+          <button onClick={() => void s.toggle()} aria-label={s.status === 'playing' ? 'Pause' : 'Play'} className="grid h-20 w-20 place-items-center text-white transition active:scale-90"><PlayGlyph state={s.status === 'loading' ? 'loading' : s.status === 'playing' ? 'pause' : 'play'} size={50} /></button>
+          <button onClick={() => void s.next()} aria-label="Next track" className="grid h-16 w-16 place-items-center text-white transition active:scale-90"><SkipForward size={38} fill="currentColor" /></button>
         </div>
-        
+
+        <div className="mt-5 grid grid-cols-3 items-center">
+          <div>{isYT ? <button onClick={() => s.setCaptions(!s.captions)} aria-label="Captions" aria-pressed={s.captions} className={cx('grid h-10 w-10 place-items-center rounded-full transition active:scale-95', s.captions ? 'bg-white/25 text-white' : 'text-white/60')}><Captions size={20} /></button> : null}</div>
+          <div className="mx-auto flex items-center overflow-hidden rounded-full bg-white/15 backdrop-blur-xl">
+            <button onClick={s.toggleShuffle} aria-label="Shuffle" aria-pressed={s.shuffle} className={cx('grid h-10 w-12 place-items-center transition active:scale-95', s.shuffle ? 'bg-white/30 text-white' : 'text-white/70')}><Shuffle size={18} /></button>
+            <span className="h-5 w-px bg-white/25" />
+            <button onClick={s.cycleRepeat} aria-label={`Repeat: ${s.repeat}`} aria-pressed={s.repeat !== 'off'} className={cx('grid h-10 w-12 place-items-center transition active:scale-95', s.repeat !== 'off' ? 'bg-white/30 text-white' : 'text-white/70')}>{s.repeat === 'one' ? <Repeat1 size={18} /> : <Repeat size={18} />}</button>
+          </div>
+          <div className="flex justify-end"><button onClick={() => s.setQueueOpen(true)} aria-label="Open queue" className="grid h-10 w-10 place-items-center rounded-full text-white/70 transition active:scale-95"><ListMusic size={21} /></button></div>
+        </div>
       </div>
     </motion.div>
   )
