@@ -37,7 +37,7 @@ export default function Leaderboard() {
 
   return (
     <div>
-      <PageHeader title="Leaderboard" subtitle="Your personal ladder. Rankings against other people would need an online service — see the note below." />
+      <PageHeader title="Leaderboard" />
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
           <div className="mb-4 flex items-center gap-2"><Crown className="text-accent" size={20} /><h2 className="text-xl font-semibold">Personal records</h2></div>

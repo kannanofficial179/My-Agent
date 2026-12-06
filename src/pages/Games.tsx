@@ -53,7 +53,7 @@ export default function Games() {
 
   return (
     <div>
-      <PageHeader title="Games & Analysis" subtitle="Every game is saved on this device. Reopen, replay, continue, analyse, export or delete."
+      <PageHeader title="Games & Analysis"
         actions={<>
           <Button onClick={() => setImportOpen(true)} icon={<Upload size={16} />}>Import PGN</Button>
           <Button disabled={!games?.length} onClick={async () => downloadText('hobbay-games.pgn', await exportAllPgn(), 'application/x-chess-pgn')} icon={<Download size={16} />}>Export all PGN</Button>

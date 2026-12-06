@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { Track } from '@/db/types'
 import * as lib from '@/music/library'
 import { usePlayer } from '@/music/player'
+import { useSleep } from '@/music/sleep'
 import { expandPlaylist } from '@/music/backends'
 import { parseYouTubeUrl } from '@/music/youtube'
 import { defineAction, fail, ok } from './types'
@@ -69,7 +70,7 @@ export const resumeMusic = defineAction({
   },
   verify: () => now().status === 'playing' || now().status === 'loading' || now().status === 'paused',
 })
-export const stopMusic = defineAction({ name: 'stopMusic', group: 'music', risk: 'low', description: 'Stop the music and clear the queue.', schema: z.object({}), async run() { now().stop(); return ok('Music stopped.') }, verify: () => now().status === 'idle' })
+export const stopMusic = defineAction({ name: 'stopMusic', group: 'music', risk: 'low', description: 'Stop the music and clear the queue.', schema: z.object({}), async run() { now().stop(); const had = useSleep.getState().cancel(); return ok(had ? 'Music stopped, and the sleep timer is cancelled.' : 'Music stopped.') }, verify: () => now().status === 'idle' })
 export const nextTrack = defineAction({
   name: 'nextTrack', group: 'music', risk: 'low', description: 'Skip to the next track.', schema: z.object({}),
   async run() { if (!now().queue.length) return fail('Nothing is queued.'); await now().next(); const c = now().current(); return ok(c ? `Next: ${cut(c.title, 50)}.` : 'That was the last track.') },

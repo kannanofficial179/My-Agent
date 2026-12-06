@@ -45,7 +45,7 @@ export default function Versus() {
 
   return (
     <div>
-      <PageHeader title="Human Multiplayer" subtitle="Play a friend on this device, or (optionally, later) online." />
+      <PageHeader title="Human Multiplayer" />
       <div className="grid gap-6 lg:grid-cols-2">
         <Card className="space-y-5">
           <div className="flex items-center gap-2"><Users className="text-accent" size={20} /><h2 className="text-xl font-semibold">Pass &amp; Play</h2><Badge tone="good">Works offline</Badge></div>

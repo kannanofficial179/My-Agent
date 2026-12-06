@@ -260,7 +260,7 @@ export default function Puzzles() {
 
   return (
     <div>
-      <PageHeader title="Puzzle Arena" subtitle={`${PUZZLES.length} engine-verified puzzles that work completely offline. Difficulty ratings are estimates.`}
+      <PageHeader title="Puzzle Arena"
         actions={<Segmented value={mode} onChange={(m) => setMode(m)} label="Mode" options={[{ value: 'train', label: <span className="flex items-center gap-1"><Target size={14} />Train</span> }, { value: 'daily', label: <span className="flex items-center gap-1"><CalendarDays size={14} />Daily</span> }, { value: 'rush', label: <span className="flex items-center gap-1"><Timer size={14} />Timed</span> }]} />} />
       <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat label="Puzzle rating" value={profile!.puzzleRating} tone="gold" sub="Local estimate" />

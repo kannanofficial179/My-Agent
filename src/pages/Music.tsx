@@ -9,6 +9,7 @@ import { extractLinks, fetchLinkMeta, parseYouTubeUrl, videoRef, type YouTubeRef
 import { expandPlaylist } from '@/music/backends'
 import { Artwork, TrackMeta, fmt, useLibrary, useOnline } from '@/music/ui/parts'
 import { useEffect } from 'react'
+import { DjPanel } from '@/music/ui/DjPanel'
 
 type Tab = 'library' | 'playlists' | 'search' | 'favourites'
 
@@ -248,6 +249,7 @@ export default function Music() {
           <div className="space-y-4"><Empty icon={<Music2 size={28} />} title="Your library is empty">Tap “Add song link”, paste a link, and the song name is filled in for you.</Empty></div>
         ) : (
           <>
+            <DjPanel />
             <div className="mb-6 flex gap-2"><Button variant="primary" onClick={() => playAll(false)} icon={<Play size={15} fill="currentColor" />}>Play all</Button><Button onClick={() => playAll(true)} icon={<Shuffle size={15} />}>Shuffle</Button></div>
             {recentP.length > 0 && <Section title="Recently played"><TrackList tracks={recentP} onMenu={(t) => setMenu({ t })} /></Section>}
             <Section title="Recently added"><TrackList tracks={recentA} onMenu={(t) => setMenu({ t })} /></Section>

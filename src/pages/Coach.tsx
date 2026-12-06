@@ -172,7 +172,7 @@ export default function Coach() {
 
   return (
     <div>
-      <PageHeader title="AI Coach" subtitle="An offline coach: Stockfish supplies the facts, a rules-based engine turns them into explanations. No internet, no guessing."
+      <PageHeader title="AI Coach"
         actions={<><Badge tone="good">Runs offline</Badge><Badge tone="muted">{audience === 'beginner' ? <><Baby size={12} />Simple</> : <><Brain size={12} />Advanced</>}</Badge></>} />
       <div className="grid gap-6 xl:grid-cols-[minmax(0,560px)_1fr]">
         <div className="board-fit mx-auto w-full space-y-3">

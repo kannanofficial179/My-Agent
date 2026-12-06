@@ -43,7 +43,7 @@ export default function Hub() {
 
   return (
     <div>
-      <PageHeader title="Games" subtitle="Chess is the main event — and a whole academy of logic, memory and number games sits beside it. Everything works offline and saves automatically." />
+      <PageHeader title="Games" />
       <ReminderBanner />
       <div className="hide-scrollbar mb-5 max-w-full overflow-x-auto"><div className="flex w-max items-center gap-1.5" role="group" aria-label="Chess pages"><span className="mr-1 text-[12px] font-medium text-muted">Chess</span>{[['/play', 'Play vs AI'], ['/versus', 'Pass & Play'], ['/puzzles', 'Puzzles'], ['/openings', 'Openings'], ['/learn', 'Lessons'], ['/coach', 'AI Coach'], ['/games', 'History']].map(([to, l]) => <Link key={to} to={to} className="tint t-chess rounded-full px-3.5 py-1.5 text-[13px] font-medium">{l}</Link>)}</div></div>
       {lastGame && (

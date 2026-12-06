@@ -80,7 +80,7 @@ export default function Settings() {
 
   return (
     <div className="mx-auto max-w-4xl">
-      <PageHeader title="Settings" subtitle="Preferences are saved on this device." actions={<button onClick={() => set({ theme: s.theme === 'dark' ? 'light' : 'dark' })} aria-label="Toggle theme" className="grid h-10 w-10 place-items-center rounded-full bg-surface-2 text-muted transition hover:text-ink">{s.theme === 'dark' ? <Sun size={18} strokeWidth={1.75} /> : <Moon size={18} strokeWidth={1.75} />}</button>} />
+      <PageHeader title="Settings" actions={<button onClick={() => set({ theme: s.theme === 'dark' ? 'light' : 'dark' })} aria-label="Toggle theme" className="grid h-10 w-10 place-items-center rounded-full bg-surface-2 text-muted transition hover:text-ink">{s.theme === 'dark' ? <Sun size={18} strokeWidth={1.75} /> : <Moon size={18} strokeWidth={1.75} />}</button>} />
       <div className="space-y-6">
         <Card className="divide-y divide-line">
           <h2 className="pb-3 text-xl font-semibold">Appearance &amp; board</h2>

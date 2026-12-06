@@ -36,7 +36,7 @@ export default function Notes() {
 
   return (
     <div>
-      <PageHeader title="Notes" subtitle="Everything is saved on this device as you type." actions={<Button variant="primary" onClick={create} icon={<Plus size={16} />}>New note</Button>} />
+      <PageHeader title="Notes" actions={<Button variant="primary" onClick={create} icon={<Plus size={16} />}>New note</Button>} />
       <div className="grid gap-5 lg:grid-cols-[320px_1fr]">
         <div className={cx('space-y-3', sel && 'hidden lg:block')}>
           <div className="relative"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search notes" aria-label="Search notes" className="h-10 w-full rounded-xl border border-line bg-surface-2 pl-9 pr-3 text-sm outline-none focus:border-accent" /></div>

@@ -19,7 +19,7 @@ export default function Profile() {
   const lv = levelFromXp(p.xp)
   return (
     <div>
-      <PageHeader title="Profile" subtitle="Your local profile. It lives only in this browser — there is no account." />
+      <PageHeader title="Profile" />
       <Card className="mb-6 flex flex-wrap items-center gap-5">
         <div className="grid h-20 w-20 place-items-center rounded-full text-3xl font-semibold text-white" style={{ background: p.color }}>{p.name[0]?.toUpperCase()}</div>
         <div className="min-w-0 flex-1">

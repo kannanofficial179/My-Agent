@@ -21,7 +21,6 @@ export function UpdateCard() {
             <div className="text-[64px] font-semibold leading-none tracking-tight tabular-nums">{prog.pct}<span className="text-[28px] text-muted">%</span></div>
             <div className="mt-5 h-2 overflow-hidden rounded-full bg-ink/10" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={prog.pct}><div className="h-full rounded-full bg-accent transition-[width] duration-300 ease-out" style={{ width: `${prog.pct}%` }} /></div>
             <p className="mt-4 text-sm text-muted" role="status">{prog.label}…</p>
-            <p className="mt-1 text-xs text-muted">Your data stays on this device.</p>
           </div>
         </div>
       )}

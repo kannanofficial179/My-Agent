@@ -48,7 +48,7 @@ export default function ProgressPage() {
   const mins = useMemo(() => focusMinutesByDay(focus, today, 14), [focus, today])
   return (
     <div className="space-y-12">
-      <PageHeader actions={<Notifications />} title="Progress" subtitle="Productivity and brain-training analytics, all computed from data on this device. Scores from different games are kept separate and never combined into an intelligence score." />
+      <PageHeader actions={<Notifications />} title="Progress" />
 
       <section aria-labelledby="prod-h" className="space-y-5">
         <h2 id="prod-h" className="text-[22px] font-semibold tracking-tight">Productivity</h2>

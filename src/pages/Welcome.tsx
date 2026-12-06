@@ -8,12 +8,12 @@ import { Button, Card } from '@/components/ui'
 const COLORS = ['#8a6d3b', '#5b8667', '#6b7f99', '#a1676a', '#7c6f8f', '#3a3b3f']
 
 const FEATURES = [
-  { icon: Cpu, title: 'Stockfish, on your device', text: 'Eight difficulty levels and six personalities. The engine runs locally in WebAssembly.' },
+  { icon: Cpu, title: 'Stockfish, on your device', text: 'Eight difficulty levels and six personalities, ready whenever you are.' },
   { icon: WifiOff, title: 'Works fully offline', text: 'After the first load everything is cached — play, puzzles, coaching and analysis need no internet.' },
   { icon: LineChart, title: 'Engine-grounded analysis', text: 'Every evaluation and move label comes from real engine search, never invented.' },
   { icon: Puzzle, title: 'Verified puzzles', text: 'Each puzzle was checked by deep engine search for a forced, legal solution.' },
   { icon: Brain, title: 'Brain training', text: 'Visualisation, calculation, memory and decision drills built from real positions.' },
-  { icon: ShieldCheck, title: 'Your data stays yours', text: 'Saved in your browser’s IndexedDB. Export or restore a backup any time.' },
+  { icon: ShieldCheck, title: 'Your data stays yours', text: 'Export or restore a backup any time.' },
 ]
 
 export default function Welcome() {

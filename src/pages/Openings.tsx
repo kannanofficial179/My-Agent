@@ -165,7 +165,7 @@ export default function Openings() {
 
   return (
     <div>
-      <PageHeader title="Opening Explorer" subtitle="Ten essential openings: ideas, plans, traps and an interactive practice mode. All lines are legality-checked and stored offline." />
+      <PageHeader title="Opening Explorer" />
       <div className="grid gap-6 lg:grid-cols-[280px_1fr]">
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1 lg:self-start">
           {OPENINGS.map((o) => {

@@ -32,6 +32,8 @@ interface PlayerState {
   prev: () => Promise<void>
   seek: (ms: number) => void
   setVolume: (v: number) => void
+  /** Temporary output level (0–1) on top of the volume — used for fade-outs. Not saved. */
+  setGain: (g: number) => void
   toggleShuffle: () => void
   cycleRepeat: () => void
   enqueue: (t: Track, playNext?: boolean) => void
@@ -67,6 +69,10 @@ const playable = (t: Track) => t.kind === 'local' || online()
 // What the listener last asked for. A pause that the phone/browser forces when the screen turns off is NOT a user pause,
 // so while the user wants music we quietly press play again (a couple of tries) instead of letting the song die.
 let intent: 'play' | 'pause' = 'pause'
+let gain = 1
+/** Lets the sleep timer end the session when a song or the queue finishes (return true to stop instead of advancing). */
+let advanceGuard: ((index: number, length: number) => boolean) | null = null
+export const setAdvanceGuard = (fn: typeof advanceGuard) => { advanceGuard = fn }
 let hiddenAt = 0; let resumeTries = 0; let resumeWindow = 0
 if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.hidden) { hiddenAt = Date.now(); resumeTries = 0 } else hiddenAt = 0 })
 const recentlyHidden = () => typeof document !== 'undefined' && (document.hidden || (hiddenAt > 0 && Date.now() - hiddenAt < 2500))
@@ -114,11 +120,12 @@ export const usePlayer = create<PlayerState>((set, get) => {
   }
   const backendFor = (kind: 'local' | 'youtube') => {
     if (active && active.kind !== kind) { active.pause(); if (active.kind === 'youtube') active.release(), delete backends.youtube }
-    const b = (backends[kind] ??= factories[kind](handlers)); b.setVolume(get().volume); active = b; return b
+    const b = (backends[kind] ??= factories[kind](handlers)); b.setVolume(get().volume * gain); active = b; return b
   }
 
   async function onEnded() {
     const { repeat, index, queue } = get()
+    if (advanceGuard?.(index, queue.length)) { intent = 'pause'; set({ status: 'paused', position: 0 }); active?.seek(0); syncMediaSession(); return }
     if (repeat === 'one') { active?.seek(0); await active?.play(); return }
     if (index + 1 < queue.length || repeat === 'all') await get().next()
     else { set({ status: 'paused', position: 0 }); active?.seek(0); syncMediaSession() }
@@ -205,7 +212,8 @@ export const usePlayer = create<PlayerState>((set, get) => {
       await startAt(index > 0 ? index - 1 : queue.length - 1, -1)
     },
     seek(ms) { const d = get().duration; const t = Math.max(0, d ? Math.min(ms, d) : ms); active?.seek(t); set({ position: t }) },
-    setVolume(v) { const x = Math.min(1, Math.max(0, v)); active?.setVolume(x); try { localStorage.setItem(VOL_KEY, String(x)) } catch { /* */ } set({ volume: x }) },
+    setGain(g) { gain = Math.min(1, Math.max(0, g)); active?.setVolume(get().volume * gain) },
+    setVolume(v) { const x = Math.min(1, Math.max(0, v)); active?.setVolume(x * gain); try { localStorage.setItem(VOL_KEY, String(x)) } catch { /* */ } set({ volume: x }) },
     toggleShuffle() {
       const { shuffle, queue, index } = get(); const cur = queue[index]
       if (!shuffle) { originalOrder = queue.map((t) => t.id); const rest = shuffled(queue.filter((_, i) => i !== index)); set({ shuffle: true, queue: cur ? [cur, ...rest] : rest, index: cur ? 0 : -1 }) }

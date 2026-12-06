@@ -18,7 +18,7 @@ export default function Calendar() {
   const move = (d: number) => setCursor((c) => { const x = new Date(c.y, c.m + d, 1); return { y: x.getFullYear(), m: x.getMonth() } })
   return (
     <div>
-      <PageHeader title="Calendar" subtitle="Events, task deadlines and reminders in one place." actions={<Button variant="primary" onClick={() => setEdit('new')} icon={<Plus size={16} />}>New event</Button>} />
+      <PageHeader title="Calendar" actions={<Button variant="primary" onClick={() => setEdit('new')} icon={<Plus size={16} />}>New event</Button>} />
       <div className="grid gap-5 lg:grid-cols-[1.4fr_1fr]">
         <Card className="p-6">
           <div className="mb-4 flex items-center justify-between"><h2 className="text-lg font-semibold">{new Date(cursor.y, cursor.m, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</h2>

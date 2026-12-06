@@ -1,0 +1,191 @@
+import { z } from 'zod'
+import type { Track } from '@/db/types'
+import * as lib from '@/music/library'
+import { usePlayer } from '@/music/player'
+import { useSleep, fmtRemaining } from '@/music/sleep'
+import { MODE_LIST, buildQueue, classifyMood, modeLabel, trackLanguage, type Mode, type Lang, LANGS } from '@/music/mood'
+import { getDj, setDj } from '@/music/dj'
+import { defineAction, fail, ok } from './types'
+import { cut } from './util'
+
+const P = () => usePlayer.getState()
+const online = () => (typeof navigator === 'undefined' ? true : navigator.onLine !== false)
+const line = (t: Track) => `${t.title}${t.artist ? ` — ${t.artist}` : ''}`
+const mode = z.enum(MODE_LIST as [Mode, ...Mode[]]); const language = z.enum(LANGS as [Lang, ...Lang[]])
+const card = (title: string, lines: string[], tone: 'ok' | 'warn' | 'info' = 'ok') => ({ kind: 'music', title, lines, link: '/music', tone })
+
+/** Real, playable tracks only: offline, streamed songs are left out (and counted). */
+async function candidates() { const all = await lib.listTracks(); const can = all.filter((t) => t.kind === 'local' || online()); return { all, can, offlineSkipped: all.length - can.length } }
+async function plan(p: { mode: Mode; language?: Lang; count?: number; boost?: 'energetic' | 'calmer'; exclude?: string[] }) {
+  const { all, can, offlineSkipped } = await candidates()
+  const history = (await lib.listHistory(100)).map((h) => ({ trackId: h.trackId, at: h.at }))
+  return { all, offlineSkipped, plan: buildQueue(can, { mode: p.mode, language: p.language, limit: p.count ?? 20, boost: p.boost, history, exclude: p.exclude }) }
+}
+const noMatch = (m: Mode, lang: Lang | undefined, n: number, alts: Track[], total: number) =>
+  `I found ${n === 0 ? 'no' : `only ${n}`} ${lang ? `${lang} ` : ''}${modeLabel(m)} song${n === 1 ? '' : 's'} in your library of ${total}. Mood is estimated from titles and artists, so nothing is guessed beyond that.${alts.length ? ` I can play your most-played songs instead: ${alts.slice(0, 3).map((t) => cut(t.title, 28)).join(', ')}.` : ''}`
+
+export const analyseAvailableTracks = defineAction({
+  name: 'analyseAvailableTracks', group: 'music', risk: 'low', description: 'Count the songs in your library that fit each mood (estimated from titles, artists and language — audio is not analysed).', schema: z.object({}),
+  async run() {
+    const all = await lib.listTracks(); if (!all.length) return fail('Your music library is empty. Add songs in Music first.')
+    const tally = new Map<Mode, number>(); for (const t of all) for (const c of classifyMood(t).slice(0, 2)) tally.set(c.mode, (tally.get(c.mode) ?? 0) + 1)
+    const lines = [...tally].sort((a, b) => b[1] - a[1]).map(([m, n]) => `${modeLabel(m)}: ${n}`)
+    return ok(`Your library has ${all.length} songs. Estimated moods (from titles/artists): ${lines.join(', ') || 'no clear mood words found'}.`, { data: { total: all.length, moods: Object.fromEntries(tally) }, card: card('Library moods', lines.length ? lines : ['No mood words found in your titles'], 'info') })
+  },
+})
+export const classifyMusicMood = defineAction({
+  name: 'classifyMusicMood', group: 'music', risk: 'low', description: 'Estimate the mood of a song (the playing one, or found by name).', schema: z.object({ query: z.string().optional() }),
+  async run(p) {
+    const t = p.query ? lib.searchTracks(await lib.listTracks(), p.query)[0] : P().current(); if (!t) return fail(p.query ? `I couldn’t find “${p.query}” in your library.` : 'Nothing is playing.')
+    const m = classifyMood(t).slice(0, 3); const lang = trackLanguage(t)
+    return ok(m.length ? `“${cut(t.title, 40)}” looks like ${m.map((x) => modeLabel(x.mode)).join(' / ')}${lang ? ` (${lang})` : ''} — estimated from its title/artist, not measured from the audio.` : `I can’t tell the mood of “${cut(t.title, 40)}” from its title or artist, and I don’t analyse the audio.`, { data: { id: t.id, moods: m } })
+  },
+})
+export const searchMusicLibrary = defineAction({
+  name: 'searchMusicLibrary', group: 'music', risk: 'low', description: 'Search your music library by title, artist or album.', schema: z.object({ query: z.string().min(1) }),
+  async run(p) { const t = lib.searchTracks(await lib.listTracks(), p.query).slice(0, 8); return t.length ? ok(`Found ${t.length}: ${t.map((x) => cut(x.title, 28)).join(', ')}.`, { data: { ids: t.map((x) => x.id) } }) : fail(`Nothing in your library matches “${p.query}”.`) },
+})
+
+export const generateMusicQueue = defineAction({
+  name: 'generateMusicQueue', group: 'music', risk: 'low', description: 'Build a queue for a mood from the songs really in your library; optionally start it.',
+  schema: z.object({ mode, language: language.optional(), count: z.number().int().min(1).max(100).optional(), boost: z.enum(['energetic', 'calmer']).optional(), play: z.boolean().default(true), add: z.boolean().default(false), keepCurrent: z.boolean().default(false) }),
+  async run(p) {
+    const { all, plan: q, offlineSkipped } = await plan(p)
+    if (!all.length) return fail('Your music library is empty. Open Music and add songs first.')
+    if (!q.matched) return fail(noMatch(p.mode, p.language, 0, q.alternatives, all.length), { data: { alternatives: q.alternatives.map((t) => t.id) } })
+    const s = P()
+    if (p.add && s.queue.length) {                                               // "innum 5 mass songs add pannu": only songs not already queued
+      const have = new Set(s.queue.map((t) => t.id)); const fresh = q.tracks.filter((t) => !have.has(t.id)).slice(0, p.count ?? 5)
+      if (!fresh.length) return fail('Everything that fits is already in your queue.')
+      fresh.forEach((t) => P().enqueue(t)); setDj({ mode: p.mode, language: p.language, boost: p.boost, startedAt: Date.now() })
+      return ok(`Added ${fresh.length} ${modeLabel(p.mode)} song${fresh.length === 1 ? '' : 's'} to the queue.`, { data: { count: fresh.length, ids: fresh.map((t) => t.id) }, card: card('Added to queue', fresh.map(line)) })
+    }
+    if (!p.play) return ok(`Prepared ${q.matched} ${modeLabel(p.mode)} songs (not started).`, { data: { count: q.matched, ids: q.tracks.map((t) => t.id) }, card: card(`${modeLabel(p.mode)} queue`, q.tracks.slice(0, 6).map(line), 'info') })
+    const playing = s.status === 'playing' && !!s.current()
+    if (p.keepCurrent && playing) {                                              // change the mood without restarting the current song
+      const cur = s.current()!; s.clearQueue(); q.tracks.filter((t) => t.id !== cur.id).forEach((t) => P().enqueue(t))
+    } else await s.playTracks(q.tracks, 0, { shuffle: false })
+    const st = P(); if (st.status === 'error') return fail(st.error ?? 'I couldn’t start playback.')
+    setDj({ mode: p.mode, language: p.language, boost: p.boost, startedAt: Date.now() })
+    const short = q.matched < 5 ? ` Only ${q.matched} matched in your library${q.alternatives.length ? '; I can add your favourites to fill the gap' : ''}.` : ''
+    return ok(`${modeLabel(p.mode)} queue ready: ${q.matched} songs from your library${st.current() ? `, starting with ${cut(st.current()!.title, 36)}` : ''}.${short}${offlineSkipped ? ` (${offlineSkipped} streamed song${offlineSkipped === 1 ? '' : 's'} skipped — you’re offline.)` : ''}`,
+      { data: { count: q.matched, ids: q.tracks.map((t) => t.id), estimated: true }, card: card(`${modeLabel(p.mode)} mode`, q.tracks.slice(0, 5).map(line)) })
+  },
+  verify: (p, r) => !p.play || p.add || (['playing', 'loading', 'paused'].includes(P().status) && P().queue.length >= 1) || !(r.data as { count: number })?.count,
+})
+export const setMusicMood = defineAction({
+  name: 'setMusicMood', group: 'music', risk: 'low', description: 'Switch the running music session to another mood, or make it more energetic / calmer, without restarting the current song.',
+  schema: z.object({ mode: mode.optional(), boost: z.enum(['energetic', 'calmer']).optional(), language: language.optional() }),
+  async run(p) {
+    const cur = getDj(); const m = p.mode ?? cur?.mode
+    if (!m) return fail('There’s no music session to adjust yet. Tell me a mood first, like “mass songs podu”.')
+    const keep = P().status === 'playing'
+    const r = await generateMusicQueue.run({ mode: m, language: p.language ?? cur?.language, boost: p.boost ?? cur?.boost, play: true, add: false, keepCurrent: keep })
+    return r.ok ? { ...r, message: p.boost ? `Okay — upcoming songs are now ${p.boost === 'energetic' ? 'more energetic' : 'calmer'}${keep ? '; the current song keeps playing' : ''}.` : r.message } : r
+  },
+})
+
+export const getUpcomingTracks = defineAction({
+  name: 'getUpcomingTracks', group: 'music', risk: 'low', description: 'The songs queued after the current one.', schema: z.object({ count: z.number().int().min(1).max(30).default(5) }),
+  async run(p) { const s = P(); const up = s.queue.slice(s.index + 1, s.index + 1 + p.count); return up.length ? ok(`Up next: ${up.map((t) => cut(t.title, 30)).join(' → ')}.`, { data: { ids: up.map((t) => t.id) }, card: card('Up next', up.map(line), 'info') }) : ok(s.queue.length ? 'The current song is the last one in the queue.' : 'The queue is empty.', { data: { ids: [] } }) },
+})
+export const removeFromQueue = defineAction({
+  name: 'removeFromQueue', group: 'music', risk: 'normal', description: 'Remove a song from the queue (the current one if no position is given).', schema: z.object({ position: z.number().int().min(1).optional() }),
+  async run(p) {
+    const s = P(); if (!s.queue.length) return fail('The queue is empty.')
+    const i = p.position ? s.index + p.position : s.index; const t = s.queue[i]; if (!t) return fail('There’s no song at that position.')
+    const was = s.queue.length
+    if (i === s.index) {                                                         // the playing song: move on first, then take it out
+      if (s.index + 1 < s.queue.length) await s.next(); else { s.stop(); return ok(`Removed “${cut(t.title, 40)}” — it was the last song, so the music stopped.`, { data: { id: t.id, before: was } }) }
+    }
+    P().removeFromQueue(P().queue.findIndex((x) => x.id === t.id))
+    return ok(`Removed “${cut(t.title, 40)}” from the queue.`, { data: { id: t.id, before: was } })
+  },
+  verify: (_p, r) => !P().queue.some((x) => x.id === (r.data as { id: string }).id),
+})
+export const addToQueue = defineAction({
+  name: 'addToQueue', group: 'music', risk: 'low', description: 'Add a song from your library to the queue (optionally next).', schema: z.object({ query: z.string().min(1), next: z.boolean().default(false) }),
+  async run(p) {
+    const t = lib.searchTracks(await lib.listTracks(), p.query)[0]; if (!t) return fail(`I couldn’t find “${p.query}” in your library.`)
+    if (P().queue.some((x) => x.id === t.id)) return fail(`“${cut(t.title, 40)}” is already in the queue.`)
+    if (t.kind === 'youtube' && !online()) return fail('That song needs internet and you’re offline.')
+    P().enqueue(t, p.next); return ok(`${p.next ? 'Playing next' : 'Added to the queue'}: ${cut(t.title, 40)}.`, { data: { id: t.id } })
+  },
+  verify: (_p, r) => P().queue.some((t) => t.id === (r.data as { id: string }).id),
+})
+export const reorderQueue = defineAction({
+  name: 'reorderQueue', group: 'music', risk: 'normal', description: 'Move an upcoming song to a new place in the queue.', schema: z.object({ from: z.number().int().min(1), to: z.number().int().min(1) }),
+  async run(p) { const s = P(); const a = s.index + p.from, b = s.index + p.to; if (!s.queue[a] || !s.queue[b]) return fail('Those positions aren’t in the queue.'); const id = s.queue[a].id; s.moveInQueue(a, b); return ok('Moved it in the queue.', { data: { id, at: b } }) },
+  verify: (_p, r) => P().queue[(r.data as { at: number }).at]?.id === (r.data as { id: string }).id,
+})
+export const shuffleQueue = defineAction({
+  name: 'shuffleQueue', group: 'music', risk: 'low', description: 'Turn shuffle on or off.', schema: z.object({ on: z.boolean().default(true) }),
+  async run(p) { if (P().shuffle !== p.on) P().toggleShuffle(); return ok(`Shuffle is ${P().shuffle ? 'on' : 'off'}.`) }, verify: (p) => P().shuffle === p.on,
+})
+export const repeatQueue = defineAction({
+  name: 'repeatQueue', group: 'music', risk: 'low', description: 'Set repeat: off, all, or one.', schema: z.object({ mode: z.enum(['off', 'all', 'one']) }),
+  async run(p) { for (let i = 0; i < 3 && P().repeat !== p.mode; i++) P().cycleRepeat(); return ok(p.mode === 'one' ? 'Repeating this song.' : p.mode === 'all' ? 'Repeating the whole queue.' : 'Repeat is off.') }, verify: (p) => P().repeat === p.mode,
+})
+export const seekTrack = defineAction({
+  name: 'seekTrack', group: 'music', risk: 'low', description: 'Jump to a position (seconds) in the current song.', schema: z.object({ seconds: z.number().min(0) }),
+  async run(p) { if (!P().current()) return fail('Nothing is playing.'); P().seek(p.seconds * 1000); return ok(`Jumped to ${Math.floor(p.seconds / 60)}:${String(Math.floor(p.seconds % 60)).padStart(2, '0')}.`) },
+})
+export const getCurrentTrack = defineAction({
+  name: 'getCurrentTrack', group: 'music', risk: 'low', description: 'The song that is loaded right now.', schema: z.object({}),
+  async run() { const c = P().current(); return c ? ok(line(c), { data: { id: c.id } }) : ok('Nothing is loaded.') },
+})
+export const getPlaybackStatus = defineAction({
+  name: 'getPlaybackStatus', group: 'music', risk: 'low', description: 'Playback status: state, song, queue length, repeat/shuffle, sleep timer and mood session.', schema: z.object({}),
+  async run() {
+    const s = P(); const c = s.current(); const sl = useSleep.getState(); const rem = sl.remainingMs(); const dj = getDj()
+    const bits = [c ? `${s.status}: ${cut(c.title, 40)}` : 'nothing loaded', `${Math.max(0, s.queue.length - s.index - 1)} up next`, s.shuffle ? 'shuffle' : '', s.repeat !== 'off' ? `repeat ${s.repeat}` : '', rem !== null ? `sleep in ${fmtRemaining(rem)}` : sl.timer ? `sleep after ${sl.timer.kind === 'track' ? 'this song' : 'the queue'}` : '', dj ? `${modeLabel(dj.mode)} mode` : ''].filter(Boolean)
+    return ok(bits.join(' · '), { data: { status: s.status, trackId: c?.id, queue: s.queue.length, sleep: sl.timer, mode: dj?.mode } })
+  },
+})
+export const getListeningHistory = defineAction({
+  name: 'getListeningHistory', group: 'music', risk: 'low', description: 'Songs you played recently.', schema: z.object({ limit: z.number().int().min(1).max(30).default(8) }),
+  async run(p) { const h = await lib.listHistory(p.limit); return h.length ? ok(`Recently played: ${h.slice(0, 5).map((x) => cut(x.title, 26)).join(', ')}.`, { data: { count: h.length } }) : ok('You haven’t played anything yet.', { data: { count: 0 } }) },
+})
+export const addToFavourites = defineAction({
+  name: 'addToFavourites', group: 'music', risk: 'normal', description: 'Add the playing song (or one found by name) to favourites.', schema: z.object({ query: z.string().optional() }),
+  async run(p) { const t = p.query ? lib.searchTracks(await lib.listTracks(), p.query)[0] : P().current(); if (!t) return fail(p.query ? `I couldn’t find “${p.query}”.` : 'Nothing is playing.'); const n = await lib.toggleFavourite(t.id, true); if (!n) return fail('That song no longer exists.'); P().patchTrack(n); return ok(`Added “${cut(n.title, 40)}” to your favourites.`, { data: { id: n.id } }) },
+  verify: async (_p, r) => !!(await lib.getTrack((r.data as { id: string }).id))?.favourite,
+})
+export const createPlaylist = defineAction({
+  name: 'createPlaylist', group: 'music', risk: 'normal', description: 'Create a playlist, optionally filled with a mood from your library.', schema: z.object({ name: z.string().min(1).max(60), mode: mode.optional(), language: language.optional(), count: z.number().int().min(1).max(50).default(15) }),
+  async run(p) {
+    let ids: string[] = []
+    if (p.mode) { const { plan: q } = await plan({ mode: p.mode, language: p.language, count: p.count }); if (!q.matched) return fail(noMatch(p.mode, p.language, 0, q.alternatives, 0)); ids = q.tracks.map((t) => t.id) }
+    const r = await lib.createPlaylist(p.name, ids); if (!('value' in r) || !r.value) return fail(('error' in r && (r as { error?: string }).error) || 'I couldn’t create that playlist.')
+    return ok(`Created playlist “${p.name}”${ids.length ? ` with ${ids.length} songs` : ''}.`, { data: { id: (r.value as { id: string }).id, count: ids.length } })
+  },
+})
+
+// ------------------------------------------------------------------------------------------------------------ sleep timer
+const clockMs = (h: number, m: number) => { const d = new Date(); d.setHours(h, m, 0, 0); if (d.getTime() <= Date.now() + 30_000) d.setDate(d.getDate() + 1); return d.getTime() }
+export const startSleepTimer = defineAction({
+  name: 'startSleepTimer', group: 'music', risk: 'low', description: 'Stop the music after N minutes, at a clock time, after this song, or after the queue. Fades out first. Replaces any existing timer.',
+  schema: z.object({ kind: z.enum(['time', 'track', 'queue']).default('time'), minutes: z.number().min(1).max(720).optional(), atHour: z.number().int().min(0).max(23).optional(), atMinute: z.number().int().min(0).max(59).optional() }),
+  async run(p) {
+    const sl = useSleep.getState()
+    if (p.kind === 'time') {
+      const endsAt = p.atHour !== undefined ? clockMs(p.atHour, p.atMinute ?? 0) : undefined; if (!endsAt && !p.minutes) return fail('How long should I keep playing — for example “30 minutes”?')
+      const t = sl.start('time', p.minutes, { endsAt }); const rem = fmtRemaining((t.endsAt ?? 0) - Date.now())
+      return ok(`Sleep timer set — music stops in ${rem}${endsAt ? ` (at ${new Date(endsAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })})` : ''} with a fade-out. It counts down even when paused.`, { data: { endsAt: t.endsAt }, card: card('Sleep timer', [`Stops in ${rem}`]) })
+    }
+    if (!P().current()) return fail(p.kind === 'track' ? 'Nothing is playing, so there is no song to stop after.' : 'Nothing is queued yet.')
+    sl.start(p.kind); return ok(p.kind === 'track' ? 'I’ll stop after this song.' : 'I’ll stop when the queue finishes.', { data: { kind: p.kind } })
+  },
+  verify: (p, r) => { const t = useSleep.getState().timer; return !!t && t.kind === p.kind && (p.kind !== 'time' || t.endsAt === (r.data as { endsAt?: number }).endsAt) },
+})
+export const extendSleepTimer = defineAction({
+  name: 'extendSleepTimer', group: 'music', risk: 'low', description: 'Add minutes to the existing sleep timer (never creates a second one).', schema: z.object({ minutes: z.number().min(1).max(720) }),
+  async run(p) { if (!useSleep.getState().timer) return fail('There’s no sleep timer running. Say “30 minutes la stop pannidu” to start one.'); const t = useSleep.getState().extend(p.minutes); return t ? ok(`Timer extended by ${p.minutes} min — ${fmtRemaining((t.endsAt ?? 0) - Date.now())} left.`, { data: { endsAt: t.endsAt } }) : fail('I couldn’t extend the timer.') },
+  verify: (_p, r) => useSleep.getState().timer?.endsAt === (r.data as { endsAt?: number }).endsAt,
+})
+export const cancelSleepTimer = defineAction({
+  name: 'cancelSleepTimer', group: 'music', risk: 'low', description: 'Cancel the sleep timer.', schema: z.object({}),
+  async run() { return useSleep.getState().cancel() ? ok('Sleep timer cancelled.') : fail('There’s no sleep timer running.') }, verify: () => !useSleep.getState().timer,
+})
+
+export const MUSIC_DJ_ACTIONS = [analyseAvailableTracks, classifyMusicMood, searchMusicLibrary, generateMusicQueue, setMusicMood, getUpcomingTracks, removeFromQueue, addToQueue, reorderQueue, shuffleQueue, repeatQueue, seekTrack, getCurrentTrack, getPlaybackStatus, getListeningHistory, addToFavourites, createPlaylist, startSleepTimer, extendSleepTimer, cancelSleepTimer]

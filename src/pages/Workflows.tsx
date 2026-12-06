@@ -98,7 +98,7 @@ export default function Workflows() {
   const Group = ({ title, n, children }: { title: string; n?: number; children: React.ReactNode }) => <section className="mb-8"><h2 className="mb-3 text-[17px] font-semibold tracking-tight">{title}{n !== undefined && <span className="ml-2 text-[13px] font-normal text-muted">{n}</span>}</h2>{children}</section>
   return (
     <div className="mx-auto max-w-3xl">
-      <PageHeader title="Automations" subtitle="Workflows run on this device while the app is open. Scheduled ones catch up when you open the app (within a few hours)." actions={<Button variant="primary" icon={<Bot size={15} />} onClick={() => window.dispatchEvent(new Event('open-assistant'))}>Create with assistant</Button>} />
+      <PageHeader title="Automations" actions={<Button variant="primary" icon={<Bot size={15} />} onClick={() => window.dispatchEvent(new Event('open-assistant'))}>Create with assistant</Button>} />
       {!loaded ? null : !workflows.length && !runs.length ? (
         <Empty icon={<Zap size={28} />} title="No automations yet">Open the assistant and say something like “Every morning at 8 show my tasks”, “If I win, increase the AI difficulty” or “When I finish a chess game, analyse it and create a training task”.</Empty>
       ) : (

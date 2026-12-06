@@ -97,7 +97,7 @@ export default function Learn() {
 
   return (
     <div>
-      <PageHeader title="Learning Center" subtitle="Short interactive lessons that go from the rules to endgames. Every exercise is checked by the chess rules engine." />
+      <PageHeader title="Learning Center" />
       <Card className="mb-6 flex items-center gap-4"><GraduationCap className="text-accent" size={28} /><div className="flex-1"><div className="flex justify-between text-sm"><span>Course progress</span><span className="tabular-nums text-muted">{doneCount}/{LESSONS.length}</span></div><Progress tone="gold" className="mt-2" value={(doneCount / LESSONS.length) * 100} /></div></Card>
       {groups.map(({ lv, items }) => (
         <section key={lv} className="mb-8"><h2 className="mb-3 text-sm font-semibold text-muted">{lv}</h2>

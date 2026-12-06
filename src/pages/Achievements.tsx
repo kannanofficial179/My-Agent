@@ -16,7 +16,7 @@ export default function Achievements() {
   const got = ACHIEVEMENTS.filter((a) => ids.includes(a.id)).length
   return (
     <div>
-      <PageHeader title="Achievements" subtitle="Badges reward consistent learning — practising, reviewing and exploring — not only winning." />
+      <PageHeader title="Achievements" />
       <Card className="mb-6"><div className="flex justify-between text-sm"><span>Unlocked</span><b className="tabular-nums">{got} / {ACHIEVEMENTS.length}</b></div><Progress tone="gold" className="mt-2" value={(got / ACHIEVEMENTS.length) * 100} /></Card>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {ACHIEVEMENTS.map((a) => {

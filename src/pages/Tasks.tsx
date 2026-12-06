@@ -25,7 +25,7 @@ export default function Tasks() {
 
   return (
     <div>
-      <PageHeader title="Tasks" subtitle="Plan your day, track deadlines and tick things off." actions={<Button variant="primary" onClick={() => setEditing('new')} icon={<Plus size={16} />}>New task</Button>} />
+      <PageHeader title="Tasks" actions={<Button variant="primary" onClick={() => setEditing('new')} icon={<Plus size={16} />}>New task</Button>} />
       <Card className="mb-5 flex flex-wrap items-center gap-3 p-4">
         <div className="relative min-w-48 flex-1"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search tasks" aria-label="Search tasks" className="h-10 w-full rounded-xl border border-line bg-surface-2 pl-9 pr-3 text-sm outline-none focus:border-accent" /></div>
         <div className="overflow-x-auto"><Segmented value={filter} onChange={setFilter} label="Task filter" options={[{ value: 'today', label: `Today & overdue ${counts.today}` }, { value: 'upcoming', label: `Upcoming ${counts.upcoming}` }, { value: 'open', label: `All open ${counts.open}` }, { value: 'done', label: `Completed ${counts.done}` }]} /></div>

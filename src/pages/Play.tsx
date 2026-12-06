@@ -42,12 +42,12 @@ export default function Play() {
       if (game.status === 'active') void deleteGame(game.id)
       void start(c)
     }
-    return <><PageHeader title="Play vs AI" subtitle="Stockfish running locally in your browser." /><GameScreen key={game.id} initial={game} onNewGame={() => setGame(null)} onRematch={rematch} /></>
+    return <><PageHeader title="Play vs AI" /><GameScreen key={game.id} initial={game} onNewGame={() => setGame(null)} onRematch={rematch} /></>
   }
 
   return (
     <div>
-      <PageHeader title="AI Arena" subtitle="Choose an opponent. The engine runs entirely on your device — no internet needed." />
+      <PageHeader title="AI Arena" />
       {resume && (
         <Card className="mb-6 flex flex-wrap items-center justify-between gap-3 border-gold/30">
           <div><div className="font-medium">Unfinished game</div><div className="text-sm text-muted">vs {(resume.playerColor === 'w' ? resume.black : resume.white).name} · {resume.sans.length} moves played</div></div>

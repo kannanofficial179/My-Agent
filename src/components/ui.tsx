@@ -57,12 +57,15 @@ export function Stat({ label, value, sub, icon, tone }: { label: string; value: 
 
 export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
   return (
-    <div className="mb-8 flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <h1 className="text-[32px] font-semibold leading-tight tracking-tight sm:text-[36px]">{title}</h1>
-        {subtitle && <p className="mt-1.5 max-w-2xl text-[15px] text-muted">{subtitle}</p>}
+    <div className="mb-6 flex items-center justify-between gap-3">
+      <div className="flex min-w-0 items-center gap-3">
+        <span aria-hidden className="h-7 w-1.5 shrink-0 rounded-full bg-gradient-to-b from-accent to-accent/30" />
+        <div className="min-w-0">
+          <h1 className="truncate text-[26px] font-semibold leading-tight tracking-tight sm:text-[30px]">{title}</h1>
+          {subtitle && <p className="mt-0.5 truncate text-[13px] text-muted">{subtitle}</p>}
+        </div>
       </div>
-      {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+      {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
     </div>
   )
 }
