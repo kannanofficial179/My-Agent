@@ -8,6 +8,14 @@ type Cmd = { action: string; params: Record<string, unknown> }
 const norm = (text: string) => text.toLowerCase().replace(/[!?,]+/g, ' ').replace(/\s+/g, ' ').trim()
 
 /** "any new mails?", "check my email", "mail vandhucha?" — read-only; never sends or deletes. Returns which mailbox to read. */
+export function parseMailSearch(text: string): { about?: string; today?: boolean; repliesFrom?: string } | null {
+  const t = norm(text.replace(/\./g, ' '))
+  if (/\b(send|compose|write|draft|forward|delete|remind|reminder|alarm|note|task)\b/.test(t)) return null
+  const r = t.match(/\b(?:replies|reply) from (.+)$/); if (r) return { repliesFrom: r[1].trim() }
+  if (!/\b(e-?mails?|mails?|inbox)\b/.test(t)) return null
+  if (/\b(today'?s?|innaikku|inniki)\b/.test(t)) return { today: true }
+  const a = t.match(/\b(?:about|regarding|related to)\s+(?:the )?(.+)$/); return a ? { about: a[1].trim() } : null
+}
 export function parseMail(text: string): { limit: number } | null {
   const t = norm(text.replace(/\./g, ' '))
   if (!/\b(e-?mails?|mails?|inbox|gmail|zoho)\b/.test(t)) return null
@@ -21,6 +29,8 @@ export function parseMailFrom(text: string): { from: string; generic: boolean } 
   const t = norm(text).replace(/\.+$/, '')
   if (/\b(send|write|compose|reply|forward|delete|remind|alarm|note|task|play|song)\b/.test(t)) return null
   const A = t.match(/\b(?:last|latest|recent|newest|previous)\s+(e-?mail|mail|message)s?\s+(?:from|of|by)\s+(.+)$/) ?? t.match(/\b(e-?mail|mail|message)s?\s+from\s+(.+)$/)
+  const C = A ? null : t.match(/^(?:(?:anything|any ?thing|any ?(?:mail|email|message)s?|edhavadhu|is there anything) )?from ([a-z][a-z0-9 .@_-]{1,40})$/)
+  if (C && !/\b(youtube|library|playlist|yesterday|today|here)\b/.test(C[1])) return { from: C[1].trim(), generic: !/mail/.test(t) }
   const B = A ? null : t.match(/^(.+?)\s+(?:oda|odaya|kitta irundhu|irundhu|ilirundhu)\s+(?:last|latest|recent)\s+(e-?mail|mail|message)/)
   if (!A && !B) return null
   const kind = A ? A[1] : B![2]; const raw = A ? A[2] : B![1]
@@ -53,6 +63,7 @@ export const wantsThanglish = (text: string) => /\b(thanglish|tanglish|tamil|tam
 export function route(text: string): Cmd | null {
   const t = norm(text)
   const cal = parseCalendar(text); if (cal) return { action: 'checkGoogleCalendar', params: cal }
+  const ms = parseMailSearch(text); if (ms) return { action: 'searchMail', params: { ...ms, thanglish: wantsThanglish(text) } }
   const mf = parseMailFrom(text)
   if (mf && (!mf.generic || loadZoho().enabled)) return { action: 'readMailFrom', params: { from: mf.from, thanglish: wantsThanglish(text) } }
   const mail = parseMail(text)
@@ -67,5 +78,6 @@ export function route(text: string): Cmd | null {
 
 export async function pluginFlow(text: string, source: 'chat' | 'voice', exec: Exec): Promise<Reply | null> {
   const c = route(text); if (!c) return null
+  if (c.action === 'readMailFrom' && /^(my )?(manager|boss|hr|lead|team lead)$/.test(String(c.params.from))) return { text: `I don’t know who your ${String(c.params.from).replace(/^my /, '')} is. Say “mail from <their name or address>”.`, source: 'local', ok: true }
   return exec(c.action, c.params, { source })
 }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, animate, motion, useMotionValue, type MotionValue } from 'framer-motion'
-import { ListMusic, Video, VideoOff, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume1, Volume2, VolumeX, X, ExternalLink, Loader2, WifiOff, Maximize, Minimize, Captions, ListVideo, Star, MoreHorizontal } from 'lucide-react'
+import { ListMusic, Video, VideoOff, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume1, Volume2, VolumeX, X, ExternalLink, Loader2, WifiOff, Maximize, Minimize, Captions, ListVideo, Star, MoreHorizontal, Menu } from 'lucide-react'
 import { create } from 'zustand'
 import { cx } from '@/components/ui'
 import { toggleFavourite } from '../library'
@@ -290,14 +290,14 @@ function NowPlaying() {
   const glass = 'grid place-items-center rounded-full bg-white/20 text-white backdrop-blur-xl transition active:scale-95'
   return (
     <motion.div role="dialog" aria-modal="true" aria-label="Now playing" initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} transition={{ type: 'spring', stiffness: 320, damping: 36 }}
-      className="fixed inset-0 z-[80] flex flex-col overflow-y-auto text-white pb-[max(18px,env(safe-area-inset-bottom))] pt-[max(8px,env(safe-area-inset-top))]">
+      className="fixed inset-0 z-[80] flex flex-col overflow-y-auto text-white pb-[max(18px,env(safe-area-inset-bottom))] pt-[calc(env(safe-area-inset-top)+18px)]">
       <Backdrop cover={cover} seed={cur.title} />
-      <div className="mx-auto flex w-full max-w-md flex-1 flex-col px-6">
+      <div className="mx-auto flex w-full max-w-md flex-1 flex-col px-5">
         <button onClick={() => s.setFullscreen(false)} aria-label="Minimise player" className="mx-auto grid h-7 w-24 place-items-center"><span className="h-[5px] w-10 rounded-full bg-white/45" /></button>
 
         <div className="mt-2 flex flex-1 items-center justify-center">
           {isYT && showVideo ? <div ref={slotRef} className="aspect-video w-full rounded-2xl bg-black/30" aria-hidden />
-            : <motion.div animate={{ scale: s.status === 'playing' ? 1 : 0.92 }} transition={{ type: 'spring', stiffness: 220, damping: 22 }} className="w-full max-w-[340px] drop-shadow-[0_24px_40px_rgba(0,0,0,.35)]"><Artwork track={cur} className="aspect-square w-full" rounded="rounded-[20px]" /></motion.div>}
+            : <motion.div animate={{ scale: s.status === 'playing' ? 1 : 0.96 }} transition={{ type: 'spring', stiffness: 220, damping: 22 }} className="w-full max-w-[min(100%,54dvh)] drop-shadow-[0_24px_40px_rgba(0,0,0,.35)]"><Artwork hd track={cur} className="aspect-square w-full" rounded="rounded-[14px]" /></motion.div>}
         </div>
 
         <div className="mt-6 flex items-center justify-between gap-3">
@@ -346,24 +346,37 @@ function NowPlaying() {
 
 function QueueDrawer() {
   const s = usePlayer(); const open = s.queueOpen
+  const list = useRef<HTMLUListElement>(null); const [dragging, setDragging] = useState<number | null>(null)
+  // Hold the ≡ handle and slide: the song moves to whichever row is under the finger. Listeners sit on the window because rows re-render as they swap.
+  const startDrag = (index: number) => (e: React.PointerEvent) => {
+    e.preventDefault(); let from = index; setDragging(from)
+    const move = (ev: PointerEvent) => {
+      const box = list.current; if (!box) return
+      const edge = box.getBoundingClientRect()
+      if (ev.clientY < edge.top + 36) box.scrollTop -= 12; else if (ev.clientY > edge.bottom - 36) box.scrollTop += 12
+      const to = [...box.children].findIndex((row) => { const r = row.getBoundingClientRect(); return ev.clientY >= r.top && ev.clientY < r.bottom })
+      if (to >= 0 && to !== from) { usePlayer.getState().moveInQueue(from, to); from = to; setDragging(to) }
+    }
+    const end = () => { setDragging(null); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', end) }
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end)
+  }
   return (
     <AnimatePresence>
       {open && (
         <>
-          <motion.div key="bg" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[90] bg-black/30 backdrop-blur-sm" onClick={() => s.setQueueOpen(false)} />
+          <motion.div key="bg" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[90] bg-black/15" onClick={() => s.setQueueOpen(false)} />
           <motion.aside key="drawer" role="dialog" aria-modal="true" aria-label="Queue" initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} transition={{ type: 'spring', stiffness: 340, damping: 38 }}
-            className="glass glass-strong fixed inset-x-0 bottom-0 z-[91] mx-auto flex max-h-[78dvh] w-full max-w-lg flex-col rounded-t-[28px] pb-[max(12px,env(safe-area-inset-bottom))]">
+            className="fixed inset-x-0 bottom-0 z-[91] mx-auto flex max-h-[78dvh] w-full max-w-lg flex-col rounded-t-[28px] border-t border-white/25 bg-[#1c2428]/45 pb-[max(12px,env(safe-area-inset-bottom))] text-white shadow-[0_-20px_50px_-20px_rgba(0,0,0,.45)] backdrop-blur-2xl backdrop-saturate-150 [&_.text-muted]:text-white/65">
             <div className="flex items-center justify-between px-5 pb-2 pt-4">
               <div><h2 className="text-lg font-semibold">Up next</h2><p className="text-[12px] text-muted">{s.queue.length} track{s.queue.length === 1 ? '' : 's'}{s.shuffle ? ' · shuffled' : ''}</p></div>
-              <div className="flex gap-1"><button onClick={s.clearQueue} className="rounded-full px-3 py-1.5 text-[13px] text-muted hover:bg-surface-2">Clear</button><button onClick={() => s.setQueueOpen(false)} aria-label="Close queue" className={cx(btn, 'h-9 w-9 text-muted hover:bg-surface-2')}><X size={18} /></button></div>
+              <div className="flex gap-1"><button onClick={s.clearQueue} className="rounded-full px-3 py-1.5 text-[13px] text-muted hover:bg-white/15">Clear</button><button onClick={() => s.setQueueOpen(false)} aria-label="Close queue" className={cx(btn, 'h-9 w-9 text-muted hover:bg-white/15')}><X size={18} /></button></div>
             </div>
-            <ul className="flex-1 overflow-y-auto px-2 pb-2">
+            <ul ref={list} className="flex-1 overflow-y-auto px-2 pb-2">
               {s.queue.map((t, i) => (
-                <li key={`${t.id}-${i}`} className={cx('flex items-center gap-1 rounded-2xl px-2 py-1.5', i === s.index && 'bg-accent/10')}>
+                <li key={`${t.id}-${i}`} className={cx('flex items-center gap-1 rounded-2xl px-2 py-1.5', i === s.index && 'bg-white/20 ring-1 ring-white/20', i === dragging && 'bg-white/30')}>
                   <button onClick={() => void s.jumpTo(i)} className="flex min-w-0 flex-1 items-center gap-3 text-left"><Artwork track={t} className="h-10 w-10" rounded="rounded-lg" playing={i === s.index && s.status === 'playing'} /><TrackMeta t={t} sub={`${t.artist ?? ''}${t.artist && t.durationMs ? ' · ' : ''}${t.durationMs ? fmt(t.durationMs) : ''}`} /></button>
-                  <button onClick={() => s.moveInQueue(i, i - 1)} disabled={i === 0} aria-label={`Move ${t.title} up`} className="rounded-full p-1.5 text-muted hover:bg-surface-2 disabled:opacity-30">▲</button>
-                  <button onClick={() => s.moveInQueue(i, i + 1)} disabled={i === s.queue.length - 1} aria-label={`Move ${t.title} down`} className="rounded-full p-1.5 text-muted hover:bg-surface-2 disabled:opacity-30">▼</button>
-                  <button onClick={() => s.removeFromQueue(i)} disabled={i === s.index} aria-label={`Remove ${t.title} from queue`} className="rounded-full p-1.5 text-muted hover:bg-surface-2 disabled:opacity-30"><X size={15} /></button>
+                  <button onClick={() => s.removeFromQueue(i)} disabled={i === s.index} aria-label={`Remove ${t.title} from queue`} className="rounded-full p-1.5 text-muted hover:bg-white/15 disabled:opacity-30"><X size={15} /></button>
+                  <button onPointerDown={startDrag(i)} onKeyDown={(e) => { const to = e.key === 'ArrowUp' ? i - 1 : e.key === 'ArrowDown' ? i + 1 : -1; if (to >= 0 && to < s.queue.length) { e.preventDefault(); s.moveInQueue(i, to) } }} aria-label={`Reorder ${t.title}`} title="Drag to reorder" className="cursor-grab touch-none rounded-full p-2 text-muted hover:bg-white/15 active:cursor-grabbing"><Menu size={18} /></button>
                 </li>
               ))}
             </ul>

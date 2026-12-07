@@ -11,7 +11,7 @@
       c.token = t; c.expiresAt = Date.now() + (Number(p.get('expires_in')) || 3600) * 1000; c.enabled = true; if (k.indexOf('zoho') > 0) c.accountId = undefined
       localStorage.setItem(k, JSON.stringify(c))
       document.getElementById('m').textContent = 'Connected. Taking you back to Hobbay…'
-      setTimeout(function () { location.replace('./#/settings') }, 500)
+      setTimeout(function () { location.replace('./#/settings?s=plugins') }, 500)
     } catch (e) { document.getElementById('m').textContent = 'Could not save the sign-in on this device.' }
   } else { document.getElementById('m').textContent = 'Not connected: ' + (p.get('error') || 'no token returned') + '. Go back to Hobbay and try again.' }
 </script>

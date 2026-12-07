@@ -26,6 +26,17 @@ export interface AgentContext {
   lastLang?: string
   /** The assistant asked "which song?" and listed these track ids, in order. */
   pickSong?: string[]
+  /** Track ids from the last playlist import, so "what are the 4 songs?" has an answer. */
+  lastImport?: { added: string[]; existing: string[] }
+  /** The mail last shown (codes and passwords hidden), for "explain this". */
+  lastMail?: import('./mailText').LastMail
+  mailThanglish?: boolean
+  /** A mail request that failed because Zoho was signed out; "try again" re-runs it. */
+  pendingMail?: { action: string; params: unknown }
+  /** The automation(s) made or changed just now, for "change it to 7" / "also light mode". */
+  lastSchedule?: { ids: string[]; at: number }
+  /** A recurring request waiting for "AM or PM?". */
+  pendingSchedule?: { text: string; hour: number }
 }
 
 const KEY = 'ctx'

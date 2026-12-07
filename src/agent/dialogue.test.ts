@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Chess } from 'chess.js'
 import { closeDb } from '@/db/db'
 import { usePA } from '@/pa/store'
@@ -38,6 +38,9 @@ beforeEach(async () => {
 })
 
 const NOW = new Date(2026, 11, 6, 9, 0, 0)
+// The app refuses reminders in the past, so the clock must agree with NOW (these tests broke once that date went by).
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(NOW) })
+afterEach(() => { vi.useRealTimers() })
 
 describe('assistant — the ten required scenarios', () => {
   it('1. reminder with date and time creates a real stored reminder', async () => {

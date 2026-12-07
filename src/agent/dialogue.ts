@@ -18,7 +18,11 @@ import { answerAsEnglish, detectLang, parseThanglish } from './nlp/thanglish'
 import { fromZoned, toZoned } from './nlp/tz'
 import { thanglishFlow, thanglishTitle } from './thanglishFlow'
 import { musicFlow } from './musicFlow'
-import { pluginFlow } from './pluginFlow'
+import { pluginFlow, route as pluginRoute } from './pluginFlow'
+import { followFlow } from './followFlow'
+import { parseSchedule } from './schedule'
+import { parseDj } from './nlp/musicDj'
+import { parsePlayName } from './nlp/playName'
 import { T, replyLang } from './i18n'
 
 export interface Reply {
@@ -46,6 +50,8 @@ async function remember(action: string, o: Outcome) {
   const d = o.result.data as { id?: string } | undefined
   const title = o.result.card?.title ?? ''
   if (!d?.id) return
+  if (action === 'createWorkflow') await patchContext({ lastSchedule: { ids: [d.id], at: Date.now() } })
+  else if (/^(create|update)/.test(action)) await patchContext({ lastSchedule: undefined })   // "change it" now means the newer thing
   if (action === 'createReminder') await patchContext({ lastReminder: { id: d.id, title } })
   else if (action === 'createTask' || action === 'completeTask' || action === 'updateTask') await patchContext({ lastTask: { id: d.id, title } })
   else if (action === 'createNote' || action === 'updateNote') await patchContext({ lastNote: { id: d.id, title } })
@@ -62,7 +68,7 @@ export async function exec(action: string, params: unknown, opts: { confirmed?: 
     await remember(action, o)
     return { text: o.result.message, cards: o.result.card ? [o.result.card] : undefined, source: 'app', ok: true }
   }
-  return { text: o.message, source: 'app', ok: false }
+  return { text: o.message, source: 'app', ok: false, cards: o.status === 'failed' && o.result?.card ? [o.result.card] : undefined }
 }
 
 // ---------------------------------------------------------------- slot filling
@@ -285,6 +291,8 @@ export async function handleMessage(textIn: string, opts: HandleOptions = {}): P
     await patchContext({ offer: undefined })
     if (rec.intent === 'no') return say(o.action === 'enableWebSearch' ? 'No problem — I will stay offline.' : 'Okay — I did not do that.')
   }
+  // A clearly different request (mail, music, automation) must not be swallowed by a half-finished "what time?" question.
+  if (ctx.frame && ctx.frame.asking !== 'title' && (pluginRoute(text) || parseDj(text) || parsePlayName(text) || parseSchedule(text) || /\b(mail|email|explain pannu)\b/i.test(text))) { await patchContext({ frame: undefined }); delete ctx.frame }
   // 3. slot filling
   if (ctx.frame) {
     const r = await continueFrame(ctx.frame, lang !== 'en' ? said : text, rec, now, source)
@@ -297,6 +305,8 @@ export async function handleMessage(textIn: string, opts: HandleOptions = {}): P
   }
   // 3a'''. DJ / queue / sleep-timer requests (English, Tamil, Thanglish) run through the verified music actions
   if (!opts.single) { const r = (await pluginFlow(text, source, exec)) ?? (await musicFlow(text, source, exec)); if (r) return r }
+  // follow-ups on earlier results, capability questions, theme schedules and songs by name
+  { const r = await followFlow(text, source, exec); if (r) return r }
   // 3a''. Thanglish / Tamil requests: understood, then run through the same validated actions
   if ((lang !== 'en' || /^(remember that|note down that|forget)\b/i.test(text)) && !opts.single) { const r = await thanglishFlow(text, now, source, { exec, again: (t) => handleMessage(t, { ...opts, single: true }) }); if (r) return r }
   // 3a'. compound request: "start a 25 minute focus session and play my focus playlist" — run each clause in order, keep what succeeded

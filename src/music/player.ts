@@ -65,6 +65,9 @@ let originalOrder: string[] = []
 const online = () => (typeof navigator === 'undefined' ? true : navigator.onLine !== false)
 const playable = (t: Track) => t.kind === 'local' || online()
 
+/** Playback diagnostics (track ids and states only, never names). In the browser console: filter by "[music]". */
+const log = (event: string, extra: Record<string, unknown> = {}) => { if (import.meta.env.MODE !== 'test') console.debug('[music]', event, { hidden: typeof document !== 'undefined' && document.hidden, ...extra }) }
+
 // ------------------------------------------------------------ background playback
 // What the listener last asked for. A pause that the phone/browser forces when the screen turns off is NOT a user pause,
 // so while the user wants music we quietly press play again (a couple of tries) instead of letting the song die.
@@ -75,7 +78,8 @@ let advanceGuard: ((index: number, length: number) => boolean) | null = null
 export const setAdvanceGuard = (fn: typeof advanceGuard) => { advanceGuard = fn }
 let hiddenAt = 0; let resumeTries = 0; let resumeWindow = 0
 if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.hidden) { hiddenAt = Date.now(); resumeTries = 0 } else hiddenAt = 0 })
-const recentlyHidden = () => typeof document !== 'undefined' && (document.hidden || (hiddenAt > 0 && Date.now() - hiddenAt < 2500))
+// Only the pause that arrives right as the screen turns off is the browser's doing. A later one (call, headphones unplugged, another app) stays paused.
+const recentlyHidden = () => typeof document !== 'undefined' && hiddenAt > 0 && Date.now() - hiddenAt < 4000
 // YouTube pauses its embedded player once the page is hidden. While you still want music, nudge it back every few seconds.
 if (typeof document !== 'undefined' && typeof setInterval !== 'undefined') setInterval(() => {
   if (!document.hidden || intent !== 'play' || !active || active.kind !== 'youtube') return
@@ -105,13 +109,17 @@ export const usePlayer = create<PlayerState>((set, get) => {
   const handlers: Handlers = {
     time: (ms, dur) => set((s) => ({ position: ms, duration: dur ?? s.duration })),
     state: (st) => {
+      log('backend', { state: st, intent, track: get().current()?.id })
+      // Sound that nobody asked for (a late YouTube start after pause or stop) is switched off at once.
+      if (st === 'playing' && intent !== 'play') { log('unrequested play blocked'); active?.pause(); return }
       if (st === 'playing') set({ status: 'playing', error: null, videoLive: true })
       else if (st === 'paused') {
         set({ videoLive: false })
         if (intent === 'play' && recentlyHidden() && get().status === 'playing') {      // paused by the phone / YouTube going to the background
           if (Date.now() - resumeWindow > 60_000) { resumeWindow = Date.now(); resumeTries = 0 }
-          if (resumeTries++ < 30) { const me = seq; setTimeout(() => { if (me === seq && intent === 'play') void active?.play().catch(() => {}) }, Math.min(1500, 150 * resumeTries)); return }
+          if (resumeTries++ < 5) { const me = seq; set({ status: 'loading' }); setTimeout(() => { if (me === seq && intent === 'play') void active?.play().catch(() => {}) }, 150 * resumeTries); return }
         }
+        if (get().status === 'playing') intent = 'pause'            // someone else paused us: never restart by ourselves
         set((s) => (s.status === 'loading' ? s : { status: 'paused' }))
       }
       else if (st === 'ended') { set({ videoLive: false }); void onEnded() }
@@ -139,12 +147,14 @@ export const usePlayer = create<PlayerState>((set, get) => {
       void active?.play().catch(() => {})
       setTimeout(() => {
         if (started()) return
+        intent = 'pause'; active?.pause()
         set({ status: 'paused', notice: 'This song is slow to start. Check your connection, then tap play — or tap the video to start it.' }); syncMediaSession()
       }, 6000)
     }, 6000)
   }
 
   async function startAt(i: number, dir: 1 | -1 = 1) {
+    log('play requested', { track: get().queue[i]?.id, volume: get().volume })
     intent = 'play'
     const my = ++seq
     let q = get().queue; let idx = i
@@ -160,10 +170,12 @@ export const usePlayer = create<PlayerState>((set, get) => {
     try {
       const b = backendFor(t.kind)
       await b.load(t, t.kind === 'youtube' ? (t.ytStart ?? 0) * 1000 : 0)
-      if (my !== seq) return
+      if (my !== seq) { if (intent !== 'play') b.pause(); return }
+      if (intent !== 'play') { b.pause(); set({ status: 'paused' }); return }      // paused while it was still loading
       await b.play()
       if (my !== seq) return
-      set((s) => (s.status === 'loading' ? { status: 'playing' } : s))
+      // A local file is audible once play() resolves. A stream only counts as playing when its player says so.
+      if (t.kind === 'local') set((s) => (s.status === 'loading' ? { status: 'playing' } : s))
       if (typeof document !== 'undefined' && document.hidden && t.kind === 'youtube') for (const ms of [600, 1800, 4000]) setTimeout(() => { if (my === seq && intent === 'play' && !get().videoLive) void active?.play().catch(() => {}) }, ms)   // a song started while the screen is off: nudge it until it really plays
       const fresh = (await getTrack(t.id)) ?? t
       void logPlay(fresh).then(() => getTrack(t.id)).then((u) => { if (u && my === seq) get().patchTrack(u) }).catch(() => { /* history is best-effort */ })
@@ -196,11 +208,12 @@ export const usePlayer = create<PlayerState>((set, get) => {
       if (s.status === 'error' && s.queue[s.index]) return startAt(s.index)
       intent = 'play'; resumeTries = 0; resumeWindow = Date.now()
       if (!active) return
-      try { await active.play(); set({ status: 'playing', error: null }) } catch (e) { set({ error: e instanceof Error ? e.message : 'Could not resume.' }) }
+      log('resume', { track: s.current()?.id, volume: s.volume })
+      try { if (active.kind === 'youtube') set({ status: 'loading', error: null }); await active.play(); if (active.kind === 'local') set({ status: 'playing', error: null }); else watchStart(seq) } catch (e) { set({ error: e instanceof Error ? e.message : 'Could not resume.' }) }
       syncMediaSession()
     },
-    pause() { intent = 'pause'; active?.pause(); set((s) => (s.status === 'playing' || s.status === 'loading' ? { status: 'paused' } : s)); syncMediaSession() },
-    stop() { seq++; intent = 'pause'; active?.pause(); set({ status: 'idle', position: 0, queue: [], index: -1, error: null, notice: null, fullscreen: false, showVideo: false }); syncMediaSession() },
+    pause() { log('pause'); intent = 'pause'; active?.pause(); set((s) => (s.status === 'playing' || s.status === 'loading' ? { status: 'paused' } : s)); syncMediaSession() },
+    stop() { log('stop'); seq++; intent = 'pause'; active?.pause(); set({ status: 'idle', position: 0, queue: [], index: -1, error: null, notice: null, fullscreen: false, showVideo: false }); syncMediaSession() },
     async next() {
       const { index, queue, repeat } = get(); if (!queue.length) return
       const n = index + 1 < queue.length ? index + 1 : repeat === 'all' ? 0 : -1

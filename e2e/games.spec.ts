@@ -141,14 +141,14 @@ test.describe('multi-game platform', () => {
     await expect(page.getByRole('dialog', { name: 'Tower complete!' })).toBeVisible()
     await page.keyboard.press('Escape')
 
-    await go(page, '/settings')
+    await go(page, '/settings?s=games')
     await page.getByRole('switch', { name: 'Show Minesweeper' }).uncheck({ force: true })
     await page.getByLabel('Default game on launch').selectOption('sudoku')
     await go(page, '/hub')
     await expect(page.getByTestId('game-card-minesweeper')).toHaveCount(0)
     await expect(page.getByTestId('game-card-hanoi').getByText('Completed').locator('xpath=following-sibling::div')).toHaveText('1')
 
-    await go(page, '/settings')
+    await go(page, '/settings?s=games')
     await page.locator('li', { hasText: 'Tower of Hanoi' }).getByRole('button', { name: 'Reset' }).click()
     await page.getByRole('dialog').getByRole('button', { name: /Reset Tower of Hanoi/ }).click()
     await go(page, '/hub')

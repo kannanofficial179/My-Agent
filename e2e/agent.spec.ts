@@ -56,7 +56,7 @@ test('a scheduled automation is confirmed, stored, listed in the Workflow Center
   await start(page); await open(page)
   await say(page, 'Every morning at 8 show my tasks'); await expect(page.getByRole('group', { name: 'Confirm action' })).toBeVisible()
   await page.getByRole('button', { name: 'Yes, do it' }).click(); await expect(log(page)).toContainText(/is on/i)
-  await page.getByRole('button', { name: 'Close assistant' }).click(); await page.goto('/#/workflows'); const card = page.getByTestId('workflow-card'); await expect(card).toContainText(/Every day at 08:00/)
+  await page.getByRole('button', { name: 'Close assistant' }).click(); await page.goto('/#/workflows'); const card = page.getByTestId('workflow-card'); await expect(card).toContainText(/Every day at (08:00|8:00 AM)/)
   await card.getByRole('button', { name: 'Run now' }).click(); await expect(page.getByTestId('run-card').first()).toContainText(/completed/i)
   await card.locator('label:has(input[role=switch])').click(); await expect(card.getByRole('switch')).not.toBeChecked(); await expect(card.getByRole('switch', { name: /^Enable/ })).toBeAttached()
   await card.getByRole('button', { name: 'Duplicate' }).click(); await expect(page.getByTestId('workflow-card')).toHaveCount(2)

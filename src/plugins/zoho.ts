@@ -3,6 +3,8 @@
  * Hobbay signs you in with Zoho's own page (OAuth, read-only scopes) and keeps the access token on this device only.
  * Zoho access tokens from this sign-in last about an hour, after which you tap Connect again. Nothing is sent anywhere except Zoho.
  */
+import { distance } from '@/agent/nlp/fuzzy'
+
 export type ZohoDc = 'com' | 'in' | 'eu' | 'com.au' | 'jp'
 export interface ZohoConfig { enabled: boolean; clientId: string; dc: ZohoDc; token?: string; expiresAt?: number; accountId?: string; email?: string }
 export interface MailItem { id: string; subject: string; from: string; summary: string; at: number; unread: boolean; folderId?: string; hasAttachment?: boolean }
@@ -42,7 +44,7 @@ const api = (c: ZohoConfig) => `https://mail.zoho.${c.dc}/api`
 
 /** Zoho's mail API refuses calls made straight from a web page, so the request goes through this app's own small relay (api/zoho.js). Without a relay (local dev) it tries Zoho directly. */
 async function getRes(c: ZohoConfig, path: string): Promise<Response> {
-  const headers = { Authorization: `Zoho-oauthtoken ${c.token}`, Accept: 'application/json' }
+  const headers = { Authorization: `Zoho-oauthtoken ${c.token}`, Accept: path.includes('/attachments/') ? '*/*' : 'application/json' }
   let res: Response | null = null
   try { res = await fetch(`${location.origin}${import.meta.env.BASE_URL}api/zoho?dc=${c.dc}&p=${encodeURIComponent(path)}`, { headers }); if (res.status === 404 || res.status === 405) res = null } catch { res = null }
   if (!res) {
@@ -88,6 +90,13 @@ export interface MailAttachment { id: string; name: string; size?: number }
 export interface FullMail extends MailItem { body: string; attachments: MailAttachment[]; matchedBy: 'sender' | 'anywhere' }
 const toItem = (m: Record<string, unknown>): MailItem => ({ id: str(m.messageId), subject: str(m.subject) || '(no subject)', from: str(m.sender || m.fromAddress).replace(/&lt;|&gt;/g, (x) => (x === '&lt;' ? '<' : '>')), summary: strip(str(m.summary)), at: Number(m.receivedTime) || 0, unread: str(m.status) === '0', folderId: str(m.folderId) || undefined, hasAttachment: str(m.hasAttachment) === '1' || m.hasAttachment === true })
 
+/** Newest messages (read and unread), or those matching a Zoho search key. Read-only. */
+export async function listMail(limit = 25, searchKey?: string): Promise<MailItem[]> {
+  const c = await account(); const base = `/accounts/${encodeURIComponent(c.accountId!)}/messages`
+  const rows = arr(await get(c, searchKey ? `${base}/search?searchKey=${encodeURIComponent(searchKey)}&limit=${limit}` : `${base}/view?limit=${limit}&sortBy=date&sortorder=false`))
+  return rows.map(toItem).sort((a, b) => b.at - a.at)
+}
+
 /** The most recent message from a sender (name or address): its text and its attachments. Read-only. */
 export async function fetchLatestFrom(term: string): Promise<FullMail | null> {
   const c = await account(); const key = term.trim(); if (!key) throw new ZohoError('failed', 'Tell me whose mail to look for.')
@@ -96,7 +105,12 @@ export async function fetchLatestFrom(term: string): Promise<FullMail | null> {
     rows = arr(await get(c, `/accounts/${encodeURIComponent(c.accountId!)}/messages/search?searchKey=${encodeURIComponent(k)}&limit=10`)); matchedBy = by
     if (rows.length) break
   }
-  if (!rows.length) return null
+  if (!rows.length) {                      // a slightly misspelt name: compare with recent senders
+    const near = (await listMail(50).catch(() => [])).filter((x) => x.from.toLowerCase().split(/[^a-z0-9]+/).some((w) => key.length >= 4 && distance(w, key.toLowerCase()) <= 1))
+    if (!near.length) return null
+    rows = arr(await get(c, `/accounts/${encodeURIComponent(c.accountId!)}/messages/search?searchKey=${encodeURIComponent(`sender:${near[0].from.replace(/<.*>/, '').trim()}`)}&limit=10`)); matchedBy = 'sender'
+    if (!rows.length) return null
+  }
   const m = rows.map(toItem).sort((a, b) => b.at - a.at)[0]
   if (!m.folderId) throw new ZohoError('failed', 'Zoho did not say which folder that mail is in.')
   const base = `/accounts/${encodeURIComponent(c.accountId!)}/folders/${encodeURIComponent(m.folderId)}/messages/${encodeURIComponent(m.id)}`

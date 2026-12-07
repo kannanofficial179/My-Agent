@@ -100,7 +100,7 @@ test('offline-first acceptance run', async () => {
   await expect(page.getByTestId('today-tasks')).toBeVisible()
 
   // 12. export a backup, wipe, restore, verify.
-  await page.goto(`${BASE}/#/settings`)
+  await page.goto(`${BASE}/#/settings?s=data`)
   const dl = page.waitForEvent('download')
   await page.getByRole('button', { name: /Export full backup/ }).click()
   const file = join(dir, 'backup.json')
@@ -113,7 +113,7 @@ test('offline-first acceptance run', async () => {
   await expect(page.getByText(/Good (morning|afternoon|evening), Fresh/)).toBeVisible()
   await page.goto(`${BASE}/#/games`)
   await expect(page.getByText('No games yet')).toBeVisible({ timeout: 20_000 })
-  await page.goto(`${BASE}/#/settings`)
+  await page.goto(`${BASE}/#/settings?s=data`)
   await page.locator('input[type=file]').setInputFiles(file)
   await page.getByRole('radio', { name: 'Replace current data' }).click()
   await expect(page.getByText(/this deletes everything/)).toBeVisible() // overwrite warning shown

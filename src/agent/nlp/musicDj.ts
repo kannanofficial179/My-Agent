@@ -21,7 +21,7 @@ export type DjCommand =
   | { kind: 'stop'; lang: 'en' | 'thanglish' }
 
 const MOODS: [Mode, RegExp][] = [
-  ['feelgood', /feel[\s-]?good|good vibes?|happy (songs|music|mood)|santhosha?m|uplifting/],
+  ['feelgood', /feel[\s-]?good|good vibes?|\bvib(e|ing)\b(?=.*(songs?|music|paatu))|happy (songs|music|mood)|santhosha?m|uplifting/],
   ['mass', /\bmaa*s+u?\b|vera level|theri (songs|music)|high energy|power songs/],
   ['romantic', /romantic|romance|kad?haa?l (songs|paatu|padal)|love songs?/],
   ['melody', /melod(y|ies|ious)/],
@@ -57,6 +57,7 @@ export function parseDj(textIn: string): DjCommand | null {
   const musicWord = has(/\b(music|songs?|paatu|pattu|padal|playlist|queue|track|tune|audio)\b/) || /paat|song|music/.test(c)
 
   // ---- sleep timer ---------------------------------------------------------------------------------------------------
+  if (/^(sleep time|sleep timer)$/.test(t)) return { kind: 'sleep_status', lang }
   const timerWord = has(/\btimer\b/) || has(/sleep mode/)
   const stopWord = has(/\bstop|nirutt?hu|nirutthidu|off\b|kill|end\b/) || /nirutt?h|stopp?(a|u)n?n?i?du|stoppannu/.test(c)
   if (timerWord && has(/cancel|remove|off|venam|vendam|clear|delete|disable|stop (the )?timer/) && !has(/extend|add|increase|koodu/)) return { kind: 'sleep_cancel', lang }
@@ -106,6 +107,7 @@ export function parseDj(textIn: string): DjCommand | null {
   { const fm = MOODS.find(([, re]) => re.test(t)); const asks = has(/(podu|play|venum|pannu|kekkanum|queue|ready)/)
     if (fm && asks && has(/(innum|inum|again|another|different|vera|maaththi|marubadi|new)/) && !has(/(add|serthu|sethu)/) && !/(innum|inum|another|add|more) +\d+/.test(t)) return { kind: 'mood', mode: fm[0], language: LANGS.find(([, re]) => re.test(t))?.[0], play: true, fresh: true, lang }
   }
+  if (/^(innum |inum )?(vera|different|other|more) (songs?|paatu)( venum| podu| play pannu)?$/.test(t)) return { kind: 'continue', lang }
   // ---- follow-ups that change the running session --------------------------------------------------------------------
   if (has(/(innum|inum|more|konjam|little|bit) (more )?(energetic|energy|high energy|fast|mass|upbeat|thuruthuru|vera level)/) || has(/energetic|upbeat/) && has(/innum|more|konjam|venum/)) return { kind: 'boost', boost: 'energetic', lang }
   if (has(/(innum|inum|more|konjam|little|bit) (more )?(calm|relax|slow|soft|peaceful|mellow|amaidhi)(?!\s*(songs?|music|paatu|padal))|music (konjam )?slow|slow (pannu|aa)/) && !has(/slow songs? (venum|podu|play)/)) return { kind: 'boost', boost: 'calmer', lang }

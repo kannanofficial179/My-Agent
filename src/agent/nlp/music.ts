@@ -41,6 +41,9 @@ export function parseMusic(raw: string, now: Date, ctx: { chessActive?: boolean 
 
   // ---- playlists
   { const m = /\badd (?:this|the current|that)(?: song| track)? to (?:my |the )?(.+?)(?: playlist)?$/.exec(t); if (m && !/favou?rites?/.test(m[1])) return { action: 'addCurrentToPlaylist', params: { playlist: m[1] } } }
+  { const m = /\b(?:create|make|build|prepare)\b(?: me)?(?: an?| the| a new)?(?: new)? playlist (?:of|with|for|full of) (.+?) (?:songs|music|tracks)$/.exec(t)
+      ?? /\b(?:create|make|build|prepare)\b(?: me)?(?: an?| the)? (.+?) songs playlist$/.exec(t) ?? /^(.+?) songs playlist (?:podu|pannu|ready pannu|create pannu)$/.exec(t)
+    if (m) return { action: 'createMusicPlaylist', params: { name: cap(`${m[1].trim()} songs`), of: m[1].trim() } } }
   { const m = /\b(?:create|make|start|build|new)\b(?: me)?(?: an?| my| the| a new)?(?: new)? ?(?:playlist (?:called|named|for|titled)? ?(.+)|(.+?) playlist)/.exec(t)
     if (m && /\bplaylist\b/.test(t) && !/\bplay\b/.test(t.split('playlist')[0])) {
       const name = (m[1] ?? m[2] ?? '').replace(/^(a|an|the|my|new)\s+/g, '').trim()

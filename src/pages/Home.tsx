@@ -21,6 +21,10 @@ export default function Home() {
   const noteRef = useRef<HTMLTextAreaElement>(null)
   const [quick, setQuick] = useState<QuickKind>(null)
   const [focusOpen, setFocusOpen] = useState(false)
+  // Phones show one section at a time so Home stays short; wider screens show all three.
+  const [view, setView] = useState<'today' | 'games' | 'overview'>(() => (sessionStorage.getItem('gm-home-view') as 'games' | null) ?? 'today')
+  const pick = (v: 'today' | 'games' | 'overview') => { setView(v); sessionStorage.setItem('gm-home-view', v) }
+  const only = (v: string) => (view === v ? '' : 'max-md:hidden')
 
   const onAction = (a: 'note' | 'task' | 'reminder' | 'alarm' | 'event' | 'focus' | 'chess') => {
     if (a === 'note') { noteRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }); noteRef.current?.focus(); return }
@@ -30,12 +34,16 @@ export default function Home() {
   }
 
   return (
-    <div className="space-y-7 sm:space-y-10">
-      <section aria-label="Personal assistant" data-testid="pa-section" className="space-y-3 sm:space-y-4">
+    <div className="space-y-3 md:space-y-10">
+      <div role="tablist" aria-label="Home sections" className="glass grid grid-cols-3 rounded-full p-1 md:hidden">
+        {(['today', 'games', 'overview'] as const).map((v) => <button key={v} role="tab" aria-selected={view === v} onClick={() => pick(v)} className={`h-9 rounded-full text-[13px] font-medium capitalize transition ${view === v ? 'bg-ink text-bg' : 'text-muted'}`}>{v}</button>)}
+      </div>
+
+      <section aria-label="Personal assistant" data-testid="pa-section" className={`space-y-3 md:space-y-4 ${only('today')}`}>
         <FullscreenReminder />
         <ReminderBanner />
         <Greeting onAction={onAction} />
-        <div className="grid gap-3 sm:gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="home-bento grid grid-cols-2 gap-2.5 md:gap-4 xl:grid-cols-3">
           <TodayTasks onAdd={() => setQuick('task')} />
           <QuickNotes ref={noteRef} />
           <CalendarOverview />
@@ -46,10 +54,10 @@ export default function Home() {
         <ProductivityTiles />
       </section>
 
-      <GamesSection />
-      <OverviewSection />
+      <div className={only('games')}><GamesSection /></div>
+      <div className={only('overview')}><OverviewSection /></div>
 
-      <section aria-label="More" className="grid gap-3 sm:grid-cols-2">
+      <section aria-label="More" className="grid grid-cols-2 gap-2.5 sm:gap-3">
         <Link to="/notes" className="glass flex items-center gap-3 rounded-2xl p-4 transition hover:bg-surface-2"><StickyNote size={20} strokeWidth={1.75} /><span className="text-[15px] font-medium">Notes</span></Link>
         <Link to="/settings" className="glass flex items-center gap-3 rounded-2xl p-4 transition hover:bg-surface-2"><Cog size={20} strokeWidth={1.75} /><span className="text-[15px] font-medium">Settings</span></Link>
       </section>

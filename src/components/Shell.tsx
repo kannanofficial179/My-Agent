@@ -35,6 +35,21 @@ const CHESS = [
   { to: '/openings', label: 'Openings', icon: Library }, { to: '/learn', label: 'Lessons', icon: GraduationCap }, { to: '/coach', label: 'AI Coach', icon: Bot }, { to: '/games', label: 'Chess history', icon: History },
 ]
 
+/**
+ * Phone-style Back: from any main tab, Back returns Home. Switching tab to tab replaces the history entry instead of piling up,
+ * and tapping Home steps back to the Home you came from.
+ */
+function useTabNav() {
+  const { pathname } = useLocation(); const navigate = useNavigate()
+  return (to: string) => ({
+    replace: pathname !== '/',
+    onClick: (e: { preventDefault: () => void }) => {
+      const depth = (window.history.state as { idx?: number } | null)?.idx ?? 0
+      if (to === '/' && pathname !== '/' && depth > 0) { e.preventDefault(); navigate(-depth) }
+    },
+  })
+}
+
 function useOnline() {
   const [on, setOn] = useState(navigator.onLine)
   useEffect(() => {
@@ -55,8 +70,9 @@ function Logo({ compact }: { compact?: boolean }) {
 }
 
 function Sidebar() {
+  const tab = useTabNav()
   const link = (to: string, label: string, Icon: typeof Cog, small = false) => (
-    <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => cx('flex items-center gap-3 rounded-xl px-3 transition-colors duration-200', small ? 'py-1.5 text-[13px]' : 'py-2 text-[14px]', isActive ? 'bg-surface-2 font-medium text-ink' : 'text-muted hover:bg-surface-2/70 hover:text-ink')}>
+    <NavLink key={to} to={to} {...tab(to)} end={to === '/'} className={({ isActive }) => cx('flex items-center gap-3 rounded-xl px-3 transition-colors duration-200', small ? 'py-1.5 text-[13px]' : 'py-2 text-[14px]', isActive ? 'bg-surface-2 font-medium text-ink' : 'text-muted hover:bg-surface-2/70 hover:text-ink')}>
       <Icon size={small ? 16 : 18} strokeWidth={1.75} />{label}
     </NavLink>
   )
@@ -123,6 +139,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const { notify } = useApp()
   const loc = useLocation()
   const navigate = useNavigate()
+  const tab = useTabNav()
   useEffect(() => { setNavigator((to, o) => navigate(to, o)); return () => setNavigator(null) }, [navigate])
   useEffect(() => { void startAgent() }, [])
   useRegisterSW({ onOfflineReady() { notify({ title: 'Ready for offline use', body: 'Everything is cached on this device, including the chess engine.', kind: 'success' }) } })
@@ -160,7 +177,7 @@ export function Shell({ children }: { children: ReactNode }) {
 
       <div className="flex min-w-0 flex-1 flex-col">
         {(!online || usePA.getState().active) && <StatusBar online={online} />}
-        <main className="pl-safe pr-safe mx-auto w-full max-w-[1320px] flex-1 px-4 pb-[calc(92px+env(safe-area-inset-bottom))] pt-4 sm:px-6 lg:px-10 lg:pb-14 lg:pt-8" id="main">
+        <main className="mx-auto w-full max-w-[1320px] flex-1 px-[max(14px,env(safe-area-inset-left))] pb-[calc(92px+env(safe-area-inset-bottom))] pt-4 sm:px-6 lg:px-10 lg:pb-14 lg:pt-8" id="main">
           <motion.div key={loc.pathname} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}>{children}</motion.div>
         </main>
       </div>
@@ -169,7 +186,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <nav className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-4 lg:hidden" style={{ paddingBottom: 'max(10px, env(safe-area-inset-bottom))' }} aria-label="Quick navigation">
         <div className="glass glass-strong pointer-events-auto grid w-full max-w-md grid-cols-5 rounded-[24px] p-1">
           {PRIMARY.map(({ to, label, icon: Icon }) => (
-            <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => cx('relative flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-[18px] text-[10px] font-medium transition-colors duration-200', isActive ? 'text-ink' : 'text-muted')}>
+            <NavLink key={to} to={to} {...tab(to)} end={to === '/'} className={({ isActive }) => cx('relative flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-[18px] text-[10px] font-medium transition-colors duration-200', isActive ? 'text-ink' : 'text-muted')}>
               {({ isActive }) => (<>{isActive && <motion.span layoutId="tab-pill" className="absolute inset-0 rounded-[18px] bg-surface-2" transition={{ type: 'spring', stiffness: 520, damping: 42 }} />}<Icon size={20} strokeWidth={isActive ? 2 : 1.75} className="relative" /><span className="relative">{label}</span></>)}
             </NavLink>
           ))}

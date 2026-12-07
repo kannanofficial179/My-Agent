@@ -5,6 +5,9 @@ import { usePlayer } from '@/music/player'
 import { useSleep } from '@/music/sleep'
 import { expandPlaylist } from '@/music/backends'
 import { parseYouTubeUrl } from '@/music/youtube'
+import { bestSongs, youTubeSearchUrl } from '@/music/search'
+import { buildQueue, trackLanguage, LANGS, MODE_LIST, type Lang, type Mode } from '@/music/mood'
+import { patchContext } from '../context'
 import { defineAction, fail, ok } from './types'
 import { cut } from './util'
 
@@ -32,16 +35,30 @@ async function pick(p: { mode: string; query?: string; playlist?: string; from?:
       const byId = new Map(all.map((t) => [t.id, t])); const t = pl.trackIds.map((i) => byId.get(i)).filter(Boolean) as Track[]
       return t.length ? { tracks: t, label: `your “${pl.name}” playlist` } : { error: `“${pl.name}” is empty — add some tracks first.` }
     }
-    case 'search': { const t = lib.searchTracks(all, p.query ?? ''); return t.length ? { tracks: t, label: `“${cut(p.query ?? '', 30)}”` } : { error: `Nothing in your library matches “${p.query}”.` } }
+    case 'search': { const t = bestSongs(all, p.query ?? ''); return t.length ? { tracks: t, label: t.length === 1 ? `“${cut(t[0].title, 40)}”` : `“${cut(p.query ?? '', 30)}”` } : { error: `Nothing in your library matches “${p.query}”.` } }
     default: return { tracks: all, label: 'your library' }
   }
 }
 
 export const playMusic = defineAction({
   name: 'playMusic', group: 'music', risk: 'low', description: 'Play music from your library (favourites, offline, recent, a playlist, a search…).',
-  schema: z.object({ mode: z.enum(['all', 'favourites', 'offline', 'recent', 'added', 'playlist', 'search']).default('all'), query: z.string().optional(), playlist: z.string().optional(), from: z.number().optional(), to: z.number().optional(), shuffle: z.boolean().optional() }),
+  schema: z.object({ mode: z.enum(['all', 'favourites', 'offline', 'recent', 'added', 'playlist', 'search']).default('all'), query: z.string().optional(), playlist: z.string().optional(), from: z.number().optional(), to: z.number().optional(), shuffle: z.boolean().optional(), choose: z.boolean().optional(), thanglish: z.boolean().optional() }),
   async run(p) {
-    const r = await pick(p); if ('error' in r) return fail(r.error)
+    const r = await pick(p)
+    // Asked for a song that isn't saved: say so, and offer a YouTube search instead of pretending.
+    if (p.mode === 'search' && ('error' in r)) {
+      const q = p.query ?? ''; const off = !online()
+      const text = p.thanglish ? `“${q}” un library-la illa.${off ? ' YouTube-la theda internet venum.' : ' YouTube-la thedi, andha video link-a inga paste pannunga; add panren.'}` : `“${q}” isn’t in your library.${off ? ' You’re offline; searching YouTube needs internet.' : ' Search YouTube, then paste the video link here and I’ll add it.'}`
+      return fail(text, { card: off ? undefined : { kind: 'music', title: `Search YouTube for “${cut(q, 30)}”`, lines: ['Opens YouTube'], link: youTubeSearchUrl(q), tone: 'info' } })
+    }
+    if ('error' in r) return fail(r.error)
+    // Several different songs fit one title: let the user pick.
+    if (p.mode === 'search' && p.choose && r.tracks.length > 1) {
+      const list = r.tracks.slice(0, 6); await patchContext({ pickSong: list.map((t) => t.id) })
+      const lines = list.map((t, i) => `${i + 1}. ${line(t)} (${t.kind === 'local' ? 'on this device' : 'YouTube'})`)
+      return ok(`${p.thanglish ? `“${p.query}”-ku ${list.length} songs irukku. Edhu venum? Number sollunga.` : `${list.length} songs match “${p.query}”. Which one? Say the number.`}
+${lines.join('\n')}`, { data: { choose: true } })
+    }
     let tracks = r.tracks
     const hasPlayable = tracks.some((t) => t.kind === 'local' || online())
     if (!hasPlayable) return fail('You’re offline, and these songs need internet to stream. Try again once you’re back online.')
@@ -54,7 +71,7 @@ export const playMusic = defineAction({
     const cur = s.current()
     return ok(`Playing ${r.label}${shuffle && tracks.length > 1 ? ' on shuffle' : ''}${cur ? ` — now: ${cut(cur.title, 40)}` : ''}.${s.status === 'paused' && s.error ? ` ${s.error}` : ''}`, { data: { count: tracks.length, trackId: cur?.id }, card: card('Now playing', [cur ? line(cur) : '', `${tracks.length} track${tracks.length === 1 ? '' : 's'} queued`].filter(Boolean)) })
   },
-  verify: () => ['playing', 'loading', 'paused'].includes(now().status) && !!now().current(),
+  verify: (_p, r) => !!(r.data as { choose?: boolean }).choose || (['playing', 'loading', 'paused'].includes(now().status) && !!now().current()),
 })
 
 export const pauseMusic = defineAction({
@@ -103,8 +120,19 @@ export const favouriteCurrentTrack = defineAction({
   verify: async (p, r) => (await lib.getTrack((r.data as { id: string }).id))?.favourite === p.value,
 })
 export const createMusicPlaylist = defineAction({
-  name: 'createMusicPlaylist', group: 'music', risk: 'normal', description: 'Create a playlist (optionally with the current track or your favourites).', schema: z.object({ name: z.string().min(1).max(80), withCurrent: z.boolean().default(false), withFavourites: z.boolean().default(false) }),
+  name: 'createMusicPlaylist', group: 'music', risk: 'normal', description: 'Create a playlist (optionally with the current track or your favourites).', schema: z.object({ name: z.string().min(1).max(80), withCurrent: z.boolean().default(false), withFavourites: z.boolean().default(false), of: z.string().max(60).optional() }),
   async run(p) {
+    if (p.of) {                                     // "a playlist of Hindi songs": fill it from the library, or don't create it
+      const all = await lib.listTracks(); const want = p.of.toLowerCase().trim()
+      const lang = LANGS.find((l) => new RegExp(`\\b${l}\\b`).test(want)) as Lang | undefined
+      const mode = MODE_LIST.find((m) => want.replace(/[^a-z]/g, '').includes(m)) as Mode | undefined
+      const found = mode ? buildQueue(all, { mode, language: lang, limit: 100 }).tracks : lang ? all.filter((t) => trackLanguage(t) === lang) : bestSongs(all, want)
+      if (!found.length) return fail(`I didn’t create the playlist: none of your ${all.length} saved songs can be identified as ${p.of}. Add some ${p.of} songs first.`)
+      const r = await lib.createPlaylist(p.name); if (!r.ok) return fail(r.error)
+      const before = r.value.trackIds.length; const full = await lib.addToPlaylist(r.value.id, found.map((t) => t.id)); if (!full) return fail('I couldn’t add songs to that playlist.')
+      const n = full.trackIds.length - before
+      return ok(`${r.duplicate ? 'Updated' : 'Created'} “${full.name}”: added ${n} song${n === 1 ? '' : 's'}, ${full.trackIds.length} in total.${lang ? ' Language is judged from song names and singers, so please check the list.' : ''}`, { data: { id: full.id }, card: card(full.name, found.slice(0, 6).map(line)) })
+    }
     const ids: string[] = []; const c = now().current(); if (p.withCurrent && c) ids.push(c.id); if (p.withFavourites) ids.push(...(await lib.listTracks()).filter((t) => t.favourite).map((t) => t.id))
     const r = await lib.createPlaylist(p.name, ids); if (!r.ok) return fail(r.error)
     return ok(r.duplicate ? `You already have a playlist called “${r.value.name}”.` : `Created the playlist “${r.value.name}”${ids.length ? ` with ${r.value.trackIds.length} track${r.value.trackIds.length === 1 ? '' : 's'}` : ''}. Add songs from the Music screen or say “add this song to ${r.value.name}”.`, { data: { id: r.value.id }, duplicate: r.duplicate, card: card(r.value.name, [`${r.value.trackIds.length} tracks`]) })
@@ -127,13 +155,17 @@ export const addYouTubeLink = defineAction({
     // A playlist or mix link: read the songs inside and save each one separately (up to 30 from chat).
     const parsed = parseYouTubeUrl(p.url)
     if (parsed.ok && parsed.ref.kind === 'playlist') {
-      const ids = await expandPlaylist(parsed.ref.listId!, { limit: 30 })
+      const detected = await expandPlaylist(parsed.ref.listId!, { limit: 200 }); const ids = detected.slice(0, 50)
       if (!ids.length) return fail('I couldn’t read the songs in that playlist (are you offline, or is it private?). You can paste the songs’ links one by one instead.')
-      const saved: Track[] = []; let dup = 0
-      for (const id of ids) { const r = await lib.addYouTubeTrack({ url: `https://www.youtube.com/watch?v=${id}` }); if (r.ok) { saved.push(r.value); if (r.duplicate) dup++ } }
+      const saved: Track[] = []; const added: string[] = []; const existing: string[] = []; let failed = 0
+      for (const id of ids) { const r = await lib.addYouTubeTrack({ url: `https://www.youtube.com/watch?v=${id}` }); if (r.ok) { saved.push(r.value); (r.duplicate ? existing : added).push(r.value.id) } else failed++ }
       if (!saved.length) return fail('None of those songs could be saved.')
       if (p.play) await usePlayer.getState().playTracks(saved)
-      return ok(`Saved ${saved.length - dup} song${saved.length - dup === 1 ? '' : 's'} from the playlist${dup ? ` (${dup} were already in your library)` : ''}.${ids.length >= 30 ? ' I took the first 30 — paste again for more.' : ''}`, { data: { id: saved[0].id }, card: card('Playlist saved', saved.slice(0, 5).map((t) => t.title), 'ok') })
+      await patchContext({ lastImport: { added, existing } })
+      const unnamed = saved.filter((t) => t.title === 'Untitled song' && added.includes(t.id)).length
+      const total = (await lib.listTracks()).length
+      const lines = [`Found in playlist: ${detected.length}`, `Newly saved: ${added.length}`, `Already in library: ${existing.length}`, `Failed: ${failed}`, ...(unnamed ? [`No name found (may be private or unavailable): ${unnamed}`] : []), ...(detected.length > ids.length ? [`Not imported (limit ${ids.length} per paste): ${detected.length - ids.length}`] : []), `Library total now: ${total}`]
+      return ok(`Playlist import done.\n${lines.join('\n')}`, { data: { id: saved[0].id }, card: card('Playlist saved', saved.slice(0, 5).map((t) => t.title), 'ok') })
     }
     const r = await lib.addYouTubeTrack({ url: p.url, title: p.title }); if (!r.ok) return fail(r.error)
     if (p.play) await usePlayer.getState().playTracks([r.value])

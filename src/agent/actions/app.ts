@@ -136,12 +136,14 @@ export const searchApplication = defineAction({
   schema: z.object({ query: z.string().min(1) }),
   async run(p) {
     const hits: { kind: string; text: string; link: string }[] = []
-    for (const n of pa().notes) if (matchScore(`${n.title} ${n.body}`, p.query)) hits.push({ kind: 'Note', text: n.title || n.body.slice(0, 40), link: `/notes?id=${n.id}` })
-    for (const t of pa().tasks) if (matchScore(t.title, p.query)) hits.push({ kind: t.done ? 'Done task' : 'Task', text: t.title, link: '/tasks' })
-    for (const r of pa().reminders) if (!r.done && matchScore(r.title, p.query)) hits.push({ kind: 'Reminder', text: r.title, link: '/' })
-    for (const e of pa().events) if (matchScore(e.title, p.query)) hits.push({ kind: 'Event', text: e.title, link: '/calendar' })
-    for (const g of GAMES) if (matchScore(`${g.name} ${g.blurb}`, p.query)) hits.push({ kind: 'Game', text: g.name, link: g.route })
-    for (const [path, label] of PAGES.map((x) => [x[0], x[1]])) if (matchScore(label, p.query)) hits.push({ kind: 'Page', text: label, link: path })
+    for (const n of pa().notes) if (matchScore(`${n.title} ${n.body}`, p.query) >= 2) hits.push({ kind: 'Note', text: n.title || n.body.slice(0, 40), link: `/notes?id=${n.id}` })
+    for (const t of pa().tasks) if (matchScore(t.title, p.query) >= 2) hits.push({ kind: t.done ? 'Done task' : 'Task', text: t.title, link: '/tasks' })
+    for (const r of pa().reminders) if (!r.done && matchScore(r.title, p.query) >= 2) hits.push({ kind: 'Reminder', text: r.title, link: '/' })
+    for (const e of pa().events) if (matchScore(e.title, p.query) >= 2) hits.push({ kind: 'Event', text: e.title, link: '/calendar' })
+    // Games and pages match on their name only (whole words), so "sleep time" never brings up a game through its description.
+    const named = (name: string) => { const q = p.query.toLowerCase().split(/\W+/).filter((w) => w.length > 2); const n = name.toLowerCase().split(/\W+/); return q.length > 0 && q.every((w) => n.some((x) => x.startsWith(w))) }
+    for (const g of GAMES) if (named(g.name)) hits.push({ kind: 'Game', text: g.name, link: g.route })
+    for (const [path, label] of PAGES.map((x) => [x[0], x[1]])) if (named(label)) hits.push({ kind: 'Page', text: label, link: path })
     const top = hits.slice(0, 8)
     return ok(top.length ? `I found ${hits.length} match${hits.length === 1 ? '' : 'es'} in the app for “${p.query}”.` : `Nothing in the app matches “${p.query}”.`, { data: { hits: top }, card: top.length ? { kind: 'search', title: `In your app · “${p.query}”`, lines: top.map((h) => `${h.kind}: ${h.text}`), link: top[0].link } : undefined })
   },

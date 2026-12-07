@@ -176,3 +176,11 @@ h1, h2, h3, .font-display { letter-spacing: -0.022em; }
 /* Satoshi everywhere: form controls and buttons do not inherit the page font by default. */
 button, input, textarea, select, optgroup { font-family: inherit; font-feature-settings: inherit; letter-spacing: inherit; }
 code, kbd, samp, pre, .font-mono { font-family: var(--font-sans); }
+
+/* Home on phones: widget tiles. Tasks, notes and calendar take the full width; the small ones sit two per row and scroll inside. */
+@media (max-width: 767px) {
+  .home-bento > * { padding: 12px; min-width: 0; max-height: 160px; overflow-y: auto; overscroll-behavior: auto; }
+  .home-bento > [data-testid='today-tasks'], .home-bento > [data-testid='quick-notes'], .home-bento > [data-testid='calendar'], .home-bento > [data-testid='deadlines'] { grid-column: 1 / -1; }
+  .home-bento > [data-testid='calendar'] { max-height: 230px; }
+}
+

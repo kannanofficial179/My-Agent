@@ -18,7 +18,7 @@ export default async function handler(req, res) {
   const auth = req.headers.authorization
   if (!auth || !auth.startsWith('Zoho-oauthtoken ')) { res.status(401).json({ error: 'missing token' }); return }
   try {
-    const r = await fetch(`https://mail.zoho.${dc}/api${p}`, { headers: { Authorization: auth, Accept: 'application/json' } })
+    const r = await fetch(`https://mail.zoho.${dc}/api${p}`, { headers: { Authorization: auth, Accept: /\/attachments\//.test(p) ? '*/*' : 'application/json' } })   // Zoho answers 406 if a file is asked for as JSON
     const body = Buffer.from(await r.arrayBuffer())          // attachments are binary
     res.status(r.status).setHeader('content-type', r.headers.get('content-type') || 'application/json')
     const cd = r.headers.get('content-disposition'); if (cd) res.setHeader('content-disposition', cd)
