@@ -16,6 +16,17 @@ export function parseMail(text: string): { limit: number } | null {
   const n = t.match(/\b(\d{1,2})\b/)?.[1]
   return { limit: n ? Math.min(10, Math.max(1, Number(n))) : 5 }
 }
+/** "last message from nutristinst with attachment", "nutristinst oda last mail" → the sender to look for. */
+export function parseMailFrom(text: string): { from: string; generic: boolean } | null {
+  const t = norm(text).replace(/\.+$/, '')
+  if (/\b(send|write|compose|reply|forward|delete|remind|alarm|note|task|play|song)\b/.test(t)) return null
+  const A = t.match(/\b(?:last|latest|recent|newest|previous)\s+(e-?mail|mail|message)s?\s+(?:from|of|by)\s+(.+)$/) ?? t.match(/\b(e-?mail|mail|message)s?\s+from\s+(.+)$/)
+  const B = A ? null : t.match(/^(.+?)\s+(?:oda|odaya|kitta irundhu|irundhu|ilirundhu)\s+(?:last|latest|recent)\s+(e-?mail|mail|message)/)
+  if (!A && !B) return null
+  const kind = A ? A[1] : B![2]; const raw = A ? A[2] : B![1]
+  const from = raw.replace(/\b(with|and|along with|including)\b.*$/, '').replace(/\b(show|me|please|the|attachments?|file|files|kaattu|kaamunga|pannu|podu|paaru|venum)\b/g, ' ').replace(/\s+/g, ' ').trim()
+  return from.length >= 2 ? { from, generic: kind === 'message' } : null
+}
 export function parseWeather(text: string): { city?: string } | null {
   const t = norm(text)
   if (!/\b(weather|mazhai|mazha|veyil|temperature|climate|forecast)\b/.test(t) || /\b(play|song|songs|music|remind|alarm)\b/.test(t)) return null
@@ -37,13 +48,17 @@ export function parseCalendar(text: string): { day: 'today' | 'tomorrow' } | nul
   return { day: /\b(tomorrow|naalaikku|nalaikku)\b/.test(t) ? 'tomorrow' : 'today' }
 }
 
+/** "thanglish la explain pannu" — the user wants the mail answer worded in Thanglish. */
+export const wantsThanglish = (text: string) => /\b(thanglish|tanglish|tamil|tamizh)\b|\b(explain|vilakku|vilakkam|sollu|solluga|solunga)\b.*\b(pannu|panni|pannunga|la|le)\b|\b(pannu|panni|pannunga)\b.*\bexplain\b/i.test(text)
 export function route(text: string): Cmd | null {
   const t = norm(text)
   const cal = parseCalendar(text); if (cal) return { action: 'checkGoogleCalendar', params: cal }
+  const mf = parseMailFrom(text)
+  if (mf && (!mf.generic || loadZoho().enabled)) return { action: 'readMailFrom', params: { from: mf.from, thanglish: wantsThanglish(text) } }
   const mail = parseMail(text)
   if (mail) {
     const gmail = /\bgmail\b|\bgoogle\b/.test(t) || (!/\bzoho\b/.test(t) && !loadZoho().enabled && loadGoogle().enabled)
-    return { action: gmail ? 'checkGmail' : 'checkNewMail', params: mail }
+    return { action: gmail ? 'checkGmail' : 'checkNewMail', params: { ...mail, thanglish: wantsThanglish(text) } }
   }
   const w = parseWeather(text); if (w) return { action: 'getWeather', params: w.city ? { city: w.city } : {} }
   const c = parseCurrency(text); if (c) return { action: 'convertCurrency', params: c }

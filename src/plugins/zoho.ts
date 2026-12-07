@@ -5,7 +5,7 @@
  */
 export type ZohoDc = 'com' | 'in' | 'eu' | 'com.au' | 'jp'
 export interface ZohoConfig { enabled: boolean; clientId: string; dc: ZohoDc; token?: string; expiresAt?: number; accountId?: string; email?: string }
-export interface MailItem { id: string; subject: string; from: string; summary: string; at: number; unread: boolean }
+export interface MailItem { id: string; subject: string; from: string; summary: string; at: number; unread: boolean; folderId?: string; hasAttachment?: boolean }
 
 const KEY = 'hobbay-plugin-zoho'
 export const SCOPES = 'ZohoMail.accounts.READ,ZohoMail.messages.READ'
@@ -41,7 +41,7 @@ export class ZohoError extends Error { constructor(public code: 'not-enabled' | 
 const api = (c: ZohoConfig) => `https://mail.zoho.${c.dc}/api`
 
 /** Zoho's mail API refuses calls made straight from a web page, so the request goes through this app's own small relay (api/zoho.js). Without a relay (local dev) it tries Zoho directly. */
-async function get(c: ZohoConfig, path: string): Promise<unknown> {
+async function getRes(c: ZohoConfig, path: string): Promise<Response> {
   const headers = { Authorization: `Zoho-oauthtoken ${c.token}`, Accept: 'application/json' }
   let res: Response | null = null
   try { res = await fetch(`${location.origin}${import.meta.env.BASE_URL}api/zoho?dc=${c.dc}&p=${encodeURIComponent(path)}`, { headers }); if (res.status === 404 || res.status === 405) res = null } catch { res = null }
@@ -53,8 +53,9 @@ async function get(c: ZohoConfig, path: string): Promise<unknown> {
   if (res.status === 401) throw new ZohoError('expired', 'Your Zoho sign-in has expired. Open Settings → Plugins and tap Connect again.')
   if (res.status === 403) throw new ZohoError('denied', 'Zoho refused access. Check that the app has the Mail read permissions and the right data centre.')
   if (!res.ok) throw new ZohoError('failed', `Zoho Mail answered with an error (${res.status}).`)
-  return res.json()
+  return res
 }
+const get = async (c: ZohoConfig, path: string): Promise<unknown> => (await getRes(c, path)).json()
 const arr = (x: unknown): Record<string, unknown>[] => ((x as { data?: unknown })?.data && Array.isArray((x as { data: unknown }).data) ? (x as { data: Record<string, unknown>[] }).data : [])
 const str = (v: unknown) => (typeof v === 'string' ? v : v == null ? '' : String(v))
 const strip = (s: string) => s.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim()
@@ -74,6 +75,45 @@ export async function fetchUnread(limit = 5): Promise<{ items: MailItem[]; email
     c = patchZoho({ accountId: str(acc.accountId), email: str(acc.primaryEmailAddress ?? acc.mailboxAddress ?? '') })
   }
   const rows = arr(await get(c, `/accounts/${encodeURIComponent(c.accountId!)}/messages/view?status=unread&limit=${Math.min(25, Math.max(1, limit))}&sortBy=date&sortorder=false`))
-  const items = rows.map((m): MailItem => ({ id: str(m.messageId), subject: str(m.subject) || '(no subject)', from: str(m.sender || m.fromAddress).replace(/&lt;|&gt;/g, (x) => (x === '&lt;' ? '<' : '>')), summary: strip(str(m.summary)), at: Number(m.receivedTime) || 0, unread: true }))
+  const items = rows.map((m): MailItem => ({ id: str(m.messageId), subject: str(m.subject) || '(no subject)', from: str(m.sender || m.fromAddress).replace(/&lt;|&gt;/g, (x) => (x === '&lt;' ? '<' : '>')), summary: strip(str(m.summary)), at: Number(m.receivedTime) || 0, unread: true, folderId: str(m.folderId) || undefined, hasAttachment: str(m.hasAttachment) === '1' || m.hasAttachment === true }))
   return { items, email: c.email }
+}
+
+async function account(): Promise<ZohoConfig> {
+  let c = ready()
+  if (!c.accountId) { const acc = arr(await get(c, '/accounts'))[0]; if (!acc) throw new ZohoError('failed', 'Zoho returned no mail account for this sign-in.'); c = patchZoho({ accountId: str(acc.accountId), email: str(acc.primaryEmailAddress ?? acc.mailboxAddress ?? '') }) }
+  return c
+}
+export interface MailAttachment { id: string; name: string; size?: number }
+export interface FullMail extends MailItem { body: string; attachments: MailAttachment[]; matchedBy: 'sender' | 'anywhere' }
+const toItem = (m: Record<string, unknown>): MailItem => ({ id: str(m.messageId), subject: str(m.subject) || '(no subject)', from: str(m.sender || m.fromAddress).replace(/&lt;|&gt;/g, (x) => (x === '&lt;' ? '<' : '>')), summary: strip(str(m.summary)), at: Number(m.receivedTime) || 0, unread: str(m.status) === '0', folderId: str(m.folderId) || undefined, hasAttachment: str(m.hasAttachment) === '1' || m.hasAttachment === true })
+
+/** The most recent message from a sender (name or address): its text and its attachments. Read-only. */
+export async function fetchLatestFrom(term: string): Promise<FullMail | null> {
+  const c = await account(); const key = term.trim(); if (!key) throw new ZohoError('failed', 'Tell me whose mail to look for.')
+  let rows: Record<string, unknown>[] = []; let matchedBy: 'sender' | 'anywhere' = 'sender'
+  for (const [k, by] of [[`sender:${key}`, 'sender'], [`entire:${key}`, 'anywhere']] as const) {
+    rows = arr(await get(c, `/accounts/${encodeURIComponent(c.accountId!)}/messages/search?searchKey=${encodeURIComponent(k)}&limit=10`)); matchedBy = by
+    if (rows.length) break
+  }
+  if (!rows.length) return null
+  const m = rows.map(toItem).sort((a, b) => b.at - a.at)[0]
+  if (!m.folderId) throw new ZohoError('failed', 'Zoho did not say which folder that mail is in.')
+  const base = `/accounts/${encodeURIComponent(c.accountId!)}/folders/${encodeURIComponent(m.folderId)}/messages/${encodeURIComponent(m.id)}`
+  const content = (await get(c, `${base}/content`)) as { data?: { content?: string } }
+  const info = (await get(c, `${base}/attachmentinfo`)) as { data?: { attachments?: Record<string, unknown>[] } }
+  const attachments = (info.data?.attachments ?? []).map((a) => ({ id: str(a.attachmentId), name: str(a.attachmentName) || 'attachment', size: Number(a.attachmentSize) || undefined })).filter((a) => a.id)
+  return { ...m, body: strip(str(content.data?.content)), attachments, matchedBy }
+}
+
+/** Download one attachment through the relay and hand it to the phone's save dialog. `ref` is "folderId|messageId|attachmentId|name". */
+export async function downloadAttachment(ref: string): Promise<{ ok: true; name: string } | { ok: false; error: string }> {
+  try {
+    const [folder, msg, att, ...nm] = ref.split('|'); const name = nm.join('|') || 'attachment'
+    if (!folder || !msg || !att) return { ok: false, error: 'That attachment link is incomplete.' }
+    const c = await account()
+    const res = await getRes(c, `/accounts/${encodeURIComponent(c.accountId!)}/folders/${encodeURIComponent(folder)}/messages/${encodeURIComponent(msg)}/attachments/${encodeURIComponent(att)}`)
+    const blob = await res.blob(); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60_000)
+    return { ok: true, name }
+  } catch (e) { return { ok: false, error: e instanceof ZohoError ? e.message : 'I could not download that file.' } }
 }

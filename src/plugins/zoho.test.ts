@@ -67,3 +67,69 @@ describe('asking the assistant about mail', () => {
   it('a blocked browser request is explained', async () => { acceptToken('tok', 3600); vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new TypeError('x')))); const r = await handleMessage('any new mails', { now: new Date(2026, 11, 7, 10, 0) }); expect(r.ok).toBe(false); expect(r.text).toMatch(/could not reach Zoho Mail/i) })
 })
 void ZohoError
+
+describe('latest mail from a sender, with attachments', () => {
+  const SEARCH = { data: [{ messageId: 'old', folderId: 'f1', subject: 'Old plan', sender: 'Nutristinst', receivedTime: '1000', hasAttachment: '0' }, { messageId: 'm9', folderId: 'f1', subject: 'Your diet plan', sender: 'Nutristinst &lt;care@nutristinst.in&gt;', receivedTime: '1796600000000', hasAttachment: '1' }] }
+  function mockMail(extra: Record<string, () => Promise<Response>> = {}) {
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      url = decodeURIComponent(url); calls.push(url)
+      const routes: Record<string, () => Promise<Response>> = {
+        '/messages/search': () => json(SEARCH), '/content': () => json({ data: { content: '<div>Hi,<br>Please find your <b>diet plan</b> attached.</div>' } }),
+        '/attachmentinfo': () => json({ data: { attachments: [{ attachmentId: 'a1', attachmentName: 'plan.pdf', attachmentSize: 20480 }] } }),
+        '/attachments/a1': () => Promise.resolve(new Response(new Uint8Array([1, 2, 3]), { status: 200, headers: { 'content-type': 'application/pdf' } })),
+        '/accounts': () => json({ data: [{ accountId: '555', primaryEmailAddress: 'me@zoho.in' }] }), ...extra }
+      const k = Object.keys(routes).sort((a, b) => b.length - a.length).find((r) => (r === '/accounts' ? /\/accounts$/.test(url) : url.includes(r))); return k ? routes[k]() : json({}, 404)
+    }))
+  }
+  it('finds the newest message from the sender and returns text + attachment list', async () => {
+    const { fetchLatestFrom } = await import('./zoho'); acceptToken('tok', 3600); patchZoho({ accountId: '555' }); mockMail()
+    const m = (await fetchLatestFrom('nutristinst'))!
+    expect(m).toMatchObject({ id: 'm9', subject: 'Your diet plan', matchedBy: 'sender', body: 'Hi, Please find your diet plan attached.' }); expect(m.attachments).toEqual([{ id: 'a1', name: 'plan.pdf', size: 20480 }])
+    expect(calls.some((c) => decodeURIComponent(c).includes('searchKey=sender:nutristinst'))).toBe(true); expect(calls.some((c) => c.includes('/folders/f1/messages/m9/attachmentinfo'))).toBe(true)
+  })
+  it('falls back to a wider search, and says so; no result at all → null', async () => {
+    const { fetchLatestFrom } = await import('./zoho'); acceptToken('tok', 3600); patchZoho({ accountId: '555' })
+    mockMail({ '/messages/search': (() => { let n = 0; return () => (n++ === 0 ? json({ data: [] }) : json(SEARCH)) })() }); expect((await fetchLatestFrom('diet'))!.matchedBy).toBe('anywhere')
+    mockMail({ '/messages/search': () => json({ data: [] }) }); expect(await fetchLatestFrom('nobody')).toBeNull()
+  })
+  it('assistant: "last message from nutristinst with attachment" shows the mail and a downloadable attachment card', async () => {
+    acceptToken('tok', 3600); patchZoho({ accountId: '555' }); mockMail()
+    const r = await handleMessage('show me the last message from nutristinst with attachment', { now: new Date(2026, 11, 7, 10, 0) })
+    expect(r.ok).toBe(true); expect(r.text).toMatch(/Subject: Your diet plan/); expect(r.text).toMatch(/diet plan attached/); expect(r.text).toMatch(/1 attachment: plan\.pdf/)
+    expect(r.cards?.[0].attachments).toEqual([{ name: 'plan.pdf', size: 20480, ref: 'f1|m9|a1|plan.pdf' }])
+  })
+  it('says honestly when there is no mail from that sender', async () => {
+    acceptToken('tok', 3600); patchZoho({ accountId: '555' }); mockMail({ '/messages/search': () => json({ data: [] }) }); const r = await handleMessage('latest mail from nobody', { now: new Date(2026, 11, 7, 10, 0) })
+    expect(r.ok).toBe(true); expect(r.text).toMatch(/couldn’t find any mail from “nobody”/)
+  })
+  it('downloading an attachment fetches the file through the relay and saves it', async () => {
+    const { downloadAttachment } = await import('./zoho'); acceptToken('tok', 3600); patchZoho({ accountId: '555' }); mockMail()
+    const created: Blob[] = []; vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: (b: Blob) => { created.push(b); return 'blob:x' }, revokeObjectURL: () => {} }))
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    const r = await downloadAttachment('f1|m9|a1|plan.pdf'); expect(r).toEqual({ ok: true, name: 'plan.pdf' }); expect(created[0].size).toBe(3); expect(click).toHaveBeenCalled(); expect(calls.some((c) => c.includes('/folders/f1/messages/m9/attachments/a1'))).toBe(true)
+    expect((await downloadAttachment('bad')).ok).toBe(false); click.mockRestore()
+  })
+  it('an expired sign-in or a Zoho error is shown on the attachment, not hidden', async () => {
+    const { downloadAttachment } = await import('./zoho'); acceptToken('tok', 3600); patchZoho({ accountId: '555' }); mockMail({ '/attachments/a1': () => json({}, 401) })
+    expect(await downloadAttachment('f1|m9|a1|plan.pdf')).toMatchObject({ ok: false, error: expect.stringMatching(/expired/i) })
+  })
+  it('understands the phrasings and does not hijack other requests', async () => {
+    const { parseMailFrom } = await import('@/agent/pluginFlow')
+    expect(parseMailFrom('last message from nutristinst')).toEqual({ from: 'nutristinst', generic: true }); expect(parseMailFrom('Show last mail from Nutristinst with attachments please')).toEqual({ from: 'nutristinst', generic: false })
+    expect(parseMailFrom('nutristinst oda last mail kaattu')).toEqual({ from: 'nutristinst', generic: false }); expect(parseMailFrom('latest email from care@nutri.in and attachment')?.from).toBe('care@nutri.in')
+    for (const s of ['send a mail from me to Ravi', 'play last song from Anirudh', 'remind me about the last message from mom']) expect(parseMailFrom(s), s).toBeNull()
+    expect((await import('@/agent/pluginFlow')).route('last message from mom')).toBeNull()      // "message" alone is not treated as mail unless the Zoho plugin is on
+  })
+})
+
+describe('Thanglish wording for mail', () => {
+  it('"any new mails thanglish la explain pannu" answers in Thanglish', async () => {
+    const { route } = await import('@/agent/pluginFlow')
+    expect(route('any new mails thanglish la explain pannu')?.params).toMatchObject({ thanglish: true })
+    expect(route('any new mails')?.params).toMatchObject({ thanglish: false })
+    acceptToken('tok', 3600); patchZoho({ accountId: '555' })
+    vi.stubGlobal('fetch', vi.fn(() => json({ data: [{ messageId: 'u1', folderId: 'f1', subject: 'Hello', sender: 'Ravi', receivedTime: '1796600000000' }] })))
+    const r = await handleMessage('any new mails thanglish la explain pannu', { now: new Date(2026, 11, 7, 10, 0) })
+    expect(r.ok).toBe(true); expect(r.text).toMatch(/padikkaadha mail irukku/)
+  })
+})

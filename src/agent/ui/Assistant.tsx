@@ -1,8 +1,9 @@
 import { memo, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Bot, Check, ChevronRight, Clock3, History, Maximize2, Mic, MicOff, Minimize2, Plus, SendHorizontal, Sparkles, Trash2, WifiOff, X } from 'lucide-react'
+import { Bot, Check, ChevronRight, Paperclip, Clock3, History, Maximize2, Mic, MicOff, Minimize2, Plus, SendHorizontal, Sparkles, Trash2, WifiOff, X } from 'lucide-react'
 import { cx } from '@/components/ui'
+import { downloadAttachment } from '@/plugins/zoho'
 import { usePA } from '@/pa/store'
 import { useApp } from '@/store/app'
 import { usePlayer } from '@/music/player'
@@ -50,6 +51,7 @@ const Bubble = memo(function Bubble({ m, last, onAnswer }: { m: UiMessage; last:
         <div key={i} className={cx('w-full max-w-[88%] rounded-2xl border p-3', c.tone === 'warn' ? 'border-[#c4808f]/40 bg-[#c4808f]/8' : 'border-line bg-surface-1')}>
           <div className="flex items-center gap-2 text-[13px] font-semibold"><span aria-hidden>{ICON[c.kind] ?? '•'}</span><span className="truncate">{c.title}</span>{c.tone === 'ok' && <Check size={13} className="ml-auto text-[#4f8a6a]" />}</div>
           {c.lines?.length ? <ul className="mt-1.5 space-y-0.5 text-[12.5px] text-muted">{c.lines.slice(0, 6).map((l, j) => <li key={j} className="truncate">{l}</li>)}</ul> : null}
+          {c.attachments?.length ? <div className="mt-2 flex flex-col gap-1.5">{c.attachments.map((a) => <AttachmentButton key={a.ref} a={a} />)}</div> : null}
           {c.link && (/^https?:/.test(c.link) ? <a href={c.link} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex items-center gap-0.5 text-[12.5px] font-medium text-accent">Open<ChevronRight size={13} /></a> : <Link to={c.link} onClick={() => useChat.getState().setView('closed')} className="mt-2 inline-flex items-center gap-0.5 text-[12.5px] font-medium text-accent">Open<ChevronRight size={13} /></Link>)}
         </div>
       ))}
@@ -154,5 +156,17 @@ export function Assistant() {
         {view === 'full' && <motion.div key="full" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[70] bg-bg"><Panel full /></motion.div>}
       </AnimatePresence>
     </>
+  )
+}
+
+function AttachmentButton({ a }: { a: { name: string; size?: number; ref: string } }) {
+  const [state, setState] = useState<'idle' | 'busy' | 'done' | string>('idle')
+  const kb = a.size ? (a.size > 1048576 ? `${(a.size / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(a.size / 1024))} KB`) : ''
+  return (
+    <div>
+      <button disabled={state === 'busy'} onClick={async () => { setState('busy'); const r = await downloadAttachment(a.ref); setState(r.ok ? 'done' : r.error) }}
+        className="flex w-full items-center gap-2 rounded-xl bg-surface-2 px-3 py-2 text-left text-[12.5px] font-medium transition active:scale-[.98] disabled:opacity-60"><Paperclip size={14} className="shrink-0 text-accent" /><span className="min-w-0 flex-1 truncate">{a.name}</span><span className="shrink-0 text-muted">{state === 'busy' ? 'Downloading…' : state === 'done' ? 'Saved ✓' : kb}</span></button>
+      {state !== 'idle' && state !== 'busy' && state !== 'done' && <p role="alert" className="mt-1 text-[11.5px] text-[#c4808f]">{state}</p>}
+    </div>
   )
 }

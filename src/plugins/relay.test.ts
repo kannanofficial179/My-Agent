@@ -9,7 +9,7 @@ describe('Zoho relay (api/zoho.js)', () => {
   it('forwards only read requests for mail accounts/messages to the chosen Zoho region, with the caller’s own token', async () => {
     const h = await load(); const f = vi.fn(() => Promise.resolve(new Response('{"data":[]}', { status: 200 }))); vi.stubGlobal('fetch', f)
     const res = mkRes(); await h({ method: 'GET', query: { dc: 'in', p: '/accounts/555/messages/view?status=unread&limit=5' }, headers: { authorization: 'Zoho-oauthtoken abc' } }, res)
-    expect(res.code).toBe(200); expect(res.body).toBe('{"data":[]}'); expect(f).toHaveBeenCalledWith('https://mail.zoho.in/api/accounts/555/messages/view?status=unread&limit=5', expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Zoho-oauthtoken abc' }) }))
+    expect(res.code).toBe(200); expect(String(res.body)).toBe('{"data":[]}'); expect(f).toHaveBeenCalledWith('https://mail.zoho.in/api/accounts/555/messages/view?status=unread&limit=5', expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Zoho-oauthtoken abc' }) }))
     expect(res.headers['cache-control']).toBe('no-store')
   })
   it('refuses anything else: other hosts, other paths, writes, no token', async () => {
