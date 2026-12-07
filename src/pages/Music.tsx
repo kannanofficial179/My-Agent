@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
-import { ArrowDown, ArrowUp, Heart, ListMusic, ListPlus, Loader2, MoreHorizontal, Pencil, Play, Plus, Search, Shuffle, Trash2, Link2, Music2, WifiOff, X, ChevronLeft, ListEnd, ListStart } from 'lucide-react'
+import { ArrowDown, ArrowUp, Heart, ListMusic, ListPlus, Loader2, MoreHorizontal, Pencil, Play, Plus, Search, Shuffle, Trash2, Link2, Music2, WifiOff, X, ChevronLeft, ListEnd, ListStart, Check } from 'lucide-react'
 import type { Playlist, Track } from '@/db/types'
 import { Button, Empty, Modal, Segmented, cx } from '@/components/ui'
 import { useApp } from '@/store/app'
@@ -147,6 +147,30 @@ function NameModal({ open, title, initial, onClose, onSave, label = 'Name' }: { 
   )
 }
 
+/** Tick any number of songs from the library and add them to a playlist in one go. */
+function SongPicker({ pl, tracks, onClose, onDone }: { pl: Playlist | null; tracks: Track[]; onClose: () => void; onDone: (m: string) => void }) {
+  const [q, setQ] = useState(''); const [sel, setSel] = useState<Set<string>>(new Set())
+  useEffect(() => { setQ(''); setSel(new Set()) }, [pl?.id])
+  const have = new Set(pl?.trackIds ?? []); const shown = lib.searchTracks(tracks, q).filter((t) => !have.has(t.id))
+  const toggle = (id: string) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
+  const add = async () => { if (!pl || !sel.size) return; await lib.addToPlaylist(pl.id, [...sel]); onDone(`Added ${sel.size} song${sel.size === 1 ? '' : 's'} to “${pl.name}”.`); onClose() }
+  return (
+    <Modal open={!!pl} onClose={onClose} title={pl ? `Add songs to “${pl.name}”` : 'Add songs'}>
+      <div className="space-y-3">
+        <div className="relative"><Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search your songs" aria-label="Search songs to add" className="w-full rounded-xl border border-line bg-bg py-2.5 pl-9 pr-3 text-[14px] outline-none focus:border-accent" /></div>
+        {shown.length ? (
+          <ul className="max-h-[50vh] space-y-1 overflow-y-auto">{shown.map((t) => (
+            <li key={t.id}><button onClick={() => toggle(t.id)} aria-pressed={sel.has(t.id)} className={cx('flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition', sel.has(t.id) ? 'bg-accent/10' : 'hover:bg-surface-2')}>
+              <span className={cx('grid h-5 w-5 shrink-0 place-items-center rounded-full border', sel.has(t.id) ? 'border-accent bg-accent text-white' : 'border-line')}>{sel.has(t.id) && <Check size={12} />}</span>
+              <Artwork track={t} className="h-10 w-10" rounded="rounded-lg" /><TrackMeta t={t} /></button></li>))}</ul>
+        ) : <p className="py-6 text-center text-[13px] text-muted">{tracks.length ? (q ? 'No songs match.' : 'Every song is already in this playlist.') : 'Your library is empty — add song links first.'}</p>}
+        <div className="flex items-center justify-between gap-2"><span className="text-[12.5px] text-muted">{sel.size} selected</span>
+          <div className="flex gap-2"><Button onClick={onClose}>{sel.size ? 'Cancel' : 'Skip'}</Button><Button variant="primary" onClick={() => void add()} disabled={!sel.size}>Add {sel.size || ''}</Button></div></div>
+      </div>
+    </Modal>
+  )
+}
+
 function PlaylistPicker({ track, playlists, onClose, onDone }: { track: Track | null; playlists: Playlist[]; onClose: () => void; onDone: (m: string) => void }) {
   const [name, setName] = useState('')
   if (!track) return null
@@ -200,7 +224,7 @@ function PlaylistCard({ p, tracks, onOpen }: { p: Playlist; tracks: Track[]; onO
 
 function PlaylistDetail({ p, tracks, onBack, onMenu, toast }: { p: Playlist; tracks: Track[]; onBack: () => void; onMenu: (t: Track, pl: Playlist) => void; toast: (m: string) => void }) {
   const byId = new Map(tracks.map((t) => [t.id, t])); const list = p.trackIds.map((i) => byId.get(i)).filter(Boolean) as Track[]
-  const [rename, setRename] = useState(false); const [del, setDel] = useState(false)
+  const [rename, setRename] = useState(false); const [del, setDel] = useState(false); const [adding, setAdding] = useState(false)
   const play = (shuffle: boolean) => { if (!list.length) return; void usePlayer.getState().playTracks(list, 0, { shuffle }) }
   return (
     <div>
@@ -209,11 +233,12 @@ function PlaylistDetail({ p, tracks, onBack, onMenu, toast }: { p: Playlist; tra
         <div className="min-w-0"><h2 className="truncate text-[26px] font-semibold tracking-tight">{p.name}</h2><p className="text-[13px] text-muted">{list.length} track{list.length === 1 ? '' : 's'}</p>
           <div className="mt-3 flex flex-wrap gap-2"><Button variant="primary" onClick={() => play(false)} disabled={!list.length} icon={<Play size={15} fill="currentColor" />}>Play</Button><Button onClick={() => play(true)} disabled={!list.length} icon={<Shuffle size={15} />}>Shuffle</Button>
             <Button aria-label={p.favourite ? 'Unfavourite playlist' : 'Favourite playlist'} aria-pressed={p.favourite} onClick={() => void lib.togglePlaylistFavourite(p.id)} icon={<Heart size={15} fill={p.favourite ? 'currentColor' : 'none'} />}>{p.favourite ? 'Favourited' : 'Favourite'}</Button>
-            <Button onClick={() => setRename(true)} icon={<Pencil size={15} />}>Rename</Button><Button variant="danger" onClick={() => setDel(true)} icon={<Trash2 size={15} />}>Delete</Button></div></div></div>
+            <Button onClick={() => setAdding(true)} icon={<Plus size={15} />}>Add songs</Button><Button onClick={() => setRename(true)} icon={<Pencil size={15} />}>Rename</Button><Button variant="danger" onClick={() => setDel(true)} icon={<Trash2 size={15} />}>Delete</Button></div></div></div>
       {del && <div className="mb-4 rounded-2xl bg-[#c4808f]/10 p-3 text-sm"><p className="mb-2">Delete the playlist “{p.name}”? The songs stay in your library.</p><div className="flex justify-end gap-2"><Button onClick={() => setDel(false)}>Keep</Button><Button variant="danger" onClick={async () => { await lib.deletePlaylist(p.id); toast('Playlist deleted.'); onBack() }}>Delete playlist</Button></div></div>}
       {list.length ? <ul className="-mx-1.5">{list.map((t, i) => <TrackRow key={t.id} t={t} list={list} index={i} onMenu={(x) => onMenu(x, p)} extra={<span className="hidden gap-0.5 sm:flex"><button onClick={() => void lib.reorderPlaylist(p.id, i, i - 1)} disabled={i === 0} aria-label={`Move ${t.title} up`} className="rounded-full p-1.5 text-muted hover:bg-surface-2 disabled:opacity-30"><ArrowUp size={14} /></button><button onClick={() => void lib.reorderPlaylist(p.id, i, i + 1)} disabled={i === list.length - 1} aria-label={`Move ${t.title} down`} className="rounded-full p-1.5 text-muted hover:bg-surface-2 disabled:opacity-30"><ArrowDown size={14} /></button></span>} />)}</ul>
-        : <Empty icon={<ListMusic />} title="This playlist is empty">Open the “⋯” menu on any song and choose “Add to playlist”.</Empty>}
+        : <Empty icon={<ListMusic />} title="This playlist is empty">Tap “Add songs” to pick songs from your library.</Empty>}
       {list.length > 0 && <p className="mt-2 text-[12px] text-muted sm:hidden">Tip: open ⋯ on a song to remove it from this playlist.</p>}
+      <SongPicker pl={adding ? p : null} tracks={tracks} onClose={() => setAdding(false)} onDone={toast} />
       <NameModal open={rename} title="Rename playlist" initial={p.name} onClose={() => setRename(false)} onSave={(v) => void lib.renamePlaylist(p.id, v)} />
     </div>
   )
@@ -224,7 +249,7 @@ export default function Music() {
   const { tracks, playlists, loaded } = useLibrary(); const online = useOnline(); const notify = useApp((s) => s.notify)
   const [tab, setTab] = useState<Tab>('library'); const [query, setQuery] = useState(''); const [filter, setFilter] = useState<lib.TrackFilter>('all')
   const [addYT, setAddYT] = useState(false); const [menu, setMenu] = useState<{ t: Track; pl?: Playlist } | null>(null); const [pick, setPick] = useState<Track | null>(null); const [renameT, setRenameT] = useState<Track | null>(null)
-  const [openPl, setOpenPl] = useState<string | null>(null); const [newPl, setNewPl] = useState(false)
+  const [openPl, setOpenPl] = useState<string | null>(null); const [newPl, setNewPl] = useState(false); const [pickPl, setPickPl] = useState<Playlist | null>(null)
   const toast = (title: string) => notify({ title, kind: 'success' })
   const hasPlaying = usePlayer((s) => !!s.queue[s.index])
   const recentP = useMemo(() => lib.recentlyPlayed(tracks, 10), [tracks]); const recentA = useMemo(() => lib.recentlyAdded(tracks, 10), [tracks])
@@ -237,7 +262,7 @@ export default function Music() {
     <div className={cx(hasPlaying && 'pb-24')}>
       <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div><h1 className="text-[30px] font-semibold leading-tight tracking-tight sm:text-[36px]">Music</h1><p className="mt-1 text-[14px] text-muted">{tracks.length} song{tracks.length === 1 ? '' : 's'} · {playlists.length} playlist{playlists.length === 1 ? '' : 's'}</p></div>
-        <div className="flex flex-wrap gap-2"><Button variant="primary" onClick={() => setAddYT(true)} icon={<Link2 size={15} />}>Add song link</Button></div>
+        <div className="flex flex-wrap gap-2">{tab !== 'playlists' && <Button onClick={() => setNewPl(true)} icon={<ListMusic size={15} />}>New playlist</Button>}<Button variant="primary" onClick={() => setAddYT(true)} icon={<Link2 size={15} />}>Add song link</Button></div>
       </div>
             {!online && <div role="status" className="tint t-remind mb-4 flex items-center gap-2 rounded-2xl px-3.5 py-2.5 text-[13px]"><WifiOff size={15} />You’re offline — songs stream over the internet, so playback resumes when you reconnect.</div>}
 
@@ -274,7 +299,8 @@ export default function Music() {
       {loaded && tab === 'favourites' && (favs.length ? <><div className="mb-4 flex gap-2"><Button variant="primary" onClick={() => playAll(false, favs)} icon={<Play size={15} fill="currentColor" />}>Play favourites</Button><Button onClick={() => playAll(true, favs)} icon={<Shuffle size={15} />}>Shuffle</Button></div><TrackList tracks={favs} onMenu={(t) => setMenu({ t })} /></> : <Empty icon={<Heart size={26} />} title="No favourites yet">Tap the heart next to any song — or say “add this song to my favourites” to the assistant.</Empty>)}
 
       <AddLink open={addYT} onClose={() => setAddYT(false)} onDone={toast} />
-      <NameModal open={newPl} title="New playlist" initial="" onClose={() => setNewPl(false)} onSave={(v) => void lib.createPlaylist(v).then((r) => { if (r.ok) { toast(r.duplicate ? 'That playlist already exists.' : 'Playlist created.'); setOpenPl(r.value.id) } })} />
+      <SongPicker pl={pickPl} tracks={tracks} onClose={() => setPickPl(null)} onDone={toast} />
+      <NameModal open={newPl} title="New playlist" initial="" onClose={() => setNewPl(false)} onSave={(v) => void lib.createPlaylist(v).then((r) => { if (r.ok) { toast(r.duplicate ? 'That playlist already exists.' : 'Playlist created.'); setTab('playlists'); setOpenPl(r.value.id); if (tracks.length) setPickPl(r.value) } })} />
       <NameModal open={!!renameT} title="Rename track" initial={renameT?.title ?? ''} label="Title" onClose={() => setRenameT(null)} onSave={(v) => { if (renameT) void lib.updateTrack(renameT.id, { title: v }).then((n) => n && usePlayer.getState().patchTrack(n)) }} />
       <TrackSheet t={menu?.t ?? null} onClose={() => setMenu(null)} onPlaylist={setPick} onRename={setRenameT} onToast={toast} inPlaylist={menu?.pl ? { id: menu.pl.id, name: menu.pl.name } : undefined} />
       <PlaylistPicker track={pick} playlists={playlists} onClose={() => setPick(null)} onDone={toast} />

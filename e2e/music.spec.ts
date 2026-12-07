@@ -53,6 +53,7 @@ test('music library: paste many links, names fetched automatically, favourites, 
   // --- playlists
   await page.getByRole('radio', { name: 'Playlists' }).click()
   await page.getByRole('button', { name: 'New playlist' }).click(); await page.getByLabel('Name').fill('Focus'); await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.getByRole('button', { name: 'Skip' }).click()   // the new playlist offers to pick songs right away
   await expect(page.getByRole('heading', { name: 'Focus' })).toBeVisible(); await expect(page.getByText(/This playlist is empty/)).toBeVisible()
   await page.getByRole('radio', { name: 'Search' }).click(); await page.getByLabel('Search music').fill('piano')
   await page.getByRole('button', { name: 'More options for Calm Piano' }).click(); await page.getByRole('button', { name: 'Add to playlist…' }).click(); await page.getByRole('button', { name: /^Focus/ }).click()
@@ -71,4 +72,18 @@ test('assistant-facing navigation target exists and the library is empty-safe', 
   await page.getByRole('radio', { name: 'Favourites' }).click(); await expect(page.getByText('No favourites yet')).toBeVisible()
   await page.getByRole('radio', { name: 'Playlists' }).click(); await expect(page.getByText('No playlists yet')).toBeVisible()
   await page.goto('/#/'); await expect(page.getByRole('link', { name: 'Music' }).first()).toBeVisible()
+})
+
+test('create a playlist with a custom name and add several songs at once', async ({ page }) => {
+  test.setTimeout(90_000)
+  await mockLookup(page); await start(page)
+  await page.getByRole('button', { name: 'Add song link' }).click()
+  await page.getByLabel(/Paste one link or many/).fill(`https://youtu.be/${ID[0]}\nhttps://youtu.be/${ID[1]}\nhttps://youtu.be/${ID[2]}`)
+  await page.getByRole('button', { name: 'Save 3 songs' }).click()
+  await page.getByRole('button', { name: 'New playlist' }).click(); await page.getByLabel('Name').fill('Night Drive'); await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page.getByRole('dialog').getByText(/Add songs to “Night Drive”/)).toBeVisible()
+  await page.getByRole('button', { name: /Evening Tone/ }).click(); await page.getByRole('button', { name: /Rain Loop/ }).click()
+  await page.getByRole('button', { name: 'Add 2', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Night Drive', exact: true })).toBeVisible(); await expect(page.getByText('2 tracks')).toBeVisible()
+  await page.getByRole('button', { name: 'Add songs' }).click(); await expect(page.getByText('Calm Piano').last()).toBeVisible(); await expect(page.getByRole('dialog').getByText('Evening Tone')).toHaveCount(0)   // already added songs are not offered again
 })
