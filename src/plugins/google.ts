@@ -14,7 +14,7 @@ export function googleAuthUrl(c: GoogleConfig) {
 }
 export function googleConnect(): { ok: true } | { ok: false; error: string } {
   const c = loadGoogle(); if (!c.clientId.trim()) return { ok: false, error: 'Paste your Google Client ID first.' }
-  const w = window.open(googleAuthUrl(c), 'google-auth', 'width=480,height=680'); if (!w) location.href = googleAuthUrl(c); return { ok: true }
+  location.assign(googleAuthUrl(c)); return { ok: true }
 }
 export const googleDisconnect = () => patchGoogle({ token: undefined, expiresAt: undefined, email: undefined })
 export const acceptGoogleToken = (token: string, expiresIn: number) => patchGoogle({ token, expiresAt: Date.now() + expiresIn * 1000, enabled: true })

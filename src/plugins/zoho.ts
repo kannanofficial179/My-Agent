@@ -30,7 +30,7 @@ export function parseCallback(hash: string): { token: string; expiresIn: number 
 }
 export function connect(): { ok: true } | { ok: false; error: string } {
   const c = loadZoho(); if (!c.clientId.trim()) return { ok: false, error: 'Paste your Zoho Client ID first.' }
-  const w = window.open(authUrl(c), 'zoho-auth', 'width=480,height=680'); if (!w) location.href = authUrl(c)
+  location.assign(authUrl(c))   // same window: works inside the installed app; the callback page brings you back to Settings
   return { ok: true }
 }
 export function disconnect() { const c = loadZoho(); saveZoho({ ...c, token: undefined, expiresAt: undefined, accountId: undefined, email: undefined }) }

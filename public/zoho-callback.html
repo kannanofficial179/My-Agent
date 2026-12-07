@@ -3,15 +3,15 @@
 <body style="font-family:system-ui;padding:24px;background:#1b1639;color:#fff">
 <p id="m">Connecting…</p>
 <script>
-  // Zoho sends the access token back in the URL fragment. Keep it on this device (same origin as the app) and close this window.
-  var p = new URLSearchParams(location.hash.replace(/^#/, '')), t = p.get('access_token')
+  // Zoho sends the access token back in the URL fragment. Keep it on this device (same origin as the app) and send you back to the app.
+  var p = new URLSearchParams(location.hash.replace(/^#/, '') + '&' + location.search.replace(/^\?/, '')), t = p.get('access_token')   // the token normally arrives in the fragment; accept the query too
   if (t) {
     try {
       var k = p.get('state') === 'google' ? 'hobbay-plugin-google' : 'hobbay-plugin-zoho', c = JSON.parse(localStorage.getItem(k) || '{}')
       c.token = t; c.expiresAt = Date.now() + (Number(p.get('expires_in')) || 3600) * 1000; c.enabled = true; if (k.indexOf('zoho') > 0) c.accountId = undefined
       localStorage.setItem(k, JSON.stringify(c))
-      document.getElementById('m').textContent = 'Connected. You can close this window.'
-      setTimeout(function () { window.close(); if (!window.closed) location.replace('./#/settings') }, 600)
+      document.getElementById('m').textContent = 'Connected. Taking you back to Hobbay…'
+      setTimeout(function () { location.replace('./#/settings') }, 500)
     } catch (e) { document.getElementById('m').textContent = 'Could not save the sign-in on this device.' }
-  } else { document.getElementById('m').textContent = 'Not connected: ' + (p.get('error') || 'no token returned') }
+  } else { document.getElementById('m').textContent = 'Not connected: ' + (p.get('error') || 'no token returned') + '. Go back to Hobbay and try again.' }
 </script>
