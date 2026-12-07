@@ -6,6 +6,7 @@ import { DisplayModeSetting } from '@/components/DisplayMode'
 import { Moon, Sun } from 'lucide-react'
 import { Badge, Button, Card, Modal, PageHeader, Segmented } from '@/components/ui'
 import { useApp } from '@/store/app'
+import { PluginsCard } from '@/components/PluginsCard'
 import { enableSysNotify, sysNotifyState, sysNotify } from '@/lib/sysNotify'
 import { AccountCard } from '@/components/AccountCard'
 import { UpdateCard } from '@/components/UpdateCard'
@@ -94,6 +95,7 @@ export default function Settings() {
           <Toggle label="Reduce motion" desc="Minimise animations across the app." value={s.reducedMotion} onChange={(v) => set({ reducedMotion: v })} />
         </Card>
         <PhoneNotifications />
+        <PluginsCard />
         <Card className="divide-y divide-line">
           <h2 className="pb-3 text-xl font-semibold">Sound &amp; play</h2>
           <Toggle label="Sound effects" desc="Generated on-device; no audio files." value={s.sound} onChange={(v) => set({ sound: v })} />

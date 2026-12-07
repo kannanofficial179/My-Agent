@@ -1,0 +1,73 @@
+/**
+ * Zoho Mail plugin. You register your own free "Client-based" app in the Zoho API Console and paste its Client ID in Settings → Plugins;
+ * Hobbay signs you in with Zoho's own page (OAuth, read-only scopes) and keeps the access token on this device only.
+ * Zoho access tokens from this sign-in last about an hour, after which you tap Connect again. Nothing is sent anywhere except Zoho.
+ */
+export type ZohoDc = 'com' | 'in' | 'eu' | 'com.au' | 'jp'
+export interface ZohoConfig { enabled: boolean; clientId: string; dc: ZohoDc; token?: string; expiresAt?: number; accountId?: string; email?: string }
+export interface MailItem { id: string; subject: string; from: string; summary: string; at: number; unread: boolean }
+
+const KEY = 'hobbay-plugin-zoho'
+export const SCOPES = 'ZohoMail.accounts.READ,ZohoMail.messages.READ'
+export const DCS: { value: ZohoDc; label: string }[] = [{ value: 'com', label: 'zoho.com (US)' }, { value: 'in', label: 'zoho.in (India)' }, { value: 'eu', label: 'zoho.eu (Europe)' }, { value: 'com.au', label: 'zoho.com.au (Australia)' }, { value: 'jp', label: 'zoho.jp (Japan)' }]
+const DEFAULT: ZohoConfig = { enabled: false, clientId: '', dc: 'in' }
+
+export const loadZoho = (): ZohoConfig => { try { return { ...DEFAULT, ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<ZohoConfig>) } } catch { return { ...DEFAULT } } }
+export const saveZoho = (c: ZohoConfig) => { try { localStorage.setItem(KEY, JSON.stringify(c)) } catch { /* storage unavailable */ } }
+export const patchZoho = (p: Partial<ZohoConfig>) => { const c = { ...loadZoho(), ...p }; saveZoho(c); return c }
+export const isConnected = (c = loadZoho()) => !!c.token && (c.expiresAt ?? 0) > Date.now() + 30_000
+export const redirectUri = () => `${location.origin}${import.meta.env.BASE_URL}zoho-callback.html`
+
+export function authUrl(c: ZohoConfig, state = 'hobbay'): string {
+  const q = new URLSearchParams({ response_type: 'token', client_id: c.clientId.trim(), scope: SCOPES, redirect_uri: redirectUri(), state })
+  return `https://accounts.zoho.${c.dc}/oauth/v2/auth?${q}`
+}
+/** Reads Zoho's redirect fragment ("#access_token=…&expires_in=3600"). */
+export function parseCallback(hash: string): { token: string; expiresIn: number } | { error: string } {
+  const p = new URLSearchParams(hash.replace(/^#/, '').replace(/^\?/, '')); const token = p.get('access_token')
+  if (token) return { token, expiresIn: Number(p.get('expires_in') ?? 3600) || 3600 }
+  return { error: p.get('error') ?? 'Zoho did not return an access token.' }
+}
+export function connect(): { ok: true } | { ok: false; error: string } {
+  const c = loadZoho(); if (!c.clientId.trim()) return { ok: false, error: 'Paste your Zoho Client ID first.' }
+  const w = window.open(authUrl(c), 'zoho-auth', 'width=480,height=680'); if (!w) location.href = authUrl(c)
+  return { ok: true }
+}
+export function disconnect() { const c = loadZoho(); saveZoho({ ...c, token: undefined, expiresAt: undefined, accountId: undefined, email: undefined }) }
+/** Called when the callback page stored a token (or from tests). */
+export function acceptToken(token: string, expiresIn: number) { return patchZoho({ token, expiresAt: Date.now() + expiresIn * 1000, enabled: true }) }
+
+export class ZohoError extends Error { constructor(public code: 'not-enabled' | 'not-connected' | 'expired' | 'blocked' | 'denied' | 'failed', message: string) { super(message) } }
+const api = (c: ZohoConfig) => `https://mail.zoho.${c.dc}/api`
+
+async function get(c: ZohoConfig, path: string): Promise<unknown> {
+  let res: Response
+  try { res = await fetch(`${api(c)}${path}`, { headers: { Authorization: `Zoho-oauthtoken ${c.token}`, Accept: 'application/json' } }) }
+  catch { throw new ZohoError(typeof navigator !== 'undefined' && navigator.onLine === false ? 'failed' : 'blocked', typeof navigator !== 'undefined' && navigator.onLine === false ? 'You’re offline, so I can’t reach Zoho Mail.' : 'The browser could not reach Zoho Mail (the connection or Zoho’s browser-access rules blocked it).') }
+  if (res.status === 401) throw new ZohoError('expired', 'Your Zoho sign-in has expired. Open Settings → Plugins and tap Connect again.')
+  if (res.status === 403) throw new ZohoError('denied', 'Zoho refused access. Check that the app has the Mail read permissions and the right data centre.')
+  if (!res.ok) throw new ZohoError('failed', `Zoho Mail answered with an error (${res.status}).`)
+  return res.json()
+}
+const arr = (x: unknown): Record<string, unknown>[] => ((x as { data?: unknown })?.data && Array.isArray((x as { data: unknown }).data) ? (x as { data: Record<string, unknown>[] }).data : [])
+const str = (v: unknown) => (typeof v === 'string' ? v : v == null ? '' : String(v))
+const strip = (s: string) => s.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim()
+
+export function ready(c = loadZoho()) {
+  if (!c.enabled) throw new ZohoError('not-enabled', 'The Zoho Mail plugin is switched off. Turn it on in Settings → Plugins.')
+  if (!c.token) throw new ZohoError('not-connected', 'Zoho Mail isn’t connected yet. Open Settings → Plugins and tap Connect.')
+  if (!isConnected(c)) throw new ZohoError('expired', 'Your Zoho sign-in has expired. Open Settings → Plugins and tap Connect again.')
+  return c
+}
+
+/** The newest unread mails, read-only. */
+export async function fetchUnread(limit = 5): Promise<{ items: MailItem[]; email?: string }> {
+  let c = ready()
+  if (!c.accountId) {
+    const acc = arr(await get(c, '/accounts'))[0]; if (!acc) throw new ZohoError('failed', 'Zoho returned no mail account for this sign-in.')
+    c = patchZoho({ accountId: str(acc.accountId), email: str(acc.primaryEmailAddress ?? acc.mailboxAddress ?? '') })
+  }
+  const rows = arr(await get(c, `/accounts/${encodeURIComponent(c.accountId!)}/messages/view?status=unread&limit=${Math.min(25, Math.max(1, limit))}&sortBy=date&sortorder=false`))
+  const items = rows.map((m): MailItem => ({ id: str(m.messageId), subject: str(m.subject) || '(no subject)', from: str(m.sender || m.fromAddress).replace(/&lt;|&gt;/g, (x) => (x === '&lt;' ? '<' : '>')), summary: strip(str(m.summary)), at: Number(m.receivedTime) || 0, unread: true }))
+  return { items, email: c.email }
+}

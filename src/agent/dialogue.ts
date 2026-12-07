@@ -18,6 +18,7 @@ import { answerAsEnglish, detectLang, parseThanglish } from './nlp/thanglish'
 import { fromZoned, toZoned } from './nlp/tz'
 import { thanglishFlow, thanglishTitle } from './thanglishFlow'
 import { musicFlow } from './musicFlow'
+import { pluginFlow } from './pluginFlow'
 import { T, replyLang } from './i18n'
 
 export interface Reply {
@@ -295,7 +296,7 @@ export async function handleMessage(textIn: string, opts: HandleOptions = {}): P
     if (r) return r
   }
   // 3a'''. DJ / queue / sleep-timer requests (English, Tamil, Thanglish) run through the verified music actions
-  if (!opts.single) { const r = await musicFlow(text, source, exec); if (r) return r }
+  if (!opts.single) { const r = (await pluginFlow(text, source, exec)) ?? (await musicFlow(text, source, exec)); if (r) return r }
   // 3a''. Thanglish / Tamil requests: understood, then run through the same validated actions
   if ((lang !== 'en' || /^(remember that|note down that|forget)\b/i.test(text)) && !opts.single) { const r = await thanglishFlow(text, now, source, { exec, again: (t) => handleMessage(t, { ...opts, single: true }) }); if (r) return r }
   // 3a'. compound request: "start a 25 minute focus session and play my focus playlist" — run each clause in order, keep what succeeded

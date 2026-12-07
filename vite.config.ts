@@ -48,6 +48,7 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,wasm,json,woff2,txt}'],
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
         navigateFallback: 'index.html',
+        navigateFallbackDenylist: [/zoho-callback\.html$/],
         cleanupOutdatedCaches: true,
         importScripts: ['sw-extra.js'],
       },

@@ -79,7 +79,7 @@ const recentlyHidden = () => typeof document !== 'undefined' && (document.hidden
 // YouTube pauses its embedded player once the page is hidden. While you still want music, nudge it back every few seconds.
 if (typeof document !== 'undefined' && typeof setInterval !== 'undefined') setInterval(() => {
   if (!document.hidden || intent !== 'play' || !active || active.kind !== 'youtube') return
-  const s = usePlayer.getState(); if (s.status === 'playing' && !s.videoLive) void active.play().catch(() => {})
+  const s = usePlayer.getState(); if ((s.status === 'playing' || s.status === 'loading') && !s.videoLive) void active.play().catch(() => {})
 }, 3000)
 
 /** A silent, looping audio track. While a streamed song plays it makes the phone treat this page as an active media player, so the
@@ -164,6 +164,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
       await b.play()
       if (my !== seq) return
       set((s) => (s.status === 'loading' ? { status: 'playing' } : s))
+      if (typeof document !== 'undefined' && document.hidden && t.kind === 'youtube') for (const ms of [600, 1800, 4000]) setTimeout(() => { if (my === seq && intent === 'play' && !get().videoLive) void active?.play().catch(() => {}) }, ms)   // a song started while the screen is off: nudge it until it really plays
       const fresh = (await getTrack(t.id)) ?? t
       void logPlay(fresh).then(() => getTrack(t.id)).then((u) => { if (u && my === seq) get().patchTrack(u) }).catch(() => { /* history is best-effort */ })
       syncMediaSession()
@@ -252,14 +253,15 @@ const art = (t: Track): MediaImage[] => t.artwork ? [{ src: t.artwork, sizes: '5
 // Keep the lock-screen card, the keep-alive track and play/pause state in step with the player.
 usePlayer.subscribe((s, prev) => {
   if (s.status !== prev.status || s.index !== prev.index || s.queue[s.index]?.id !== prev.queue[prev.index]?.id) {
-    keepAlive(s.status === 'playing' && s.current()?.kind === 'youtube'); syncMediaSession()
+    // stay "active" through the gap between two songs too: if the silent track stops while the next song loads, the phone puts the page to sleep and the music dies
+    keepAlive((s.status === 'playing' || (s.status === 'loading' && intent === 'play')) && s.current()?.kind === 'youtube'); syncMediaSession()
   }
 })
 function syncMediaSession() {
   try {
     const ms = navigator.mediaSession; if (!ms) return
     const s = usePlayer.getState(); const t = s.current()
-    ms.playbackState = s.status === 'playing' ? 'playing' : s.status === 'paused' ? 'paused' : 'none'
+    ms.playbackState = s.status === 'playing' || (s.status === 'loading' && intent === 'play') ? 'playing' : s.status === 'paused' ? 'paused' : 'none'
     if (!t) { ms.metadata = null; return }
     if (typeof MediaMetadata !== 'undefined') ms.metadata = new MediaMetadata({ title: t.title, artist: t.artist ?? 'Hobbay Music', album: t.album ?? '', artwork: art(t) })
   } catch { /* unsupported */ }

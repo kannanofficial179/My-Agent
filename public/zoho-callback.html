@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8"><title>Connecting Zoho Mail…</title>
+<body style="font-family:system-ui;padding:24px;background:#1b1639;color:#fff">
+<p id="m">Connecting Zoho Mail…</p>
+<script>
+  // Zoho sends the access token back in the URL fragment. Keep it on this device (same origin as the app) and close this window.
+  var p = new URLSearchParams(location.hash.replace(/^#/, '')), t = p.get('access_token')
+  if (t) {
+    try {
+      var k = 'hobbay-plugin-zoho', c = JSON.parse(localStorage.getItem(k) || '{}')
+      c.token = t; c.expiresAt = Date.now() + (Number(p.get('expires_in')) || 3600) * 1000; c.enabled = true; c.accountId = undefined
+      localStorage.setItem(k, JSON.stringify(c))
+      document.getElementById('m').textContent = 'Zoho Mail connected. You can close this window.'
+      setTimeout(function () { window.close(); if (!window.closed) location.replace('./#/settings') }, 600)
+    } catch (e) { document.getElementById('m').textContent = 'Could not save the sign-in on this device.' }
+  } else { document.getElementById('m').textContent = 'Zoho did not connect: ' + (p.get('error') || 'no token returned') }
+</script>
