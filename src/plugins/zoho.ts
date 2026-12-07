@@ -40,10 +40,16 @@ export function acceptToken(token: string, expiresIn: number) { return patchZoho
 export class ZohoError extends Error { constructor(public code: 'not-enabled' | 'not-connected' | 'expired' | 'blocked' | 'denied' | 'failed', message: string) { super(message) } }
 const api = (c: ZohoConfig) => `https://mail.zoho.${c.dc}/api`
 
+/** Zoho's mail API refuses calls made straight from a web page, so the request goes through this app's own small relay (api/zoho.js). Without a relay (local dev) it tries Zoho directly. */
 async function get(c: ZohoConfig, path: string): Promise<unknown> {
-  let res: Response
-  try { res = await fetch(`${api(c)}${path}`, { headers: { Authorization: `Zoho-oauthtoken ${c.token}`, Accept: 'application/json' } }) }
-  catch { throw new ZohoError(typeof navigator !== 'undefined' && navigator.onLine === false ? 'failed' : 'blocked', typeof navigator !== 'undefined' && navigator.onLine === false ? 'You’re offline, so I can’t reach Zoho Mail.' : 'The browser could not reach Zoho Mail (the connection or Zoho’s browser-access rules blocked it).') }
+  const headers = { Authorization: `Zoho-oauthtoken ${c.token}`, Accept: 'application/json' }
+  let res: Response | null = null
+  try { res = await fetch(`${location.origin}${import.meta.env.BASE_URL}api/zoho?dc=${c.dc}&p=${encodeURIComponent(path)}`, { headers }); if (res.status === 404 || res.status === 405) res = null } catch { res = null }
+  if (!res) {
+    try { res = await fetch(`${api(c)}${path}`, { headers }) }
+    catch { throw new ZohoError(typeof navigator !== 'undefined' && navigator.onLine === false ? 'failed' : 'blocked', typeof navigator !== 'undefined' && navigator.onLine === false ? 'You’re offline, so I can’t reach Zoho Mail.' : 'The browser could not reach Zoho Mail (the connection or Zoho’s browser-access rules blocked it).') }
+  }
+  if (res.status === 502) throw new ZohoError('failed', 'The relay could not reach Zoho Mail. Try again in a moment.')
   if (res.status === 401) throw new ZohoError('expired', 'Your Zoho sign-in has expired. Open Settings → Plugins and tap Connect again.')
   if (res.status === 403) throw new ZohoError('denied', 'Zoho refused access. Check that the app has the Mail read permissions and the right data centre.')
   if (!res.ok) throw new ZohoError('failed', `Zoho Mail answered with an error (${res.status}).`)

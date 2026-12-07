@@ -13,7 +13,7 @@ const MAILS = { data: [
 let calls: string[] = []
 function mockZoho(over: Partial<Record<'accounts' | 'messages', () => Promise<Response>>> = {}) {
   vi.stubGlobal('fetch', vi.fn((url: string, init: RequestInit) => {
-    calls.push(`${url}|${(init?.headers as Record<string, string>)?.Authorization}`)
+    url = decodeURIComponent(url); calls.push(`${url}|${(init?.headers as Record<string, string>)?.Authorization}`)
     if (url.includes('/messages/view')) return (over.messages ?? (() => json(MAILS)))()
     return (over.accounts ?? (() => json({ data: [{ accountId: '555', primaryEmailAddress: 'me@zoho.in' }] })))()
   }))
@@ -38,8 +38,8 @@ describe('Zoho Mail plugin', () => {
   it('fetches the account once, then the newest unread mail, with the token only sent to Zoho', async () => {
     acceptToken('tok', 3600); mockZoho(); const r = await fetchUnread(5)
     expect(r.email).toBe('me@zoho.in'); expect(r.items).toHaveLength(2); expect(r.items[0]).toMatchObject({ subject: 'Invoice for December', from: 'Billing <bill@acme.com>', summary: 'Please find your invoice' }); expect(r.items[1].subject).toBe('(no subject)')
-    expect(calls.every((c) => c.startsWith('https://mail.zoho.in/api/') && c.endsWith('|Zoho-oauthtoken tok'))).toBe(true); expect(calls[1]).toContain('/accounts/555/messages/view?status=unread&limit=5')
-    await fetchUnread(); expect(calls.filter((c) => c.includes('/api/accounts|')).length).toBe(1)    // account id remembered
+    expect(calls.every((c) => c.includes('/api/zoho?dc=in&p=/accounts') && c.endsWith('|Zoho-oauthtoken tok'))).toBe(true); expect(calls[1]).toContain('p=/accounts/555/messages/view?status=unread&limit=5')
+    await fetchUnread(); expect(calls.filter((c) => c.includes('p=/accounts|')).length).toBe(1)    // account id remembered
   })
   it('turns Zoho failures into honest messages', async () => {
     acceptToken('tok', 3600); mockZoho({ accounts: () => json({}, 401) }); await expect(fetchUnread()).rejects.toMatchObject({ code: 'expired' })
