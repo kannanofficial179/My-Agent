@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Check, Flag, ListTodo, Pencil, Plus, Search, Trash2 } from 'lucide-react'
 import { Badge, Button, Card, Empty, Modal, PageHeader, Segmented, cx } from '@/components/ui'
 import { TaskForm } from '@/pa/forms'
@@ -12,7 +13,10 @@ const PRIO = { high: 0, normal: 1, low: 2 }
 
 export default function Tasks() {
   const tasks = usePA((s) => s.tasks); const today = dateKey(useNow(60000))
+  const [params] = useSearchParams()
   const [filter, setFilter] = useState<Filter>('open'); const [q, setQ] = useState('')
+  const wanted = params.get('f')
+  useEffect(() => { setFilter(wanted === 'done' || wanted === 'today' || wanted === 'upcoming' ? wanted : 'open') }, [wanted])
   const [editing, setEditing] = useState<Task | 'new' | null>(null)
 
   const rows = useMemo(() => {

@@ -5,6 +5,7 @@ import { cx } from '@/components/ui'
 import { listPlaylists, listTracks, onLibraryChange } from '../library'
 import { usePlayer } from '../player'
 import { thumbnailUrl } from '../youtube'
+import { findFocus } from './focus'
 
 export function fmt(ms: number): string {
   if (!Number.isFinite(ms) || ms <= 0) return '0:00'
@@ -44,10 +45,15 @@ export function Artwork({ track, className, rounded = 'rounded-2xl', playing, hd
   // YouTube's 4:3 thumbnail has black bands baked in above and below. Large covers ask for the 16:9 HD one; otherwise the bands are zoomed out of view.
   const yt = src?.match(/ytimg\.com\/vi\/([^/]+)\/(?:hq|sd)default/)?.[1]
   const useHd = !!(hd && yt && !noHd)
+  // The square is cut from the band-free 16:9 picture, slid to where the people are.
+  const shown = yt ? `https://i.ytimg.com/vi/${yt}/${useHd ? 'maxresdefault' : 'mqdefault'}.jpg` : src
+  const probe = yt ? `https://i.ytimg.com/vi/${yt}/mqdefault.jpg` : src
+  const [focus, setFocus] = useState(0.5)
+  useEffect(() => { setFocus(0.5); let live = true; if (probe) void findFocus(probe).then((x) => { if (live) setFocus(x) }); return () => { live = false } }, [probe])
   const style: CSSProperties = { background: `linear-gradient(145deg, ${a}, ${b})` }
   return (
     <div className={cx('relative isolate grid shrink-0 place-items-center overflow-hidden shadow-[0_8px_24px_-12px_rgba(60,50,90,.45)] ring-1 ring-black/5', rounded, className)} style={style} aria-hidden>
-      {src ? <img src={useHd ? `https://i.ytimg.com/vi/${yt}/maxresdefault.jpg` : src} alt="" loading="lazy" className={cx('absolute inset-0 h-full w-full object-cover', yt && !useHd && 'scale-[1.34]')} onError={() => (useHd ? setNoHd(true) : setBroken(true))} onLoad={(e) => { if (useHd && e.currentTarget.naturalWidth <= 120) setNoHd(true) }} draggable={false} />
+      {src ? <img src={shown!} style={{ objectPosition: `${Math.round(focus * 100)}% 50%` }} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" onError={() => (useHd ? setNoHd(true) : setBroken(true))} onLoad={(e) => { if (useHd && e.currentTarget.naturalWidth <= 120) setNoHd(true) }} draggable={false} />
         : <><div className="absolute inset-0 opacity-60" style={{ background: 'radial-gradient(circle at 25% 20%, rgba(255,255,255,.7), transparent 55%)' }} />{track?.kind === 'youtube' ? <Music2 className="relative text-[#6b5b95]/70" size={22} strokeWidth={1.6} /> : <Music2 className="relative text-[#6b5b95]/70" size={22} strokeWidth={1.6} />}</>}
       {playing && <span className="absolute bottom-1.5 right-1.5 flex h-4 items-end gap-[2px] rounded-md bg-black/45 px-1 py-[3px]">{[0, 0.2, 0.4].map((d) => <i key={d} className="eq-bar block h-full w-[3px] rounded-full bg-white" style={{ animationDelay: `${d}s` }} />)}</span>}
     </div>

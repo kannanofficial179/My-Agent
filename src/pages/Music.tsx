@@ -9,6 +9,7 @@ import { extractLinks, fetchLinkMeta, parseYouTubeUrl, videoRef, type YouTubeRef
 import { expandPlaylist } from '@/music/backends'
 import { Artwork, TrackMeta, fmt, useLibrary, useOnline } from '@/music/ui/parts'
 import { useEffect } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { SongDetails } from '@/music/ui/SongDetails'
 
 type Tab = 'library' | 'playlists' | 'search' | 'favourites'
@@ -248,9 +249,11 @@ function PlaylistDetail({ p, tracks, onBack, onMenu, toast }: { p: Playlist; tra
 // ------------------------------------------------------------------ page
 export default function Music() {
   const { tracks, playlists, loaded } = useLibrary(); const online = useOnline(); const notify = useApp((s) => s.notify)
+  const [params] = useSearchParams(); const wanted = params.get('tab')
   const [tab, setTab] = useState<Tab>('library'); const [query, setQuery] = useState(''); const [filter, setFilter] = useState<lib.TrackFilter>('all')
   const [addYT, setAddYT] = useState(false); const [menu, setMenu] = useState<{ t: Track; pl?: Playlist } | null>(null); const [pick, setPick] = useState<Track | null>(null); const [renameT, setRenameT] = useState<Track | null>(null)
   const [openPl, setOpenPl] = useState<string | null>(null); const [newPl, setNewPl] = useState(false); const [pickPl, setPickPl] = useState<Playlist | null>(null)
+  useEffect(() => { setTab(wanted === 'playlists' || wanted === 'favourites' || wanted === 'search' ? wanted : 'library'); setOpenPl(null) }, [wanted])
   const toast = (title: string) => notify({ title, kind: 'success' })
   const hasPlaying = usePlayer((s) => !!s.queue[s.index])
   const recentP = useMemo(() => lib.recentlyPlayed(tracks, 10), [tracks]); const recentA = useMemo(() => lib.recentlyAdded(tracks, 10), [tracks])

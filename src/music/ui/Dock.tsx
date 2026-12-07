@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { AnimatePresence, animate, motion, useMotionValue, type MotionValue } from 'framer-motion'
 import { ListMusic, Video, VideoOff, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume1, Volume2, VolumeX, X, ExternalLink, Loader2, WifiOff, Maximize, Minimize, Captions, ListVideo, Star, MoreHorizontal, Menu } from 'lucide-react'
 import { create } from 'zustand'
@@ -6,6 +6,7 @@ import { cx } from '@/components/ui'
 import { toggleFavourite } from '../library'
 import { installMediaSession, updatePositionState, usePlayer } from '../player'
 import { YT_HOST_ID } from '../backends'
+import { findBars } from './focus'
 import { Artwork, SeekBar, TrackMeta, useOnline, fmt } from './parts'
 
 /** Where the (always visible) YouTube player should sit while the full-screen player is open. */
@@ -92,12 +93,21 @@ function TheatreControls() {
   )
 }
 
+/** The shape of the picture itself once the cinema bars are cut away. */
+const videoShape = (bar: number) => 16 / 9 / (1 - 2 * bar)
+function useBars(videoId?: string) {
+  const [bar, setBar] = useState(0)
+  useEffect(() => { setBar(0); let live = true; if (videoId) void findBars(videoId).then((b) => { if (live) setBar(b) }); return () => { live = false } }, [videoId])
+  return bar
+}
+
 function VideoHost() {
   const cur = usePlayer((s) => s.queue[s.index]); const fullscreen = usePlayer((s) => s.fullscreen); const showVideo = usePlayer((s) => s.showVideo); const setShowVideo = usePlayer((s) => s.setShowVideo)
   const rect = useSlot((s) => s.rect); const theatre = useTheatre((s) => s.on); const setTheatre = useTheatre((s) => s.set); const box = useRef<HTMLDivElement>(null)
   const playingNow = usePlayer((s) => s.status === 'playing' && s.videoLive)
   const loadingNow = usePlayer((s) => s.status === 'loading' || (s.status === 'playing' && !s.videoLive))
   const needsTap = usePlayer((s) => s.needsTap)
+  const bar = useBars(cur?.kind === 'youtube' ? cur.ytVideoId : undefined)
   const big = theatre && showVideo && cur?.kind === 'youtube'
   useEffect(() => { if ((!showVideo || cur?.kind !== 'youtube') && theatre) setTheatre(false) }, [showVideo, cur?.kind, theatre, setTheatre])
   useEffect(() => {
@@ -114,12 +124,14 @@ function VideoHost() {
   const inSlot = showVideo && fullscreen && rect && !big
   const floating = showVideo && !inSlot && !big
   return (
-    <div className={cx('fixed overflow-hidden bg-black', needsTap && '[&_iframe]:!pointer-events-auto',
+    <div className={cx('fixed overflow-hidden bg-black', needsTap ? '[&_iframe]:!pointer-events-auto' : '[&_iframe]:!pointer-events-none',
+      // the player is made taller than its frame, so YouTube's title and bottom strip (and baked-in cinema bars) fall outside it
+      !big && showVideo && '[&_iframe]:!absolute [&_iframe]:!left-0 [&_iframe]:!top-1/2 [&_iframe]:!-translate-y-1/2 [&_iframe]:!h-[var(--yt-h)]',
       !showVideo && 'pointer-events-none bottom-0 right-0 z-[-1] h-[200px] w-[220px] opacity-0',
       big && 'inset-0 z-[95] h-full w-full',
       inSlot && 'z-[85] rounded-2xl shadow-2xl ring-1 ring-black/10',
-      floating && 'bottom-[calc(150px+env(safe-area-inset-bottom))] left-3 z-[55] h-[200px] w-[220px] rounded-2xl shadow-2xl ring-1 ring-black/10 lg:bottom-[92px] lg:left-auto lg:right-24')}
-      ref={box} style={inSlot ? { top: rect.top, left: rect.left, width: rect.width, height: rect.height } : undefined} role="region" aria-label="Video" aria-hidden={!showVideo}>
+      floating && 'bottom-[calc(150px+env(safe-area-inset-bottom))] left-3 z-[55] w-[220px] rounded-2xl shadow-2xl ring-1 ring-black/10 lg:bottom-[92px] lg:left-auto lg:right-24')}
+      ref={box} style={{ '--yt-h': `calc(${100 / (1 - 2 * bar)}% + 120px)`, ...(inSlot ? { top: rect.top, left: rect.left, width: rect.width, height: rect.height } : floating ? { height: 220 / videoShape(bar) } : {}) } as CSSProperties & Record<'--yt-h', string>} role="region" aria-label="Video" aria-hidden={!showVideo}>
       <div id={YT_HOST_ID} className="pointer-events-none h-full w-full" />
       {needsTap ? null : big ? <TheatreControls />
         : showVideo && <button onClick={() => void usePlayer.getState().toggle()} aria-label="Play or pause" className="absolute inset-0 z-[1] grid cursor-pointer place-items-center">
@@ -271,6 +283,7 @@ function Slim({ value, onChange, onCommit, label, disabled, tall }: { value: num
 }
 
 function NowPlaying() {
+  const slotBar = useBars(usePlayer((p) => p.queue[p.index]?.ytVideoId))
   const s = usePlayer(); const cur = s.queue[s.index]; const online = useOnline(); const [menu, setMenu] = useState(false); const theatre = useTheatre()
   const slotRef = useRef<HTMLDivElement>(null); const setSlot = useSlot((x) => x.set)
   const [drag, setDrag] = useState<number | null>(null)
@@ -297,7 +310,7 @@ function NowPlaying() {
         <button onClick={() => s.setFullscreen(false)} aria-label="Minimise player" className="mx-auto grid h-7 w-24 place-items-center"><span className="h-[5px] w-10 rounded-full bg-white/45" /></button>
 
         <div className="mt-2 flex flex-1 items-center justify-center">
-          {isYT && showVideo ? <div ref={slotRef} className="aspect-video w-full rounded-2xl bg-black/30" aria-hidden />
+          {isYT && showVideo ? <div ref={slotRef} className="w-full rounded-2xl bg-black/30" style={{ aspectRatio: String(videoShape(slotBar)) }} aria-hidden />
             : <motion.div animate={{ scale: s.status === 'playing' ? 1 : 0.96 }} transition={{ type: 'spring', stiffness: 220, damping: 22 }} className="w-full max-w-[min(100%,54dvh)] drop-shadow-[0_24px_40px_rgba(0,0,0,.35)]"><Artwork hd track={cur} className="aspect-square w-full" rounded="rounded-[14px]" /></motion.div>}
         </div>
 

@@ -20,6 +20,7 @@ import { thanglishFlow, thanglishTitle } from './thanglishFlow'
 import { musicFlow } from './musicFlow'
 import { pluginFlow, route as pluginRoute } from './pluginFlow'
 import { followFlow } from './followFlow'
+import { parseApp, runApp } from './appControl'
 import { parseIntegration } from './integrationFlow'
 import { parseSchedule } from './schedule'
 import { parseDj } from './nlp/musicDj'
@@ -162,13 +163,13 @@ const HELP = [
 
 
 // ---------------------------------------------------------------- compound requests
-const CLAUSE_SPLIT = /\s*(?:,\s*(?:and\s+)?(?:then\s+)?|;\s*|\s+and then\s+|\s+then\s+|\s+and\s+(?=(?:please\s+)?(?:play|start|open|show|set|remind|create|add|pause|stop|turn|switch|find|search|take|go|resume|skip|put|save|make|mark|complete|delete|plan)\b))\s*/i
+const CLAUSE_SPLIT = /\s*(?:,\s*(?:and\s+)?(?:then\s+)?|;\s*|\s+and then\s+|\s+then\s+|\s+and\s+(?=(?:please\s+)?(?:play|start|open|show|set|remind|create|add|pause|stop|turn|switch|find|search|take|go|resume|skip|put|save|make|mark|complete|delete|plan|check|connect)\b))\s*/i
 /** Splits a message into independent clauses only when EVERY clause is something the assistant understands on its own. */
 async function compound(text: string, opts: HandleOptions, now: Date): Promise<Reply | null> {
   if (/\b(every|each|after i|when i|whenever|once i|before i|chess)\b/i.test(text)) return null       // automations and chess have their own handling
   const parts = text.split(CLAUSE_SPLIT).map((p) => p.trim()).filter((p) => p.split(/\s+/).length >= 2)
   if (parts.length < 2 || parts.length > 4) return null
-  const ok = parts.every((p) => { const r = recognize(p, now, {}); return (r.intent !== 'unknown' && r.confidence >= 0.8 && !['yes', 'no', 'help', 'greeting', 'smalltalk', 'thanks', 'explain'].includes(r.intent)) || !!parseMusic(p, now, {}) })
+  const ok = parts.every((p) => { const r = recognize(p, now, {}); return (r.intent !== 'unknown' && r.confidence >= 0.8 && !['yes', 'no', 'help', 'greeting', 'smalltalk', 'thanks', 'explain'].includes(r.intent)) || !!parseMusic(p, now, {}) || !!parseApp(p) })
   if (!ok) return null
   const replies: Reply[] = []
   for (const p of parts) {
@@ -292,6 +293,10 @@ export async function handleMessage(textIn: string, opts: HandleOptions = {}): P
     await patchContext({ offer: undefined })
     if (rec.intent === 'no') return say(o.action === 'enableWebSearch' ? 'No problem — I will stay offline.' : 'Okay — I did not do that.')
   }
+  // several commands in one message, at least one of them app control: run each in order
+  if (!opts.single && text.split(CLAUSE_SPLIT).length > 1 && text.split(CLAUSE_SPLIT).some((p) => parseApp(p.trim()))) { const c = await compound(text, opts, now); if (c) return c }
+  // app control: open a screen, go back, theme, plugin status
+  { const a = parseApp(text); if (a) { if (ctx.frame || ctx.pickSong) await patchContext({ frame: undefined, pickSong: undefined }); return runApp(a, source, exec) } }
   // A clearly different request (mail, music, automation) must not be swallowed by a half-finished "what time?" question.
   if (ctx.frame && ctx.frame.asking !== 'title' && (pluginRoute(text) || parseDj(text) || parsePlayName(text) || parseSchedule(text) || /\b(mail|email|explain pannu)\b/i.test(text))) { await patchContext({ frame: undefined }); delete ctx.frame }
   // 3. slot filling
@@ -338,7 +343,7 @@ export async function handleMessage(textIn: string, opts: HandleOptions = {}): P
   const e = rec.entities
   switch (rec.intent) {
     // ---- personal
-    case 'create_reminder': return schedule('reminder', e.title, e.when ?? { consumed: [] }, now, source)
+    case 'create_reminder': return schedule('reminder', e.title ?? (e.when?.time && e.when.date ? 'Reminder' : undefined), e.when ?? { consumed: [] }, now, source)
     case 'set_alarm': return schedule('alarm', e.title, e.when ?? { consumed: [] }, now, source)
     case 'create_event': return schedule('event', e.title, e.when ?? { consumed: [] }, now, source)
     case 'create_task': return schedule('task', e.title, e.when ?? { consumed: [] }, now, source)

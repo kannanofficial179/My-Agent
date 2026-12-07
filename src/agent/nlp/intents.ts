@@ -157,7 +157,7 @@ export function recognize(raw: string, now: Date, ctx: RecognizeContext = {}): R
   if (/\b(set|create|add|make|wake me)( me)?( up)?( an?| the| my| new)? alarm\b|\bwake me( up)? (at|in)\b|\balarm (for|at)\b/.test(t)) { const w = parseWhen(t, now); return done('set_alarm', 0.9, { when: w, title: label(t) }) }
   if (/\bremind(er)?\b|\bdon'?t let me forget\b|\bmake sure i (remember|don'?t forget)\b/.test(t) && !/\b(show|list|what|see|view|my upcoming)\b.*\breminders\b/.test(t)) {
     const w = parseWhen(t, now)
-    const m = /(?:remind(?:er)?(?: me)?|set(?: a| up a)? reminder|add(?: a)? reminder|make(?: a)? reminder)\s*(?:to|about|that|for|:)?\s*(.*)/.exec(t) ?? /(?:don'?t let me forget|make sure i (?:remember|don'?t forget))(?: to)?\s*(.*)/.exec(t)
+    const m = /(?:remind(?:er)?(?: me)?|set(?: a| up a)? reminder|add(?: a)? reminder|make(?: a)? reminder)\s*(?:(?:to|about|that|for)\b|:)?\s*(.*)/.exec(t) ?? /(?:don'?t let me forget|make sure i (?:remember|don'?t forget))(?: to\b)?\s*(.*)/.exec(t)
     let title = m ? stripWhen(m[1], w) : ''
     title = title.replace(/^(to|about|that|for)\s+/, '')
     return done('create_reminder', 0.95, { title: title ? cap(title) : undefined, when: w })
