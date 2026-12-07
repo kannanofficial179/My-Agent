@@ -20,6 +20,7 @@ import { thanglishFlow, thanglishTitle } from './thanglishFlow'
 import { musicFlow } from './musicFlow'
 import { pluginFlow, route as pluginRoute } from './pluginFlow'
 import { followFlow } from './followFlow'
+import { parseIntegration } from './integrationFlow'
 import { parseSchedule } from './schedule'
 import { parseDj } from './nlp/musicDj'
 import { parsePlayName } from './nlp/playName'
@@ -305,6 +306,7 @@ export async function handleMessage(textIn: string, opts: HandleOptions = {}): P
   }
   // 3a'''. DJ / queue / sleep-timer requests (English, Tamil, Thanglish) run through the verified music actions
   if (!opts.single) { const r = (await pluginFlow(text, source, exec)) ?? (await musicFlow(text, source, exec)); if (r) return r }
+  { const p = parseIntegration(text); if (p) return exec(p.write ? 'writePlugin' : 'readPlugin', { plugin: p.plugin, op: p.op, input: p.input }, { source }) }
   // follow-ups on earlier results, capability questions, theme schedules and songs by name
   { const r = await followFlow(text, source, exec); if (r) return r }
   // 3a''. Thanglish / Tamil requests: understood, then run through the same validated actions

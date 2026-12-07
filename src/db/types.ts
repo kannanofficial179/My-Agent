@@ -207,6 +207,8 @@ export interface Track {
   genre?: string; language?: string; tags?: string[]; bpm?: number
   /** The user's own corrections: "this is / is not a Mass song". They outrank any estimate. */
   userMoods?: Record<string, 'yes' | 'no'>
+  /** "Don't play this again": never recommended (you can still play it yourself). */
+  blocked?: boolean
 }
 export interface Playlist { id: string; name: string; trackIds: string[]; favourite: boolean; createdAt: number; updatedAt: number; description?: string }
 export interface PlayEvent { id: string; trackId: string; at: number; title: string; kind: 'youtube' | 'local' }

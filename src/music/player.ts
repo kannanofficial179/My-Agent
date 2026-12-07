@@ -44,7 +44,7 @@ interface PlayerState {
   setShowVideo: (v: boolean) => void
   captions: boolean
   /** True only while the video itself reports that it is playing (used to keep the embedded player's own UI covered). */
-  videoLive: boolean
+  videoLive: boolean; needsTap: boolean
   setCaptions: (v: boolean) => void
   setQueueOpen: (v: boolean) => void
   patchTrack: (t: Track) => void
@@ -105,6 +105,9 @@ function keepAlive(on: boolean) {
   } catch { /* unsupported */ }
 }
 
+let startTimer: ReturnType<typeof setTimeout> | undefined
+let lastState: string | null = null
+
 export const usePlayer = create<PlayerState>((set, get) => {
   const handlers: Handlers = {
     time: (ms, dur) => set((s) => ({ position: ms, duration: dur ?? s.duration })),
@@ -112,7 +115,9 @@ export const usePlayer = create<PlayerState>((set, get) => {
       log('backend', { state: st, intent, track: get().current()?.id })
       // Sound that nobody asked for (a late YouTube start after pause or stop) is switched off at once.
       if (st === 'playing' && intent !== 'play') { log('unrequested play blocked'); active?.pause(); return }
-      if (st === 'playing') set({ status: 'playing', error: null, videoLive: true })
+      lastState = st
+      if (st === 'blocked') { if (intent === 'play') askForTap(); return }
+      if (st === 'playing') set({ status: 'playing', error: null, videoLive: true, needsTap: false, ...(get().needsTap ? { notice: null } : {}) })
       else if (st === 'paused') {
         set({ videoLive: false })
         if (intent === 'play' && recentlyHidden() && get().status === 'playing') {      // paused by the phone / YouTube going to the background
@@ -139,18 +144,28 @@ export const usePlayer = create<PlayerState>((set, get) => {
     else { set({ status: 'paused', position: 0 }); active?.seek(0); syncMediaSession() }
   }
 
-  /** A streamed song can sit on a black screen (slow network, or autoplay refused). Nudge it once, then say so honestly instead of showing a fake "playing". */
+  /** The phone refused to start the video by itself: show it, so one real tap on it starts the song. */
+  function askForTap() {
+    active?.pause()                       // cancels a start that is still pending; the tap itself is still welcome (intent stays "play")
+    const visible = typeof document === 'undefined' || !document.hidden
+    set({ status: 'paused', needsTap: visible, ...(visible ? { showVideo: true } : {}), notice: visible ? 'Tap the video once to start this song.' : 'Open the app and tap play to start this song.' }); syncMediaSession()
+  }
+
+  /** Waits for a stream to really start. Buffering is given time; a stuck player is nudged, then reloaded once, before asking for a tap. */
   function watchStart(my: number) {
-    const started = () => my !== seq || intent !== 'play' || get().position > 0 || get().status === 'error'
-    setTimeout(() => {
-      if (started()) return
-      void active?.play().catch(() => {})
-      setTimeout(() => {
-        if (started()) return
-        intent = 'pause'; active?.pause()
-        set({ status: 'paused', notice: 'This song is slow to start. Check your connection, then tap play — or tap the video to start it.' }); syncMediaSession()
-      }, 6000)
-    }, 6000)
+    clearTimeout(startTimer); lastState = null
+    let secs = 0
+    const tick = () => {
+      if (my !== seq || intent !== 'play' || get().videoLive || get().position > 0 || get().status === 'error' || get().needsTap) return
+      secs++
+      const buffering = lastState === 'buffering'
+      const t = get().current()
+      if (secs === 5 && !buffering) void active?.play().catch(() => {})
+      if (secs === 10 && !buffering && t) void active?.load(t, (t.ytStart ?? 0) * 1000).then(() => { if (my === seq && intent === 'play') return active?.play() }).catch(() => {})
+      if (secs >= (buffering ? 45 : 18)) { askForTap(); return }
+      startTimer = setTimeout(tick, 1000)
+    }
+    startTimer = setTimeout(tick, 1000)
   }
 
   async function startAt(i: number, dir: 1 | -1 = 1) {
@@ -166,7 +181,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
       if (idx < 0 || idx >= q.length || !playable(q[idx])) { set({ status: 'error', error: 'You’re offline, and the rest of this queue needs internet to stream.', index: Math.min(Math.max(i, 0), q.length - 1) }); return }
     }
     const t = q[idx]
-    set({ videoLive: false, index: idx, status: 'loading', error: null, notice: skipped ? `Skipped ${skipped} song${skipped === 1 ? '' : 's'} — you’re offline.` : null, position: 0, duration: t.durationMs ?? 0 })
+    set({ videoLive: false, needsTap: false, index: idx, status: 'loading', error: null, notice: skipped ? `Skipped ${skipped} song${skipped === 1 ? '' : 's'} — you’re offline.` : null, position: 0, duration: t.durationMs ?? 0 })
     try {
       const b = backendFor(t.kind)
       await b.load(t, t.kind === 'youtube' ? (t.ytStart ?? 0) * 1000 : 0)
@@ -206,14 +221,14 @@ export const usePlayer = create<PlayerState>((set, get) => {
       const s = get()
       if (s.index < 0 && s.queue.length) return startAt(0)
       if (s.status === 'error' && s.queue[s.index]) return startAt(s.index)
-      intent = 'play'; resumeTries = 0; resumeWindow = Date.now()
+      intent = 'play'; resumeTries = 0; resumeWindow = Date.now(); set({ needsTap: false, notice: null })
       if (!active) return
       log('resume', { track: s.current()?.id, volume: s.volume })
       try { if (active.kind === 'youtube') set({ status: 'loading', error: null }); await active.play(); if (active.kind === 'local') set({ status: 'playing', error: null }); else watchStart(seq) } catch (e) { set({ error: e instanceof Error ? e.message : 'Could not resume.' }) }
       syncMediaSession()
     },
-    pause() { log('pause'); intent = 'pause'; active?.pause(); set((s) => (s.status === 'playing' || s.status === 'loading' ? { status: 'paused' } : s)); syncMediaSession() },
-    stop() { log('stop'); seq++; intent = 'pause'; active?.pause(); set({ status: 'idle', position: 0, queue: [], index: -1, error: null, notice: null, fullscreen: false, showVideo: false }); syncMediaSession() },
+    pause() { log('pause'); intent = 'pause'; active?.pause(); set({ needsTap: false }); set((s) => (s.status === 'playing' || s.status === 'loading' ? { status: 'paused' } : s)); syncMediaSession() },
+    stop() { log('stop'); seq++; intent = 'pause'; active?.pause(); set({ status: 'idle', needsTap: false, position: 0, queue: [], index: -1, error: null, notice: null, fullscreen: false, showVideo: false }); syncMediaSession() },
     async next() {
       const { index, queue, repeat } = get(); if (!queue.length) return
       const n = index + 1 < queue.length ? index + 1 : repeat === 'all' ? 0 : -1
@@ -252,7 +267,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
     clearQueue() { const cur = get().current(); set({ queue: cur ? [cur] : [], index: cur ? 0 : -1 }) },
     setFullscreen: (v) => set({ fullscreen: v }),
     setShowVideo: (v) => set({ showVideo: v }),
-    captions: false, videoLive: false,
+    captions: false, videoLive: false, needsTap: false,
     setCaptions(v) { set({ captions: v }); active?.captions?.(v) },
     setQueueOpen: (v) => set({ queueOpen: v }),
     patchTrack(t) { set((s) => ({ queue: s.queue.map((x) => (x.id === t.id ? t : x)) })) },

@@ -9,6 +9,7 @@ import { extractLinks, fetchLinkMeta, parseYouTubeUrl, videoRef, type YouTubeRef
 import { expandPlaylist } from '@/music/backends'
 import { Artwork, TrackMeta, fmt, useLibrary, useOnline } from '@/music/ui/parts'
 import { useEffect } from 'react'
+import { SongDetails } from '@/music/ui/SongDetails'
 
 type Tab = 'library' | 'playlists' | 'search' | 'favourites'
 
@@ -196,7 +197,7 @@ function TrackSheet({ t, onClose, onPlaylist, onRename, onToast, inPlaylist }: {
         {item(<ListEnd size={18} />, 'Add to queue', () => { p.enqueue(t); if (!p.queue.length) void p.playTracks([t]); onToast('Added to the queue.'); onClose() })}
         {item(<ListPlus size={18} />, 'Add to playlist…', () => { onPlaylist(t); onClose() })}
         {inPlaylist && item(<X size={18} />, `Remove from “${inPlaylist.name}”`, async () => { await lib.removeFromPlaylist(inPlaylist.id, t.id); onToast('Removed from the playlist.'); onClose() })}
-        {item(<Pencil size={18} />, 'Rename', () => { onRename(t); onClose() })}
+        {item(<Pencil size={18} />, 'Edit details & moods', () => { onRename(t); onClose() })}
         {t.kind === 'youtube' && t.url && <li><a href={t.url} target="_blank" rel="noopener noreferrer" className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-[15px] hover:bg-surface-2"><Link2 size={18} />Open original link</a></li>}
         {!confirm ? item(<Trash2 size={18} />, 'Delete from library', () => setConfirm(true), true) : <li className="mt-1 rounded-2xl bg-[#c4808f]/10 p-3 text-sm"><p className="mb-2">Delete “{t.title}”{t.kind === 'local' ? ' and its audio file from this device' : ''}? This can’t be undone.</p><div className="flex justify-end gap-2"><Button onClick={() => setConfirm(false)}>Keep</Button><Button variant="danger" onClick={async () => { if (usePlayer.getState().current()?.id === t.id) usePlayer.getState().stop(); await lib.deleteTrack(t.id); onToast('Deleted.'); onClose() }}>Delete</Button></div></li>}
       </ul>
@@ -301,7 +302,7 @@ export default function Music() {
       <AddLink open={addYT} onClose={() => setAddYT(false)} onDone={toast} />
       <SongPicker pl={pickPl} tracks={tracks} onClose={() => setPickPl(null)} onDone={toast} />
       <NameModal open={newPl} title="New playlist" initial="" onClose={() => setNewPl(false)} onSave={(v) => void lib.createPlaylist(v).then((r) => { if (r.ok) { toast(r.duplicate ? 'That playlist already exists.' : 'Playlist created.'); setTab('playlists'); setOpenPl(r.value.id); if (tracks.length) setPickPl(r.value) } })} />
-      <NameModal open={!!renameT} title="Rename track" initial={renameT?.title ?? ''} label="Title" onClose={() => setRenameT(null)} onSave={(v) => { if (renameT) void lib.updateTrack(renameT.id, { title: v }).then((n) => n && usePlayer.getState().patchTrack(n)) }} />
+      <SongDetails t={renameT} onClose={() => setRenameT(null)} />
       <TrackSheet t={menu?.t ?? null} onClose={() => setMenu(null)} onPlaylist={setPick} onRename={setRenameT} onToast={toast} inPlaylist={menu?.pl ? { id: menu.pl.id, name: menu.pl.name } : undefined} />
       <PlaylistPicker track={pick} playlists={playlists} onClose={() => setPick(null)} onDone={toast} />
     </div>

@@ -97,6 +97,7 @@ function VideoHost() {
   const rect = useSlot((s) => s.rect); const theatre = useTheatre((s) => s.on); const setTheatre = useTheatre((s) => s.set); const box = useRef<HTMLDivElement>(null)
   const playingNow = usePlayer((s) => s.status === 'playing' && s.videoLive)
   const loadingNow = usePlayer((s) => s.status === 'loading' || (s.status === 'playing' && !s.videoLive))
+  const needsTap = usePlayer((s) => s.needsTap)
   const big = theatre && showVideo && cur?.kind === 'youtube'
   useEffect(() => { if ((!showVideo || cur?.kind !== 'youtube') && theatre) setTheatre(false) }, [showVideo, cur?.kind, theatre, setTheatre])
   useEffect(() => {
@@ -113,14 +114,14 @@ function VideoHost() {
   const inSlot = showVideo && fullscreen && rect && !big
   const floating = showVideo && !inSlot && !big
   return (
-    <div className={cx('fixed overflow-hidden bg-black',
+    <div className={cx('fixed overflow-hidden bg-black', needsTap && '[&_iframe]:!pointer-events-auto',
       !showVideo && 'pointer-events-none bottom-0 right-0 z-[-1] h-[200px] w-[220px] opacity-0',
       big && 'inset-0 z-[95] h-full w-full',
       inSlot && 'z-[85] rounded-2xl shadow-2xl ring-1 ring-black/10',
       floating && 'bottom-[calc(150px+env(safe-area-inset-bottom))] left-3 z-[55] h-[200px] w-[220px] rounded-2xl shadow-2xl ring-1 ring-black/10 lg:bottom-[92px] lg:left-auto lg:right-24')}
       ref={box} style={inSlot ? { top: rect.top, left: rect.left, width: rect.width, height: rect.height } : undefined} role="region" aria-label="Video" aria-hidden={!showVideo}>
       <div id={YT_HOST_ID} className="pointer-events-none h-full w-full" />
-      {big ? <TheatreControls />
+      {needsTap ? null : big ? <TheatreControls />
         : showVideo && <button onClick={() => void usePlayer.getState().toggle()} aria-label="Play or pause" className="absolute inset-0 z-[1] grid cursor-pointer place-items-center">
           {!playingNow && <span className="absolute inset-0 bg-black" />}{!playingNow && <span className="relative grid h-12 w-12 place-items-center rounded-full bg-white/90 text-black">{loadingNow ? <Loader2 size={22} className="animate-spin" /> : <Play size={22} fill="currentColor" />}</span>}
         </button>}

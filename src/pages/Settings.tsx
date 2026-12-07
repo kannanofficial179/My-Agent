@@ -7,7 +7,9 @@ import { DisplayModeSetting } from '@/components/DisplayMode'
 import { Moon, Sun } from 'lucide-react'
 import { Badge, Button, Card, Modal, PageHeader, Segmented } from '@/components/ui'
 import { useApp } from '@/store/app'
-import { PluginsCard } from '@/components/PluginsCard'
+import { PluginCenter } from '@/components/PluginCenter'
+import { forgetAll } from '@/plugins/center/manager'
+import { MusicDiagnostics } from '@/music/ui/Diagnostics'
 import { enableSysNotify, sysNotifyState, sysNotify } from '@/lib/sysNotify'
 import { AccountCard } from '@/components/AccountCard'
 import { UpdateCard } from '@/components/UpdateCard'
@@ -30,7 +32,7 @@ function Toggle({ label, desc, value, onChange }: { label: string; desc?: string
 }
 
 const SECTIONS = [
-  { id: 'plugins', label: 'Plugins', hint: 'Zoho Mail, Google, weather', icon: Plug },
+  { id: 'plugins', label: 'Plugins', hint: 'Mail, GitHub, Todoist and more', icon: Plug },
   { id: 'appearance', label: 'Appearance', hint: 'Theme, board, animations', icon: Palette },
   { id: 'notifications', label: 'Notifications', hint: 'Phone alerts', icon: Bell },
   { id: 'play', label: 'Sound & chess', hint: 'Volume, AI level, analysis', icon: Volume2 },
@@ -90,7 +92,8 @@ export default function Settings() {
       ) : (
       <div className="space-y-6">
         <Link to="/settings" replace onClick={(e) => { if (((window.history.state as { idx?: number } | null)?.idx ?? 0) > 0) { e.preventDefault(); navigate(-1) } }} className="inline-flex items-center gap-1 text-[14px] font-medium text-accent"><ChevronLeft size={17} />All settings</Link>
-        {open.id === 'plugins' && <PluginsCard />}
+        {open.id === 'plugins' && <PluginCenter />}
+        {open.id === 'data' && <MusicDiagnostics />}
         {open.id === 'appearance' && (
         <Card className="divide-y divide-line">
           <h2 className="pb-3 text-xl font-semibold">Appearance &amp; board</h2>
@@ -160,7 +163,7 @@ export default function Settings() {
       </Modal>
       <Modal open={wipe} onClose={() => setWipe(false)} title="Delete all data?">
         <p className="text-sm text-muted">This permanently removes your profile, games, analysis, puzzle progress and achievements from this device. It cannot be undone — export a backup first.</p>
-        <div className="mt-4 flex justify-end gap-2"><Button onClick={() => setWipe(false)}>Cancel</Button><Button variant="danger" onClick={async () => { await wipeAll(); localStorage.clear(); location.hash = '#/'; location.reload() }}>Delete everything</Button></div>
+        <div className="mt-4 flex justify-end gap-2"><Button onClick={() => setWipe(false)}>Cancel</Button><Button variant="danger" onClick={async () => { await wipeAll(); await forgetAll(); localStorage.clear(); location.hash = '#/'; location.reload() }}>Delete everything</Button></div>
       </Modal>
     </div>
   )

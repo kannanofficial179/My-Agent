@@ -3,6 +3,8 @@
  * (what is connected, which automations exist). Every change still goes through the validated action registry.
  */
 import * as lib from '@/music/library'
+import { PLUGINS } from '@/plugins/center/catalog'
+import { status } from '@/plugins/center/manager'
 import { loadZoho, isConnected } from '@/plugins/zoho'
 import { loadContext, patchContext } from './context'
 import { explainMail } from './mailText'
@@ -116,7 +118,7 @@ async function capability(t: string): Promise<string | null> {
   if (/(read|check).*(e?mails?|inbox)/.test(t)) return `I can list unread mail, find mail by sender or topic, show today’s mail and point out key lines. I can’t send, delete or translate mail. ${mail}`
   if (/attachment/.test(t)) return `I can list and download mail attachments, but I can’t read or summarise what is inside them. ${mail}`
   if (/(automate|routine|schedule)/.test(t)) return 'Yes: daily or weekly reminders, tasks, notes, summaries and dark/light mode. They run while the app is open; a phone web app can’t reliably run them once it is fully closed.'
-  if (/^(what|enna|unnala)/.test(t)) return `On this device I can:\n• Notes, tasks, reminders, alarms, calendar, focus timers\n• Play your ${songs} saved song${songs === 1 ? '' : 's'}, queues by mood, playlists, sleep timer\n• Chess and other games\n• Dark/light mode, now or daily (while the app is open)\n• Mail: ${mail}`
+  if (/^(what|enna|unnala)/.test(t)) return `On this device I can:\n• Notes, tasks, reminders, alarms, calendar, focus timers\n• Play your ${songs} saved song${songs === 1 ? '' : 's'}, queues by mood, playlists, sleep timer\n• Chess and other games\n• Dark/light mode, now or daily (while the app is open)\n• Mail: ${mail}\n• Plugins ready: ${PLUGINS.filter((p) => p.ops && ['connected', 'ready'].includes(status(p.id))).map((p) => p.name).join(', ')}`
   return null
 }
 

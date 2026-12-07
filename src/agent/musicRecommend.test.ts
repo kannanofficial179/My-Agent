@@ -44,7 +44,7 @@ describe('root cause: the same top-ranked song came first every time', () => {
     for (const r of [0.1, 0.9]) { const q = buildQueue(all, { mode: 'mass', rng: () => r }).tracks.map((t) => t.title); expect(q).not.toContain('Plain Song'); expect(q).not.toContain('Calm Rain Piano') }
   })
   it('a higher-relevance song is not skipped just for randomness (a clearly better match stays in the queue)', () => {
-    const all = [mk('Mass Mass Beast Theme', { artist: 'A' }), ...Array.from({ length: 6 }, (_, i) => mk(`Soft mass ${i}`, { artist: `B${i}` }))]
+    const all = [mk('Mass Mass Beast Theme', { artist: 'A' }), ...Array.from({ length: 6 }, (_, i) => mk(`Plain mass ${i}`, { artist: `B${i}` }))]
     for (const r of [0.1, 0.5, 0.9]) expect(buildQueue(all, { mode: 'mass', rng: () => r, limit: 4 }).tracks.map((t) => t.title)).toContain('Mass Mass Beast Theme')
   })
 })
@@ -91,7 +91,7 @@ describe('recent history, small libraries and missing metadata', () => {
     expect(r.ok).toBe(true); expect(r.text).toMatch(/only one suitable Mass song/i); expect(titles()).toEqual(['Mass Entry Theme'])
   })
   it('a small library: reports how many fit and names close matches', async () => {
-    await add([{ title: 'Mass Entry' }, { title: 'Beast Theme' }, { title: 'Party Night' }, { title: 'Plain Track' }]); const r = await say('Mass songs podu')
+    await add([{ title: 'Mass Entry' }, { title: 'Theri Beat' }, { title: 'Party Night' }, { title: 'Plain Track' }]); const r = await say('Mass songs podu')
     expect(r.ok).toBe(true); expect(r.text).toMatch(/Only \d songs in your library fit/); expect(titles().length).toBeLessThan(5)
   })
   it('no match at all: nothing is queued, close matches or your most-played songs are offered', async () => {

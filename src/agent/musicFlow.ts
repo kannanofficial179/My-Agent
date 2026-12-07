@@ -9,15 +9,18 @@ const reply = (text: string, extra: Partial<Reply> = {}): Reply => ({ text, sour
 
 const LEAD: Record<Mode, string> = {
   feelgood: 'Super! Un library-la irukkura feel-good songs select panni queue prepare panren.',
-  mass: 'Mass mode ON! Unakku suitable-ah songs queue ready. Let’s go!',
+  mass: 'Mass-nu match aagura songs mattum queue panniten.',
   melody: 'Melody mode — un library-la irukkura melody songs queue panniten.',
-  romantic: 'Romantic mode ON — library-la irukkura songs-ah queue panren.',
+  romantic: 'Library-la irukkura romantic songs queue panren.',
   sad: 'Seri, sad songs queue panren. Konjam heavy-ah irukkalam.',
   relax: 'Relax mode — peaceful-ah irukkura songs queue panren.',
   sleep: 'Sleep mode — calm songs queue panren.',
-  workout: 'Workout mode ON! Energetic songs queue panren.',
+  workout: 'Workout-ku match aagura songs queue panren.',
   focus: 'Focus mode — distraction illama songs queue panren.',
-  party: 'Party mode ON! Dance songs queue panren.',
+  party: 'Party songs queue panren.',
+  kuthu: 'Kuthu songs queue panren.',
+  folk: 'Folk songs queue panren.',
+  motivation: 'Motivation songs queue panren.',
   travel: 'Travel mode — payanathukku ethamathiri songs queue panren.',
   devotional: 'Devotional songs queue panren.',
   nostalgia: 'Nostalgia mode — pazhaya songs queue panren.',
@@ -49,6 +52,7 @@ export async function runDj(c: DjCommand, source: 'chat' | 'voice', exec: Exec):
       const d = getDj(); if (!d) return reply(th ? 'Edha mood-la continue pannanum? Mood sollunga.' : 'Which mood should I continue? Tell me one first.')
       return exec('generateMusicQueue', { mode: d.mode, language: d.language, boost: d.boost, count: 10, add: true }, { source })
     }
+    case 'block': return exec('blockTrack', {}, { source })
     case 'similar': return exec('playSimilarTracks', {}, { source })
     case 'feedback': return exec('markTrackMood', { verdict: c.verdict, mode: c.mode }, { source })
     case 'history': return exec('playMusic', { mode: 'recent' }, { source })

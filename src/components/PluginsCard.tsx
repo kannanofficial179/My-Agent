@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Mail, Plug, Copy, Check, CloudSun, Coins, CalendarDays } from 'lucide-react'
-import { Badge, Button, Card } from '@/components/ui'
+import { Mail, Copy, Check, CloudSun, Coins, CalendarDays } from 'lucide-react'
+import { Badge, Button } from '@/components/ui'
 import { DCS, connect, disconnect, fetchUnread, isConnected, loadZoho, patchZoho, redirectUri, ZohoError, type ZohoConfig, type ZohoDc } from '@/plugins/zoho'
 import { googleConnect, googleConnected, googleDisconnect, googleRedirect, loadGoogle, patchGoogle, fetchGmailUnread, GoogleError, type GoogleConfig } from '@/plugins/google'
 import { fetchWeather, loadSimple, patchSimple, PluginError } from '@/plugins/keyless'
@@ -81,12 +81,5 @@ function CurrencyRow() {
   return <Shell icon={<Coins size={18} />} name="Currency" desc="Ask “100 usd to inr” or “dollar rate evlo?”. No account needed." enabled={c.enabled} onToggle={(v) => setC(patchSimple('currency', { enabled: v }))}><p className="text-[11.5px] text-muted">Uses Frankfurter (European Central Bank reference rates, updated on working days). Only the currencies are sent.</p></Shell>
 }
 
-/** Settings → Plugins. Every plugin is optional, off by default, and only reads. */
-export function PluginsCard() {
-  return (
-    <Card className="space-y-3" data-testid="plugins-card">
-      <h2 className="flex items-center gap-2 text-xl font-semibold"><Plug size={20} />Plugins</h2>
-      <ZohoRow /><GoogleRow /><WeatherRow /><CurrencyRow />
-    </Card>
-  )
-}
+/** The setup panels of the four original plugins, shown inside the plugin centre. */
+export const BUILTIN_PANELS = { zoho: ZohoRow, google: GoogleRow, weather: WeatherRow, currency: CurrencyRow }

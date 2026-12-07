@@ -2,7 +2,7 @@ import type { Track } from '@/db/types'
 import { getAudioBlob } from './library'
 import { youtubeErrorMessage } from './youtube'
 
-export type BackendState = 'playing' | 'paused' | 'buffering' | 'ended'
+export type BackendState = 'playing' | 'paused' | 'buffering' | 'ended' | 'blocked'
 export interface Handlers {
   time(ms: number, durationMs?: number): void
   state(s: BackendState): void
@@ -131,7 +131,7 @@ export function createYouTubeBackend(h: Handlers): Backend {
         if (!t.ytVideoId && t.ytListId) { vars.listType = 'playlist'; vars.list = t.ytListId } else if (t.ytListId) { vars.list = t.ytListId }
         player = new YT.Player(host, {
           width: '100%', height: '100%', videoId: t.ytVideoId, playerVars: vars,
-          events: { onReady: () => { try { player?.setVolume(volume) } catch { /* */ } resolve() }, onStateChange: onState, onError: (e: { data: number }) => h.error(youtubeErrorMessage(e.data)) },
+          events: { onReady: () => { try { player?.setVolume(volume) } catch { /* */ } resolve() }, onStateChange: onState, onAutoplayBlocked: () => h.state('blocked'), onError: (e: { data: number }) => h.error(youtubeErrorMessage(e.data)) },
         })
       })
     },

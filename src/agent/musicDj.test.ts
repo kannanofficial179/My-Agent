@@ -62,7 +62,7 @@ describe('mood classification and queue generation', () => {
   })
   it('ranks only tracks that match; unrelated ones are never claimed', () => {
     const all = SONGS.map(([t, a]) => mk(t, a)); const q = buildQueue(all, { mode: 'mass', rng: () => 0 })
-    expect(q.tracks.length).toBeGreaterThanOrEqual(4); expect(q.tracks.every((t) => classifyTrack(t, 'mass').score > 0)).toBe(true); expect(q.tracks.map((t) => t.title)).not.toContain('Sleep Lullaby')
+    expect(q.tracks.length).toBe(3); expect(q.tracks.every((t) => classifyTrack(t, 'mass').score > 0)).toBe(true); expect(q.tracks.map((t) => t.title)).not.toContain('Sleep Lullaby')
     expect(q.estimated).toBe(true)
   })
   it('relax mode avoids high-energy tracks', () => {
@@ -86,8 +86,8 @@ describe('mood classification and queue generation', () => {
 describe('the DJ builds and updates the real queue', () => {
   it('"Mass songs podu!" builds a queue of real library songs and starts playback', async () => {
     await seed(); const r = await say('Mass songs podu!')
-    expect(r.ok).toBe(true); expect(r.text).toMatch(/Mass mode ON/); const q = usePlayer.getState()
-    expect(q.status).toBe('playing'); expect(q.queue.length).toBeGreaterThanOrEqual(4); expect(q.queue.every((t) => SONGS.some((s) => s[0] === t.title))).toBe(true); expect(titles()).not.toContain('Sleep Lullaby')
+    expect(r.ok).toBe(true); expect(r.text).toMatch(/Mass-nu match aagura/); const q = usePlayer.getState()
+    expect(q.status).toBe('playing'); expect(q.queue.length).toBe(3); expect(q.queue.every((t) => SONGS.some((s) => s[0] === t.title))).toBe(true); expect(titles()).not.toContain('Sleep Lullaby')
     expect(getDj()?.mode).toBe('mass'); expect(log.some((l) => l.startsWith('youtube:play'))).toBe(true)
   })
   it('feel-good request in Thanglish answers in Thanglish', async () => { await seed(); const r = await say('Enakku feel-good songs venum.'); expect(r.ok).toBe(true); expect(r.text).toMatch(/feel-good songs select panni queue prepare panren/); expect(titles()).toContain('Happy Day Smile') })

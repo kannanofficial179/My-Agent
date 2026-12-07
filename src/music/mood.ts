@@ -2,32 +2,50 @@ import type { Track } from '@/db/types'
 
 /**
  * Mood understanding for the personal DJ.
- * Honest by design: a track's mood is ESTIMATED from the words in its title / artist / album / file name (and your own history).
+ * Honest by design: a track's mood is ESTIMATED from the mood words in the SONG's own name, its genre / tags / tempo, and your corrections.
+ * Movie, album, actor, composer and playlist names are never evidence: a love song from an action film is not a Mass song.
  * Hobbay does not listen to the audio, so tempo and energy are not measured. Tracks with no matching word are never claimed to match.
  */
-export type Mode = 'feelgood' | 'mass' | 'melody' | 'romantic' | 'sad' | 'relax' | 'sleep' | 'workout' | 'focus' | 'party' | 'travel' | 'devotional' | 'nostalgia' | 'instrumental' | 'surprise'
+export type Mode = 'feelgood' | 'mass' | 'melody' | 'romantic' | 'sad' | 'relax' | 'sleep' | 'workout' | 'focus' | 'party' | 'kuthu' | 'folk' | 'motivation' | 'travel' | 'devotional' | 'nostalgia' | 'instrumental' | 'surprise'
 export type Energy = 'high' | 'mid' | 'low'
 
-interface ModeDef { label: string; energy: Energy; words: RegExp; avoid?: RegExp; /** modes whose words also count, at half weight */ near?: Mode[] }
+interface ModeDef { label: string; energy: Energy; words: RegExp; /** any of these rules the song out for this mood */ avoid?: RegExp; /** modes whose words count as "close", never as a match */ near?: Mode[]; /** a song with one of these moods can't also be this one */ conflicts?: Mode[] }
+const GENTLE = /\b(melody|melodious|romantic|romance|love|kadhal|kaadhal|sad|soga|sogam|soft|lullaby|sleep|calm|relax\w*|unplugged|acoustic|sentiment|devotional)\b/i
+const SOFT_MODES: Mode[] = ['melody', 'romantic', 'sad', 'relax', 'sleep', 'devotional']
+const LOUD_MODES: Mode[] = ['mass', 'kuthu', 'party', 'workout']
 export const MODES: Record<Mode, ModeDef> = {
-  feelgood: { label: 'Feel-Good', energy: 'mid', words: /\b(happy|feel ?good|good ?vibes?|smile|joy|sunshine|cheer|fun|uplift|sweet|vaadi|dance|best days?|walking on|santhosham|mood)\b/i, avoid: /\b(sad|cry|tears|alone|lonely|goodbye|pain|broken|sorry)\b/i, near: ['melody', 'party'] },
-  mass: { label: 'Mass', energy: 'high', words: /\b(mass|massu|theri|thalapathy|thala|vera level|kaththi|kathi|master|vikram|beast|jailer|leo|rowdy|villain|thug|boss|mersal|bgm|theme|intro|punch|hero|saamy|aaluma|arabic kuthu|vaathi|coming|ruler|king|power|thunder|fire)\b/i, avoid: /\b(lullaby|sleep|calm|relax|sad|soft)\b/i, near: ['workout', 'party'] },
-  melody: { label: 'Melody', energy: 'low', words: /\b(melody|melodious|melodic|unplugged|acoustic|soft|gentle|evergreen|nenjame|uyire|anbe|kannamma|kanne|ennodu|raja|rahman|ilayaraja|illayaraja|harris|sid sriram|yuvan)\b/i, avoid: /\b(mass|dj|remix|beast|rowdy)\b/i, near: ['romantic', 'nostalgia'] },
-  romantic: { label: 'Romantic', energy: 'low', words: /\b(love|kadhal|kaadhal|romantic|romance|ishq|pyaar|heart|kiss|kanmani|anbe|uyire|nenjame|valentine|forever|together|munbe|vaa)\b/i, near: ['melody'] },
-  sad: { label: 'Sad', energy: 'low', words: /\b(sad|sorry|tears?|pain|broken|kanneer|vali|separation|goodbye|alone|lonely|miss(ing)? you|cry|heartbreak|breakup|soga|sogam|lost|without you)\b/i, avoid: /\b(party|dance|mass|happy)\b/i, near: ['melody'] },
-  relax: { label: 'Relax', energy: 'low', words: /\b(relax(ing|ed)?|calm|chill|peaceful|soothing|lofi|lo-fi|ambient|soft|piano|acoustic|slow|evening|rain|nature|meditation|serene|gentle|unwind)\b/i, avoid: /\b(mass|dj|remix|party|beast|rowdy|fire)\b/i, near: ['sleep', 'instrumental'] },
-  sleep: { label: 'Sleep', energy: 'low', words: /\b(sleep|sleeping|lullaby|dream|dreams|night|thaalattu|thalattu|bedtime|moon|ambient|calm|rain|white noise|delta)\b/i, avoid: /\b(mass|dj|remix|party|beast|rowdy|fire|dance)\b/i, near: ['relax'] },
-  workout: { label: 'Workout', energy: 'high', words: /\b(workout|gym|pump|run(ning)?|power|fire|beast|energy|energetic|train(ing)?|fight|fit|cardio|lift|warrior|champion|eye of the tiger|stronger|thunder)\b/i, avoid: /\b(lullaby|sleep|sad|calm|soft)\b/i, near: ['mass', 'party'] },
-  focus: { label: 'Focus', energy: 'low', words: /\b(focus|study|concentrat(e|ion)|lofi|lo-fi|deep work|work|instrumental|ambient|piano|flow|brain|coding|reading)\b/i, avoid: /\b(party|dj|remix|mass)\b/i, near: ['instrumental', 'relax'] },
-  party: { label: 'Party', energy: 'high', words: /\b(party|dance|club|dj|remix|kuthu|dhol|disco|edm|groove|dancefloor|night out|bass|vaathi|aaluma|arabic kuthu|bhangra)\b/i, avoid: /\b(lullaby|sleep|sad|calm)\b/i, near: ['mass', 'feelgood'] },
-  travel: { label: 'Travel', energy: 'mid', words: /\b(travel|road|journey|drive|driving|highway|ride|trip|payanam|vandi|car|ooty|flight|adventure|wanderlust)\b/i, near: ['feelgood', 'melody'] },
-  devotional: { label: 'Devotional', energy: 'low', words: /\b(devotional|bhakti|bakthi|god|amman|murugan|vinayagar|ganesh|ganapathi|shiva|siva|krishna|perumal|bhajan|slokam|shlokam|kandha sasti|kanda sashti|ayyappan|hanuman|rama|lakshmi|durga|temple|aarti|suprabhatam|mantra|chalisa|saibaba)\b/i },
-  nostalgia: { label: 'Nostalgia', energy: 'mid', words: /\b(old|classic|golden|retro|evergreen|90s|80s|70s|60s|nostalgi\w*|ilayaraja|illayaraja|mgr|sivaji|ssr|kishore|rafi|kj yesudas|spb|janaki|msv|tms|vintage|throwback)\b/i, near: ['melody'] },
-  instrumental: { label: 'Instrumental', energy: 'low', words: /\b(instrumental|bgm|karaoke|theme|flute|violin|piano|veena|guitar|saxophone|orchestra|score|background)\b/i, near: ['focus', 'relax'] },
+  feelgood: { label: 'Feel-Good', energy: 'mid', words: /\b(happy|feel ?good|good ?vibes?|smile|joy|sunshine|cheer|fun|uplift\w*|best days?|walking on|santhosham)\b/i, avoid: /\b(sad|cry|tears|alone|lonely|goodbye|pain|broken|sorry)\b/i, near: ['melody', 'party'] },
+  mass: { label: 'Mass', energy: 'high', words: /\b(mass|massu|theri|vera level|rowdy|thug|gethu|kuthu|entry|(hero )?intro(duction)? song|anthem|adrenaline)\b/i, avoid: GENTLE, near: ['workout', 'party'], conflicts: SOFT_MODES },
+  melody: { label: 'Melody', energy: 'low', words: /\b(melody|melodies|melodious|melodic|unplugged|acoustic|soft|gentle)\b/i, avoid: /\b(mass|dj|remix|kuthu|rowdy)\b/i, near: ['romantic', 'nostalgia'], conflicts: LOUD_MODES },
+  romantic: { label: 'Romantic', energy: 'low', words: /\b(love|kadhal|kaadhal|romantic|romance|ishq|pyaar|heart|kiss|kanmani|anbe|uyire|nenjame|valentine)\b/i, avoid: /\b(mass|kuthu|rowdy)\b/i, near: ['melody'], conflicts: LOUD_MODES },
+  sad: { label: 'Sad', energy: 'low', words: /\b(sad|sorry|tears?|pain|broken|kanneer|vali|separation|goodbye|alone|lonely|miss(ing)? you|cry|heartbreak|breakup|soga|sogam|without you)\b/i, avoid: /\b(party|dance|mass|happy|kuthu)\b/i, near: ['melody'], conflicts: LOUD_MODES },
+  relax: { label: 'Relax', energy: 'low', words: /\b(relax(ing|ed)?|calm|chill|peaceful|soothing|lofi|lo-fi|ambient|soft|piano|acoustic|slow|rain|nature|meditation|serene|gentle|unwind)\b/i, avoid: /\b(mass|dj|remix|party|kuthu|rowdy|fire)\b/i, near: ['sleep', 'instrumental'], conflicts: LOUD_MODES },
+  sleep: { label: 'Sleep', energy: 'low', words: /\b(sleep|sleeping|lullaby|thaalattu|thalattu|bedtime|ambient|calm|white noise|delta)\b/i, avoid: /\b(mass|dj|remix|party|kuthu|rowdy|fire|dance)\b/i, near: ['relax'], conflicts: LOUD_MODES },
+  workout: { label: 'Workout', energy: 'high', words: /\b(workout|gym|pump|running|power|energy|energetic|training|cardio|warrior|champion|eye of the tiger|stronger|thunder)\b/i, avoid: GENTLE, near: ['mass', 'party'], conflicts: SOFT_MODES },
+  focus: { label: 'Focus', energy: 'low', words: /\b(focus|study|concentrat(e|ion)|lofi|lo-fi|deep work|instrumental|ambient|piano|coding|reading)\b/i, avoid: /\b(party|dj|remix|mass|kuthu)\b/i, near: ['instrumental', 'relax'], conflicts: LOUD_MODES },
+  party: { label: 'Party', energy: 'high', words: /\b(party|dance|club|dj|remix|kuthu|dhol|disco|edm|groove|dancefloor|night out|bhangra)\b/i, avoid: /\b(lullaby|sleep|sad|calm|devotional)\b/i, near: ['mass', 'feelgood'], conflicts: ['sad', 'sleep', 'relax', 'devotional'] },
+  kuthu: { label: 'Kuthu', energy: 'high', words: /\b(kuthu|gaana|dappankuthu|dappaankuthu|tappanguchi)\b/i, avoid: GENTLE, near: ['mass', 'party', 'folk'], conflicts: SOFT_MODES },
+  folk: { label: 'Folk', energy: 'mid', words: /\b(folk|naattupura|nattupura|naatupura|village song|gramiya|grama)\b/i, near: ['kuthu'] },
+  motivation: { label: 'Motivation', energy: 'high', words: /\b(motivat\w+|inspir\w+|never give up|rise up|winner|victory|champion|vetri|thannambikkai)\b/i, avoid: /\b(lullaby|sleep|sad)\b/i, near: ['workout'] },
+  travel: { label: 'Travel', energy: 'mid', words: /\b(travel|road|journey|drive|driving|highway|ride|trip|payanam|adventure|wanderlust)\b/i, near: ['feelgood', 'melody'] },
+  devotional: { label: 'Devotional', energy: 'low', words: /\b(devotional|bhakti|bakthi|god|amman|murugan|vinayagar|ganesh|ganapathi|shiva|siva|krishna|perumal|bhajan|slokam|shlokam|kandha sasti|kanda sashti|ayyappan|hanuman|lakshmi|durga|aarti|suprabhatam|mantra|chalisa|saibaba)\b/i },
+  nostalgia: { label: 'Nostalgia', energy: 'mid', words: /\b(old|classic|golden|retro|evergreen|90s|80s|70s|60s|nostalgi\w*|vintage|throwback)\b/i, near: ['melody'] },
+  instrumental: { label: 'Instrumental', energy: 'low', words: /\b(instrumental|bgm|karaoke|theme music|flute|violin|piano|veena|saxophone|orchestra)\b/i, near: ['focus', 'relax'] },
   surprise: { label: 'Surprise Me', energy: 'mid', words: /$^/ },
 }
 export const MODE_LIST = Object.keys(MODES) as Mode[]
 export const modeLabel = (m: Mode) => MODES[m].label
+
+// upload labels that are not part of a song's name
+const UPLOAD = /\s*[-:]?\s*[([]?\b(official\s+)?((full\s+)?video\s+song|lyric(al)?\s+(video|song)|lyrics?\s+video|official\s+(music\s+)?(video|audio|lyric\w*)|full\s+(song|video)|audio\s+song|lyrical|video|audio|promo|teaser|4k|hd)\b[)\]]?/gi
+/** The song's own name, read out of an upload title such as "Movie - Song Video | cast | composer". The movie / album is only what is actually stored. */
+export function songInfo(t: Pick<Track, 'title' | 'album'>): { title: string; movie?: string } {
+  const head = t.title.split(/\s*[|｜]\s*/)[0] || t.title
+  const strip = (x: string) => x.replace(UPLOAD, ' ').replace(/\s+/g, ' ').replace(/^[\s\-–:]+|[\s\-–:]+$/g, '')
+  const [a, b] = head.split(/\s+[-–]\s+/)
+  if (b && b.search(UPLOAD) >= 0 && strip(b)) return { title: strip(b), movie: t.album ?? strip(a) }
+  return { title: strip(head) || t.title, movie: t.album }
+}
 
 const LANG: Record<string, RegExp> = {
   tamil: /[஀-௿]|\btamil\b|\b(anirudh|rahman|ilayaraja|illayaraja|yuvan|harris jayaraj|sid sriram|gv prakash|dhanush|thalapathy|vijay|ajith|rajini|kamal|vairamuthu|sivakarthikeyan|santhosh narayanan|imman|dhina)\b/i,
@@ -42,26 +60,34 @@ const textOf = (t: Track) => `${t.title} ${t.artist ?? ''} ${t.album ?? ''} ${t.
 
 export function trackLanguage(t: Track): Lang | null { const own = (t.language ?? '').toLowerCase() as Lang; if (LANGS.includes(own)) return own; const x = textOf(t); return LANGS.find((l) => LANG[l].test(x)) ?? null }
 
-/** Estimated fit (0 = no evidence) of one track for a mode, with the evidence. The user's own correction always wins; tempo (BPM) is used only when the track has one. */
-export function classifyTrack(t: Track, mode: Mode): { score: number; evidence: string[]; nearOnly?: number } {
+const words = (x: string) => x.replace(/[_\-.]+/g, ' ')
+export type Confidence = 'confirmed' | 'high' | 'medium' | 'low'
+export interface MoodFit { score: number; evidence: string[]; nearOnly?: number; confidence?: Confidence; why?: string }
+
+/** Estimated fit (0 = no evidence) of one track for a mode. Your own correction always wins; tempo (BPM) is used only when the track has one. */
+export function classifyTrack(t: Track, mode: Mode): MoodFit {
   const verdict = t.userMoods?.[mode]
   if (verdict === 'no') return { score: 0, evidence: ['you said no'] }
-  const d = MODES[mode]; const x = textOf(t); const ev: string[] = []
-  const own = x.match(new RegExp(d.words.source, 'gi')) ?? []
-  own.forEach((w) => ev.push(w.toLowerCase()))
-  let score = own.length * 3
-  if (t.bpm) {                                                      // measured/entered tempo: real evidence about energy
-    if (d.energy === 'high' && t.bpm >= 115) { score += 3; ev.push(`${t.bpm} bpm`) } else if (d.energy === 'low' && t.bpm <= 95) { score += 3; ev.push(`${t.bpm} bpm`) } else if ((d.energy === 'high' && t.bpm <= 85) || (d.energy === 'low' && t.bpm >= 125)) score -= 4
-  }
-  let near = 0
-  for (const n of d.near ?? []) { const m = x.match(new RegExp(MODES[n].words.source, 'gi')) ?? []; near += m.length }
-  if (d.avoid?.test(x)) score -= 4
-  if (verdict === 'yes') return { score: Math.max(score, 0) + 6, evidence: [...ev, 'you said yes'] }
-  if (score <= 0 || !own.length && !(t.bpm && score > 0)) return { score: 0, evidence: [], nearOnly: near > 0 && !d.avoid?.test(x) ? near : 0 }
-  return { score: score + near * 0.5, evidence: [...new Set(ev)] }
+  const d = MODES[mode]
+  const name = words(songInfo(t).title); const labels = words(`${t.genre ?? ''} ${(t.tags ?? []).join(' ')}`)
+  const find = (x: string, re: RegExp) => (x.match(new RegExp(re.source, 'gi')) ?? []).map((w) => w.toLowerCase())
+  const inName = find(name, d.words); const inLabels = find(labels, d.words)
+  const ev = [...new Set([...inName, ...inLabels])]
+  let score = inName.length * 3 + inLabels.length * 4
+  const fast = !!t.bpm && d.energy === 'high' && t.bpm >= 115; const slow = !!t.bpm && d.energy === 'low' && t.bpm <= 95
+  const wrongTempo = !!t.bpm && ((d.energy === 'high' && t.bpm <= 85) || (d.energy === 'low' && t.bpm >= 125))
+  if (fast || slow) { score += 3; ev.push(`${t.bpm} bpm`) }
+  if (verdict === 'yes') return { score: score + 12, evidence: [...ev, 'you said yes'], confidence: 'confirmed', why: 'you marked it' }
+  const all = `${name} ${labels}`
+  const clash = !!d.avoid?.test(all) || wrongTempo || !!d.conflicts?.some((c) => t.userMoods?.[c] === 'yes')
+  if (clash) return { score: 0, evidence: [] }
+  if (score <= 0) { const near = (d.near ?? []).reduce((n, m) => n + find(all, MODES[m].words).length, 0); return { score: 0, evidence: [], nearOnly: near } }
+  const confidence: Confidence = inLabels.length ? 'high' : inName.length + (fast || slow ? 1 : 0) >= 2 ? 'medium' : 'low'
+  const why = inLabels.length ? `tagged ${inLabels[0]}` : inName.length ? `name says “${inName[0]}”` : `${t.bpm} bpm`
+  return { score, evidence: ev, confidence, why }
 }
 /** The modes a track plausibly belongs to (estimated), best first. */
-export function classifyMood(t: Track): { mode: Mode; score: number; evidence: string[] }[] {
+export function classifyMood(t: Track): ({ mode: Mode } & MoodFit)[] {
   return MODE_LIST.filter((m) => m !== 'surprise').map((m) => ({ mode: m, ...classifyTrack(t, m) })).filter((x) => x.score > 0).sort((a, b) => b.score - a.score)
 }
 
@@ -89,7 +115,7 @@ export interface QueuePlan { tracks: Track[]; matched: number; mode: Mode; langu
 export function buildQueue(all: Track[], o: QueueOptions): QueuePlan {
   const limit = o.limit ?? 20; const now = o.now ?? Date.now(); const rng = o.rng ?? Math.random
   const bad = new Set(o.dislikes ?? []); const ex = new Set(o.exclude ?? [])
-  const pool = all.filter((t) => !bad.has(t.id) && !ex.has(t.id))
+  const pool = all.filter((t) => !bad.has(t.id) && !ex.has(t.id) && !t.blocked)
   const lastPlayed = new Map<string, number>(); for (const h of o.history ?? []) lastPlayed.set(h.trackId, Math.max(lastPlayed.get(h.trackId) ?? 0, h.at))
   const recent = new Set([...lastPlayed].sort((a, b) => b[1] - a[1]).slice(0, o.recentWindow ?? 20).map(([id]) => id))
   const avoid = new Set(o.avoid ?? [])
@@ -108,7 +134,7 @@ export function buildQueue(all: Track[], o: QueueOptions): QueuePlan {
     for (const t of pool.filter(inLang)) { const c = classifyTrack(t, o.mode); if (c.score > 0) cands.push({ t, rel: c.score }); else if (c.nearOnly) nearby.push(t) }
   }
   // 1. dedupe by identity and by title+artist
-  const seen = new Set<string>(); cands = cands.filter(({ t }) => { const k = `${t.title.toLowerCase()}|${(t.artist ?? '').toLowerCase()}`; if (seen.has(t.id) || seen.has(k)) return false; seen.add(t.id); seen.add(k); return true })
+  const seen = new Set<string>(); cands = cands.filter(({ t }) => { const k = `${songInfo(t).title.toLowerCase()}|${(t.artist ?? '').toLowerCase()}`; if (seen.has(t.id) || seen.has(k)) return false; seen.add(t.id); seen.add(k); return true })
   const total = cands.length
   // 2. hold back the current song, the previous queue and recently played songs — only while enough suitable songs remain
   const need = Math.min(limit, 5)
@@ -122,13 +148,15 @@ export function buildQueue(all: Track[], o: QueueOptions): QueuePlan {
   // the current song is excluded even in a small library, as long as something else matches
   if (o.currentId && eligible.length > 1) eligible = eligible.filter(({ t }) => t.id !== o.currentId)
   // 3. pick: relevance bands with randomness inside the band, and a gentle limit on the same artist back-to-back
-  const picked: Track[] = []; const artists = new Map<string, number>(); let rest = eligible.map((e) => ({ t: e.t, adj: e.rel + base(e.t) }))
+  const picked: Track[] = []; const artists = new Map<string, number>(); const albums = new Map<string, number>(); let rest = eligible.map((e) => ({ t: e.t, adj: e.rel + base(e.t) }))
   while (picked.length < limit && rest.length) {
-    const scored = rest.map((r) => ({ ...r, s: r.adj - (artists.get((r.t.artist ?? '').toLowerCase()) ?? 0) * 1.5 - (recent.has(r.t.id) ? 2 : 0) - (avoid.has(r.t.id) ? 3 : 0) }))
-    const top = Math.max(...scored.map((x) => x.s)); const band = scored.filter((x) => x.s >= top - Math.max(2, Math.abs(top) * 0.3))
+    const scored = rest.map((r) => ({ ...r, s: r.adj - (artists.get((r.t.artist ?? '').toLowerCase()) ?? 0) * 1.5 - (recent.has(r.t.id) ? 4 : 0) - (albums.get((r.t.album ?? '').toLowerCase()) ?? 0) - (avoid.has(r.t.id) ? 3 : 0) }))
+    const unheard = scored.filter((x) => !recent.has(x.t.id)); const from = unheard.length ? unheard : scored      // a just-played song never jumps the queue
+    const top = Math.max(...from.map((x) => x.s)); const band = from.filter((x) => x.s >= top - Math.max(2, Math.abs(top) * 0.3))
     const weights = band.map((x) => 1 + Math.max(0, x.s - (top - 2)) * 0.2); const sum = weights.reduce((a, b) => a + b, 0)
     let r = rng() * sum; let pick = band[band.length - 1]; for (let i = 0; i < band.length; i++) { r -= weights[i]; if (r <= 0) { pick = band[i]; break } }
     picked.push(pick.t); rest = rest.filter((x) => x.t.id !== pick.t.id); const a = (pick.t.artist ?? '').toLowerCase(); artists.set(a, (artists.get(a) ?? 0) + 1)
+    const al = (pick.t.album ?? '').toLowerCase(); if (al) albums.set(al, (albums.get(al) ?? 0) + 1)
   }
   // not enough "fresh" songs to fill the queue: top up with the held-back suitable ones, best first (still relevant, only repeated)
   if (picked.length < limit) {
@@ -139,7 +167,7 @@ export function buildQueue(all: Track[], o: QueueOptions): QueuePlan {
   const alternatives = picked.length >= need ? [] : [...pool].filter((t) => !pickedIds.has(t.id) && inLang(t)).sort((a, b) => (b.favourite ? 1 : 0) - (a.favourite ? 1 : 0) || b.playCount - a.playCount).slice(0, 8)
   void total; void now
   return { tracks: picked, matched: picked.length, mode: o.mode, language: o.language, shortfall: Math.max(0, need - picked.length), alternatives, nearby: nearbyList, estimated: true, relaxed,
-    note: 'Mood is estimated from the song’s metadata (title, artist, album, genre, tags, tempo when known), your corrections and your listening history — Hobbay does not analyse the audio.' }
+    note: 'Mood is estimated from the song’s name, genre, tags, tempo when known and your corrections — Hobbay does not analyse the audio.' }
 }
 
 /** How alike two songs are, from the metadata they share. 0 = nothing in common. Used for "songs like this one". */

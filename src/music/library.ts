@@ -83,7 +83,7 @@ export async function getAudioBlob(track: Track): Promise<Blob | null> {
 }
 export async function hasAudio(track: Track): Promise<boolean> { return track.kind === 'local' && !!track.fileId && !!(await (await getDb()).getKey('musicFiles', track.fileId)) }
 
-export async function updateTrack(id: string, patch: Partial<Pick<Track, 'title' | 'artist' | 'album' | 'favourite'>>) {
+export async function updateTrack(id: string, patch: Partial<Pick<Track, 'title' | 'artist' | 'album' | 'favourite' | 'language' | 'genre' | 'userMoods' | 'blocked'>>) {
   const t = await getTrack(id); if (!t) return null
   const n = { ...t, ...patch, title: (patch.title ?? t.title).trim().slice(0, 160) || t.title }; await putTrack(n); return n
 }
