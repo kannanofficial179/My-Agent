@@ -18,7 +18,7 @@ export const patchZoho = (p: Partial<ZohoConfig>) => { const c = { ...loadZoho()
 export const isConnected = (c = loadZoho()) => !!c.token && (c.expiresAt ?? 0) > Date.now() + 30_000
 export const redirectUri = () => `${location.origin}${import.meta.env.BASE_URL}zoho-callback.html`
 
-export function authUrl(c: ZohoConfig, state = 'hobbay'): string {
+export function authUrl(c: ZohoConfig, state = 'zoho'): string {
   const q = new URLSearchParams({ response_type: 'token', client_id: c.clientId.trim(), scope: SCOPES, redirect_uri: redirectUri(), state })
   return `https://accounts.zoho.${c.dc}/oauth/v2/auth?${q}`
 }
