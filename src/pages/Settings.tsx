@@ -83,6 +83,7 @@ export default function Settings() {
     <div className="mx-auto max-w-4xl">
       <PageHeader title="Settings" actions={<button onClick={() => set({ theme: s.theme === 'dark' ? 'light' : 'dark' })} aria-label="Toggle theme" className="grid h-10 w-10 place-items-center rounded-full bg-surface-2 text-muted transition hover:text-ink">{s.theme === 'dark' ? <Sun size={18} strokeWidth={1.75} /> : <Moon size={18} strokeWidth={1.75} />}</button>} />
       <div className="space-y-6">
+        <PluginsCard />
         <Card className="divide-y divide-line">
           <h2 className="pb-3 text-xl font-semibold">Appearance &amp; board</h2>
           <div className="flex flex-wrap items-center justify-between gap-3 py-3"><span className="text-sm">Theme</span><Segmented value={s.theme} onChange={(theme) => set({ theme })} label="Theme" options={[{ value: 'dark', label: 'Dark' }, { value: 'light', label: 'Light' }]} /></div>
@@ -95,7 +96,6 @@ export default function Settings() {
           <Toggle label="Reduce motion" desc="Minimise animations across the app." value={s.reducedMotion} onChange={(v) => set({ reducedMotion: v })} />
         </Card>
         <PhoneNotifications />
-        <PluginsCard />
         <Card className="divide-y divide-line">
           <h2 className="pb-3 text-xl font-semibold">Sound &amp; play</h2>
           <Toggle label="Sound effects" desc="Generated on-device; no audio files." value={s.sound} onChange={(v) => set({ sound: v })} />
