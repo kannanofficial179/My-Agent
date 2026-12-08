@@ -149,7 +149,7 @@ export async function runApp<R extends AppReply>(c: AppCommand, source: 'chat' |
       return out(open(`/settings?s=plugins&p=${p.id}`, p.name, c.want === 'open' ? state : `${state}${how}`))
     }
     case 'aboutPlugins': return out(reply('Plugins link Hobbay to other services, such as mail, GitHub or Todoist, so I can read or act on them when you ask. Say “open plugins” to see them.'))
-    case 'video': return out(reply('Hobbay doesn’t have a video player or movie library yet, so I can’t open or play videos.', false))
+    case 'video': return out(reply('Videos are in Streaming (switch it on in Settings → Modules). Say “open streaming”, or paste a video link with “add this video”.', false))
     case 'sizes': return out(open('/settings?s=appearance', 'Appearance', 'There’s no button or text size setting yet, so I haven’t changed anything.').then((r) => ({ ...r, ok: false })))
     case 'pause': return exec('pauseMusic', {}, { source })
     // reminders live on Home; open it and read the saved ones

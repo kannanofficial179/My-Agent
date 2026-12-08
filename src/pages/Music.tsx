@@ -9,7 +9,7 @@ import { extractLinks, fetchLinkMeta, parseYouTubeUrl, videoRef, type YouTubeRef
 import { expandPlaylist } from '@/music/backends'
 import { Artwork, TrackMeta, fmt, useLibrary, useOnline } from '@/music/ui/parts'
 import { useEffect } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { SongDetails } from '@/music/ui/SongDetails'
 
 type Tab = 'library' | 'playlists' | 'search' | 'favourites'
@@ -249,11 +249,18 @@ function PlaylistDetail({ p, tracks, onBack, onMenu, toast }: { p: Playlist; tra
 // ------------------------------------------------------------------ page
 export default function Music() {
   const { tracks, playlists, loaded } = useLibrary(); const online = useOnline(); const notify = useApp((s) => s.notify)
-  const [params] = useSearchParams(); const wanted = params.get('tab')
+  const [params, setParams] = useSearchParams(); const wanted = params.get('tab')
   const [tab, setTab] = useState<Tab>('library'); const [query, setQuery] = useState(''); const [filter, setFilter] = useState<lib.TrackFilter>('all')
   const [addYT, setAddYT] = useState(false); const [menu, setMenu] = useState<{ t: Track; pl?: Playlist } | null>(null); const [pick, setPick] = useState<Track | null>(null); const [renameT, setRenameT] = useState<Track | null>(null)
   const [openPl, setOpenPl] = useState<string | null>(null); const [newPl, setNewPl] = useState(false); const [pickPl, setPickPl] = useState<Playlist | null>(null)
   useEffect(() => { setTab(wanted === 'playlists' || wanted === 'favourites' || wanted === 'search' ? wanted : 'library'); setOpenPl(null) }, [wanted])
+  const todo = params.get('do')
+  // "Create & add" sends you back here with the matching box already open.
+  useEffect(() => {
+    if (todo !== 'link' && todo !== 'playlist') return
+    if (todo === 'link') setAddYT(true); else setNewPl(true)
+    setParams({}, { replace: true })
+  }, [todo])   // eslint-disable-line react-hooks/exhaustive-deps
   const toast = (title: string) => notify({ title, kind: 'success' })
   const hasPlaying = usePlayer((s) => !!s.queue[s.index])
   const recentP = useMemo(() => lib.recentlyPlayed(tracks, 10), [tracks]); const recentA = useMemo(() => lib.recentlyAdded(tracks, 10), [tracks])
@@ -266,7 +273,7 @@ export default function Music() {
     <div className={cx(hasPlaying && 'pb-24')}>
       <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div><h1 className="text-[30px] font-semibold leading-tight tracking-tight sm:text-[36px]">Music</h1><p className="mt-1 text-[14px] text-muted">{tracks.length} song{tracks.length === 1 ? '' : 's'} · {playlists.length} playlist{playlists.length === 1 ? '' : 's'}</p></div>
-        <div className="flex flex-wrap gap-2">{tab !== 'playlists' && <Button onClick={() => setNewPl(true)} icon={<ListMusic size={15} />}>New playlist</Button>}<Button variant="primary" onClick={() => setAddYT(true)} icon={<Link2 size={15} />}>Add song link</Button></div>
+        <Link to="/music/add"><Button variant="primary" icon={<Plus size={15} />}>Create &amp; add</Button></Link>
       </div>
             {!online && <div role="status" className="tint t-remind mb-4 flex items-center gap-2 rounded-2xl px-3.5 py-2.5 text-[13px]"><WifiOff size={15} />You’re offline — songs stream over the internet, so playback resumes when you reconnect.</div>}
 
@@ -274,7 +281,7 @@ export default function Music() {
 
       {!loaded ? null : tab === 'library' && (
         tracks.length === 0 ? (
-          <div className="space-y-4"><Empty icon={<Music2 size={28} />} title="Your library is empty">Tap “Add song link”, paste a link, and the song name is filled in for you.</Empty></div>
+          <div className="space-y-4"><Empty icon={<Music2 size={28} />} title="Your library is empty">Tap “Create & add”, then “Add song link”, paste a link, and the song name is filled in for you.</Empty></div>
         ) : (
           <>
             <div className="mb-6 flex gap-2"><Button variant="primary" onClick={() => playAll(false)} icon={<Play size={15} fill="currentColor" />}>Play all</Button><Button onClick={() => playAll(true)} icon={<Shuffle size={15} />}>Shuffle</Button></div>

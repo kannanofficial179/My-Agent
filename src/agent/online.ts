@@ -32,7 +32,9 @@ export async function webSearch(query: string, f: typeof fetch = fetch): Promise
 
 /** Optional OpenAI-compatible provider. The API key lives only in localStorage on this device (never in backups). */
 const KEY_STORE = 'gm-agent-key'
-export const getApiKey = () => { try { return localStorage.getItem(KEY_STORE) ?? '' } catch { return '' } }
+/** Pasted keys often carry quotes, spaces, line breaks or a leading "Bearer " / "OPENAI_API_KEY=". */
+export const cleanKey = (k: string) => k.replace(/^\s*(?:OPENAI_API_KEY\s*=|Bearer\s)/i, '').replace(/[\s"'`\u200B-\u200D\uFEFF]/g, '')
+export const getApiKey = () => { try { return cleanKey(localStorage.getItem(KEY_STORE) ?? '') } catch { return '' } }
 export const setApiKey = (k: string) => { try { k ? localStorage.setItem(KEY_STORE, k) : localStorage.removeItem(KEY_STORE) } catch { /* private mode */ } }
 
 export async function askProvider(prompt: string, f: typeof fetch = fetch): Promise<OnlineResult> {

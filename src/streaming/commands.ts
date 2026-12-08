@@ -1,0 +1,41 @@
+import { useVideo } from './player'
+
+export interface StreamCommand { action: string; params: Record<string, unknown> }
+const cmd = (action: string, params: Record<string, unknown> = {}): StreamCommand => ({ action, params })
+const NUM: Record<string, number> = { first: 1, second: 2, third: 3, fourth: 4, fifth: 5 }
+
+/** English, Thanglish and Tamil requests about videos. Anything that could mean music is left alone. */
+export function parseStreaming(textIn: string): StreamCommand | null {
+  const url = /https?:\/\/\S*(?:youtube\.com|youtu\.be)\S*/i.exec(textIn)?.[0]
+  const t = textIn.toLowerCase().replace(/https?:\/\/\S+/g, ' ').replace(/[.!?,]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/^(?:hey |ok |okay )?(?:bobo )?(?:can you |could you |please |pls )?/, '')
+  if (!t || /\b(remind|reminder|note|task|every|songs?|music|paatu|paattu|pattu|bgm)\b|பாட்டு|பாடல்/.test(t)) return null
+  const video = useVideo.getState(); const open = !!video.video
+  const type = /\bserials?\b|சீரியல்/.test(t) ? 'serial' : /\bmovies?\b|\bfilm\b|\bpadam\b|படம்/.test(t) ? 'movie' : undefined
+  if (url) return /\b(video|streaming|movies?|serials?|padam)\b/.test(t) ? cmd('addYouTubeVideo', { url, category: type }) : null
+
+  if (open) {
+    const watching = video.status === 'playing' || video.status === 'buffering'
+    if (/^(pause|stop|nirutthu|niruthu)$/.test(t) && watching) return cmd('pauseStreamingVideo')
+    const jump = /^(?:go |skip |seek )?(forward|ahead|back|backward|rewind)(?: by)? (\d+) ?(second|sec|minute|min)/.exec(t)
+    if (jump) return cmd('seekStreamingVideo', { by: (/back|rewind/.test(jump[1]) ? -1 : 1) * Number(jump[2]) * (jump[3].startsWith('min') ? 60 : 1) })
+  }
+  if (/\bpause\b.*\b(video|movie|serial|padam)\b|\b(video|padam)\b.*\b(pause pannu|nirutthu|niruthu)\b/.test(t)) return cmd('pauseStreamingVideo')
+  if (/\b(close|stop)\b.*\bvideo\b/.test(t)) return cmd('stopStreamingVideo')
+  if (/\bnext episode\b|\badutha episode\b|அடுத்த எபிசோட்/.test(t)) return cmd('playNextEpisode')
+  const nth = /^play (?:the )?(first|second|third|fourth|fifth) (?:one|video|movie|episode)$/.exec(t)
+  if (nth) return cmd('playStreamingVideo', { number: NUM[nth[1]] })
+  const add = /^(?:add|save|put) (?:this|that|the current)(?: video| movie| one)? (?:to|in|into) (?:my |the )?(.+?)(?: collection| playlist)?$/.exec(t)
+  if (add && (open || type || /video/.test(t))) { const name = add[1]; return cmd('addVideoToCollection', /^(movies?|serials?)$/.test(name) ? { type: name.startsWith('movie') ? 'movie' : 'serial' } : { collection: name }) }
+  if (/\bhow (much|far)\b.*\b(video|movie|serial|episode)\b.*\b(watch|watched|seen)\b/.test(t)) return cmd('getVideoProgress')
+  if (/\blast (watched|seen) (video|movie|serial|one)\b|\blast watched\b|\bkadaisi(?:ya)? (paatha|patha) (video|padam|serial)\b/.test(t)) return /^(what|which|enna)/.test(t) ? cmd('getLastWatchedVideo') : cmd('playLastWatchedVideo', { category: type })
+  if (/\bwhere i (stopped|left off)\b|\b(continue|resume) that video\b/.test(t)) return cmd('resumeStreamingVideo')
+  if (/\bcontinue watching\b|\b(continue|resume)\b.*\b(video|movie|serial|padam)\b|\bgo back to the (movie|video|serial)\b|\b(video|padam|serial)\b.*\bvitta idathula\b/.test(t)) return cmd('continueWatching', { category: type })
+  if (/\bwatch history\b/.test(t)) return cmd('getWatchHistory')
+  if (/\bvideo collections\b/.test(t)) return cmd('getVideoCollections')
+  if (/\b(video|movie|serial) playlists?\b/.test(t)) return cmd('openStreaming', { tab: type === 'movie' ? 'movies' : type === 'serial' ? 'serials' : 'playlists' })
+  if (/^(open|show|go to) (?:the |my )?(streaming|videos?|video (player|library))( page)?$|^streaming (open pannu|po)$|\bmy videos\b/.test(t)) return cmd('openStreaming')
+  if (/^(open|show)(?: me)? (?:my )?(serials?|movies?)(?: list)?$|^(?:en )?(serials?|movies?|padam) (kaatu|kaattu|kaami|open pannu)$/.test(t)) return cmd('openStreaming', { tab: type === 'serial' ? 'serials' : 'movies' })
+  const named = /^(?:play|watch|open) (?:the )?(video|movie|serial) (.+)$/.exec(t)
+  if (named) return named[1] === 'serial' ? cmd('playCollection', { name: named[2], type: 'serial' }) : cmd('playStreamingVideo', { query: named[2] })
+  return null
+}

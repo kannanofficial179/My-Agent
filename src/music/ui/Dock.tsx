@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { AnimatePresence, animate, motion, useMotionValue, type MotionValue } from 'framer-motion'
-import { ListMusic, Video, VideoOff, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume1, Volume2, VolumeX, X, ExternalLink, Loader2, WifiOff, Maximize, Minimize, Captions, ListVideo, Star, MoreHorizontal, Menu } from 'lucide-react'
+import { ListMusic, Video, VideoOff, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume1, Volume2, VolumeX, X, ExternalLink, Loader2, Maximize, Minimize, Captions, ListVideo, Star, MoreHorizontal, Menu } from 'lucide-react'
 import { create } from 'zustand'
 import { cx } from '@/components/ui'
 import { toggleFavourite } from '../library'
 import { installMediaSession, updatePositionState, usePlayer } from '../player'
 import { YT_HOST_ID } from '../backends'
 import { findBars } from './focus'
-import { Artwork, SeekBar, TrackMeta, useOnline, fmt } from './parts'
+import { StreamStatus } from './StreamStatus'
+import { Artwork, SeekBar, TrackMeta, fmt } from './parts'
 
 /** Where the (always visible) YouTube player should sit while the full-screen player is open. */
 const useSlot = create<{ rect: { top: number; left: number; width: number; height: number } | null; set: (r: { top: number; left: number; width: number; height: number } | null) => void }>((set) => ({ rect: null, set: (rect) => set({ rect }) }))
@@ -284,7 +285,7 @@ function Slim({ value, onChange, onCommit, label, disabled, tall }: { value: num
 
 function NowPlaying() {
   const slotBar = useBars(usePlayer((p) => p.queue[p.index]?.ytVideoId))
-  const s = usePlayer(); const cur = s.queue[s.index]; const online = useOnline(); const [menu, setMenu] = useState(false); const theatre = useTheatre()
+  const s = usePlayer(); const cur = s.queue[s.index]; const [menu, setMenu] = useState(false); const theatre = useTheatre()
   const slotRef = useRef<HTMLDivElement>(null); const setSlot = useSlot((x) => x.set)
   const [drag, setDrag] = useState<number | null>(null)
   const isYT = cur?.kind === 'youtube'; const showVideo = s.showVideo
@@ -331,7 +332,7 @@ function NowPlaying() {
 
         {s.error && <div role="alert" className="mt-3 rounded-2xl bg-black/30 px-3.5 py-2.5 text-[13px] ring-1 ring-white/20">{s.error}{isYT && cur.url && /does not allow|removed|private/.test(s.error) && <a href={cur.url} target="_blank" rel="noreferrer" className="ml-1 inline-flex items-center gap-1 underline">Open on YouTube <ExternalLink size={12} /></a>}</div>}
         {!s.error && s.notice && <div role="status" className="mt-3 rounded-2xl bg-black/25 px-3.5 py-2 text-[12.5px] text-white/80">{s.notice}</div>}
-        {isYT && !online && <div role="status" className="mt-3 flex items-center gap-2 rounded-2xl bg-black/25 px-3.5 py-2 text-[12.5px] text-white/80"><WifiOff size={14} />This song needs an internet connection.</div>}
+        {isYT && <StreamStatus />}
 
         <div className="mt-5">
           <Slim label="Seek" value={frac} disabled={!s.duration} onChange={(v) => setDrag(v * s.duration)} onCommit={(v) => { s.seek(v * s.duration); setDrag(null) }} />

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams, useNavigate, Link } from 'react-router-dom'
-import { ChevronRight, ChevronLeft, Plug, Palette, Bell, UserRound, Bot, Gamepad2, Info, Download, Upload, Database, ShieldCheck, Trash2, FileText, AlertTriangle, Volume2 } from 'lucide-react'
+import { Clapperboard, ChevronRight, ChevronLeft, Plug, Palette, Bell, UserRound, Bot, Gamepad2, Info, Download, Upload, Database, ShieldCheck, Trash2, FileText, AlertTriangle, Volume2 } from 'lucide-react'
 import { GameSettings } from '@/components/GameSettings'
 import { PASettings } from '@/components/PASettings'
 import { DisplayModeSetting } from '@/components/DisplayMode'
@@ -10,6 +10,7 @@ import { useApp } from '@/store/app'
 import { PluginCenter } from '@/components/PluginCenter'
 import { forgetAll } from '@/plugins/center/manager'
 import { MusicDiagnostics } from '@/music/ui/Diagnostics'
+import { StreamingCard } from '@/music/ui/StreamStatus'
 import { enableSysNotify, sysNotifyState, sysNotify } from '@/lib/sysNotify'
 import { AccountCard } from '@/components/AccountCard'
 import { UpdateCard } from '@/components/UpdateCard'
@@ -20,6 +21,8 @@ import { LEVELS, PERSONALITIES } from '@/engine/difficulty'
 import { sfx } from '@/lib/sound'
 import type { Settings as S } from '@/db/types'
 import { AssistantSettings } from '@/agent/ui/AssistantSettings'
+import { BoboSettings } from '@/voice/BoboUi'
+import { StreamingSettings } from '@/streaming/StreamingSettings'
 
 function Toggle({ label, desc, value, onChange }: { label: string; desc?: string; value: boolean; onChange: (v: boolean) => void }) {
   return (
@@ -32,6 +35,7 @@ function Toggle({ label, desc, value, onChange }: { label: string; desc?: string
 }
 
 const SECTIONS = [
+  { id: 'modules', label: 'Modules', hint: 'Streaming (videos)', icon: Clapperboard },
   { id: 'plugins', label: 'Plugins', hint: 'Mail, GitHub, Todoist and more', icon: Plug },
   { id: 'appearance', label: 'Appearance', hint: 'Theme, board, animations', icon: Palette },
   { id: 'notifications', label: 'Notifications', hint: 'Phone alerts', icon: Bell },
@@ -92,7 +96,9 @@ export default function Settings() {
       ) : (
       <div className="space-y-6">
         <Link to="/settings" replace onClick={(e) => { if (((window.history.state as { idx?: number } | null)?.idx ?? 0) > 0) { e.preventDefault(); navigate(-1) } }} className="inline-flex items-center gap-1 text-[14px] font-medium text-accent"><ChevronLeft size={17} />All settings</Link>
+        {open.id === 'modules' && <StreamingSettings />}
         {open.id === 'plugins' && <PluginCenter />}
+        {open.id === 'play' && <StreamingCard />}
         {open.id === 'data' && <MusicDiagnostics />}
         {open.id === 'appearance' && (
         <Card className="divide-y divide-line">
@@ -122,7 +128,7 @@ export default function Settings() {
         )}
 
         {open.id === 'account' && <><ProfileCard /><AccountCard /></>}
-        {open.id === 'assistant' && <><PASettings /><AssistantSettings /></>}
+        {open.id === 'assistant' && <><BoboSettings /><PASettings /><AssistantSettings /></>}
         {open.id === 'games' && <GameSettings />}
 
         {open.id === 'data' && (

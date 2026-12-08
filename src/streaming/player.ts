@@ -1,0 +1,153 @@
+import { create } from 'zustand'
+import type { Video } from '@/db/types'
+import { loadYouTubeApi } from '@/music/backends'
+import { usePlayer } from '@/music/player'
+import { getCollection, getEntry, getVideo, saveCollection, saveProgress, updateVideo } from './library'
+
+/** The one video player. The page hands it a visible element; nothing plays unless someone asks. */
+export type VideoStatus = 'idle' | 'loading' | 'ready' | 'playing' | 'buffering' | 'paused' | 'ended' | 'error'
+interface YTVideo {
+  playVideo(): void; pauseVideo(): void; seekTo(s: number, ahead: boolean): void; getCurrentTime(): number; getDuration(): number
+  setVolume(v: number): void; getVolume(): number; mute(): void; unMute(): void; isMuted(): boolean
+  setPlaybackRate(r: number): void; getAvailablePlaybackRates(): number[]
+  cueVideoById(o: { videoId: string; startSeconds?: number }): void; loadVideoById(o: { videoId: string; startSeconds?: number }): void; destroy(): void
+}
+interface State {
+  video: Video | null; queue: string[]; collectionId: string | null; status: VideoStatus; position: number; duration: number
+  error: string | null; notice: string | null; rate: number; rates: number[]; volume: number; muted: boolean; repeat: boolean; captions: boolean
+}
+export const useVideo = create<State>(() => ({ video: null, queue: [], collectionId: null, status: 'idle', position: 0, duration: 0, error: null, notice: null, rate: 1, rates: [1], volume: 100, muted: false, repeat: false, captions: false }))
+const set = useVideo.setState
+const get = useVideo.getState
+
+const SAVE_EVERY_MS = 10_000
+let yt: YTVideo | null = null
+let ready = false
+let host: HTMLElement | null = null
+let wantPlay = false
+let startAt = 0
+let timer: ReturnType<typeof setInterval> | undefined
+let savedAt = 0
+let building = false
+/** Only positions that came from real playback or a seek are saved; merely opening a video leaves history alone. */
+let touched = false
+
+const errorText = (code: number) => code === 100 ? 'This video was removed or is private.' : code === 101 || code === 150 ? 'The owner doesn’t allow this video to play inside other apps. You can open it on YouTube instead.' : code === 2 ? 'This video link is invalid.' : 'The video couldn’t be played.'
+
+export function save() {
+  const s = get()
+  if (!touched || !s.video || !s.position || s.status === 'error') return Promise.resolve()
+  savedAt = Date.now()
+  return saveProgress(s.video.id, s.position, s.duration)
+}
+function tick() {
+  if (!yt || !ready || !touched) return
+  try { set({ position: yt.getCurrentTime(), duration: yt.getDuration() || get().duration, muted: yt.isMuted() }) } catch { return }
+  if (get().status === 'playing' && Date.now() - savedAt >= SAVE_EVERY_MS) void save()
+}
+const stopTimer = () => { clearInterval(timer); timer = undefined }
+
+function onState(code: number) {
+  if (code === 1) {
+    usePlayer.getState().pause()                                       // never two sounds at once
+    touched = true
+    if (!savedAt) savedAt = Date.now()
+    const d = yt?.getDuration() ?? 0; const v = get().video
+    set({ status: 'playing', error: null, notice: null, rates: yt?.getAvailablePlaybackRates() ?? [1], duration: d || get().duration })
+    if (!timer) timer = setInterval(tick, 1000)
+    if (v && d && (v.durationSec !== Math.floor(d) || v.blocked)) void updateVideo(v.id, { durationSec: Math.floor(d), blocked: false })
+  } else if (code === 2) { tick(); stopTimer(); set({ status: 'paused' }); void save() }
+  else if (code === 3) set({ status: 'buffering' })
+  else if (code === 0) {
+    stopTimer(); set({ status: 'ended', position: get().duration })
+    void save().then(() => { if (get().repeat) { seek(0); play() } else void step(1, true) })
+  }
+}
+
+async function build() {
+  if (yt || building || !host || !get().video) return
+  building = true
+  try {
+    const YT = await loadYouTubeApi()
+    const el = host; const v = get().video
+    if (!el || !v) return
+    const mount = document.createElement('div'); el.replaceChildren(mount)
+    // The app's own buttons, outside the picture, are the controls.
+    yt = new YT.Player(mount, {
+      width: '100%', height: '100%', videoId: v.youtubeVideoId,
+      playerVars: { playsinline: 1, rel: 0, autoplay: 0, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3, start: Math.floor(startAt), origin: window.location.origin },
+      events: {
+        onReady: () => { ready = true; set({ status: 'ready', volume: yt?.getVolume() ?? 100 }); if (get().video?.id !== v.id) cue(); else if (wantPlay) play() },
+        onStateChange: (e: { data: number }) => onState(e.data),
+        onPlaybackRateChange: (e: { data: number }) => set({ rate: e.data }),
+        onAutoplayBlocked: () => set({ status: 'paused', notice: 'Your browser needs one tap on the video to start it.' }),
+        onError: (e: { data: number }) => {
+          const failed = get().video
+          // Take the embed's own error screen away; the app shows its own.
+          destroy(); set({ status: 'error', error: errorText(e.data) })
+          if (failed && [100, 101, 150].includes(e.data)) { void updateVideo(failed.id, { blocked: true }); set({ video: { ...failed, blocked: true } }) }
+        },
+      },
+    }) as unknown as YTVideo
+  } catch { set({ status: 'error', error: 'The video player couldn’t load. Videos need an internet connection.' }) }
+  finally { building = false }
+}
+function cue() {
+  const v = get().video; if (!yt || !ready || !v) return
+  const o = { videoId: v.youtubeVideoId, startSeconds: startAt }
+  if (wantPlay) { set({ status: 'loading' }); yt.loadVideoById(o) } else { yt.cueVideoById(o); set({ status: 'ready' }) }
+}
+function destroy() { stopTimer(); try { yt?.destroy() } catch { /* already gone */ } yt = null; ready = false }
+
+export function attach(el: HTMLElement) { host = el; void build() }
+export function detach() {
+  tick(); void save(); wantPlay = false; destroy(); host = null
+  startAt = get().position
+  set({ status: get().video ? 'ready' : 'idle' })
+}
+
+/** Open a saved video at the place it was left. It plays only when `autoplay` is asked for. */
+export async function openVideo(id: string, o: { autoplay?: boolean; queue?: string[]; collectionId?: string | null } = {}): Promise<{ video: Video; from: number } | null> {
+  const video = await getVideo(id); if (!video) return null
+  tick(); await save()
+  const e = await getEntry(id)
+  const from = e && !e.completed ? e.positionSec : 0
+  const keep = get().queue.includes(id)
+  const collectionId = o.collectionId !== undefined ? o.collectionId : keep ? get().collectionId : null
+  startAt = from; wantPlay = !!o.autoplay; savedAt = 0; touched = false; stopTimer()
+  set({ video, queue: o.queue ?? (keep ? get().queue : [id]), collectionId, position: from, duration: e?.durationSec || video.durationSec || 0, status: 'ready', error: null, notice: null })
+  if (collectionId) { const c = await getCollection(collectionId); if (c) await saveCollection({ ...c, lastVideoId: id }) }
+  if (yt) cue(); else void build()
+  return { video, from }
+}
+export function play() {
+  wantPlay = true
+  if (get().status === 'error') { retry(); return }
+  if (!yt || !ready) { void build(); return }
+  set({ error: null }); yt.playVideo()
+}
+export function pause() { wantPlay = false; if (ready) yt?.pauseVideo() }
+export function stop() { tick(); void save(); wantPlay = false; startAt = 0; destroy(); set({ video: null, queue: [], collectionId: null, status: 'idle', position: 0, duration: 0, error: null, notice: null }) }
+export function seek(sec: number) { const d = get().duration; const t = Math.max(0, d ? Math.min(sec, d - 1) : sec); startAt = t; touched = true; set({ position: t }); if (ready) yt?.seekTo(t, true) }
+export function setVolume(v: number) { if (ready) { yt?.setVolume(v); if (v > 0) yt?.unMute() } set({ volume: v, muted: v === 0 }) }
+export function toggleMute() { if (!ready || !yt) return; const m = get().muted; if (m) yt.unMute(); else yt.mute(); set({ muted: !m }) }
+export function setRate(r: number) { if (ready) yt?.setPlaybackRate(r) }
+export function setCaptions(on: boolean) {
+  const y = yt as unknown as { loadModule?: (m: string) => void; unloadModule?: (m: string) => void } | null
+  if (ready) { if (on) y?.loadModule?.('captions'); else y?.unloadModule?.('captions') }
+  set({ captions: on })
+}
+export const toggleRepeat = () => set({ repeat: !get().repeat })
+export function retry() { destroy(); startAt = get().position; set({ status: 'ready', error: null }); void build() }
+export async function step(by: 1 | -1, autoplay = true): Promise<Video | null> {
+  const s = get(); let i = s.queue.indexOf(s.video?.id ?? '') + by
+  while (s.queue[i] && (await getVideo(s.queue[i]))?.blocked) i += by          // skip what can't play here
+  const next = s.queue[i]
+  return next ? (await openVideo(next, { autoplay, queue: s.queue, collectionId: s.collectionId }))?.video ?? null : null
+}
+
+usePlayer.subscribe((m, prev) => { if (m.status !== prev.status && (m.status === 'loading' || m.status === 'playing')) pause() })
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', () => { tick(); void save() })
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { tick(); void save() } })
+}

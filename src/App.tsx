@@ -7,6 +7,7 @@ import { LaunchGame } from './components/LaunchGame'
 import { startAuth, useAuth } from './lib/auth'
 import { firebaseConfigured } from './lib/firebase'
 import { startAutoSync, syncOnSignIn } from './lib/cloud'
+import { restoreKeys } from './lib/cloudKeys'
 
 const Login = lazy(() => import('./pages/Login'))
 const Welcome = lazy(() => import('./pages/Welcome'))
@@ -32,6 +33,9 @@ const Hub = lazy(() => import('./pages/Hub'))
 const GameRoute = lazy(() => import('./pages/GameRoute'))
 const Settings = lazy(() => import('./pages/Settings'))
 const Music = lazy(() => import('./pages/Music'))
+const Streaming = lazy(() => import('./pages/Streaming'))
+const VideoPlaylist = lazy(() => import('./pages/VideoPlaylist'))
+const MusicAdd = lazy(() => import('./pages/MusicAdd'))
 const Workflows = lazy(() => import('./pages/Workflows'))
 
 export default function App() {
@@ -43,7 +47,7 @@ export default function App() {
   // before the "create profile" screen), then keep the cloud copy fresh.
   useEffect(() => {
     void startAuth(async (u) => {
-      try { if (navigator.onLine) await Promise.race([syncOnSignIn(), new Promise((r) => setTimeout(r, 20_000))]); await useApp.getState().reload() } finally { setRestoredFor(u.uid) }
+      try { if (navigator.onLine) await Promise.race([syncOnSignIn(), new Promise((r) => setTimeout(r, 20_000))]); await useApp.getState().reload(); void restoreKeys() } finally { setRestoredFor(u.uid) }
     })
   }, [])
   useEffect(() => (auth.user ? startAutoSync() : undefined), [auth.user])
@@ -81,6 +85,9 @@ export default function App() {
             <Route path="/achievements" element={<Achievements />} />
             <Route path="/profile" element={<Profile />} />
             <Route path="/music" element={<Music />} />
+            <Route path="/streaming" element={<Streaming />} />
+            <Route path="/streaming/playlist/:id" element={<VideoPlaylist />} />
+            <Route path="/music/add" element={<MusicAdd />} />
             <Route path="/workflows" element={<Workflows />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="/welcome" element={<Welcome />} />

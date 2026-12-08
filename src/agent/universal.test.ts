@@ -1,3 +1,4 @@
+import { testProvider } from './llm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { closeDb } from '@/db/db'
 import { usePA } from '@/pa/store'
@@ -135,4 +136,19 @@ describe('optional AI provider (only when enabled)', () => {
     await useApp.getState().patchSettings({ agentOnlineEnabled: true, agentOnlineUrl: 'https://example.test/v1' }); vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('down'))
     const r = await say('What is the tallest mountain in the world?'); expect(r.text).toMatch(/Allow web search|search/i)
   })
+})
+
+describe('AI provider key problems are reported', () => {
+  const setup = async (status: number, code: string) => {
+    await useApp.getState().patchSettings({ agentOnlineEnabled: true, agentOnlineUrl: 'https://api.openai.com/v1' })
+    localStorage.setItem('gm-agent-key', ' "sk-test\n" ')
+    const f = vi.fn(async () => new Response(JSON.stringify({ error: { code } }), { status }))
+    return { f, r: await testProvider(f as unknown as typeof fetch) }
+  }
+  it('cleans a pasted key and explains a rejected one', async () => {
+    const { f, r } = await setup(401, 'invalid_api_key')
+    expect((f.mock.calls[0] as unknown as [string, { headers: Record<string, string> }])[1].headers.Authorization).toBe('Bearer sk-test')
+    expect(r).toMatchObject({ ok: false }); expect(r.message).toMatch(/rejected your API key/)
+  })
+  it('explains an account with no credit', async () => { expect((await setup(429, 'insufficient_quota')).r.message).toMatch(/no credit/) })
 })

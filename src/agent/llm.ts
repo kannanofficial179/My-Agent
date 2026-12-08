@@ -35,16 +35,41 @@ export function systemPrompt(now: Date, page: string): string {
   ].join('\n')
 }
 
-async function chat(system: string, user: string, f: typeof fetch): Promise<string | null> {
-  const s = useApp.getState().settings; const key = getApiKey()
-  const res = await f(`${s.agentOnlineUrl.replace(/\/$/, '')}/chat/completions`, {
-    method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer',
-    headers: { 'Content-Type': 'application/json', ...(key ? { Authorization: `Bearer ${key}` } : {}) },
-    body: JSON.stringify({ model: s.agentOnlineModel || 'default', temperature: 0.3, max_tokens: 700, messages: [{ role: 'system', content: system }, { role: 'user', content: user.slice(0, 1500) }] }),
-  })
-  if (!res.ok) return null
-  const j = (await res.json()) as { choices?: { message?: { content?: string } }[] }
-  return j.choices?.[0]?.message?.content?.trim() ?? null
+/** Turns a provider's refusal into something the user can act on. */
+function explainFailure(status: number, code: string, detail: string, model: string): string {
+  if (status === 401) return 'The AI provider rejected your API key. Paste it again in Settings → Assistant.'
+  if (code === 'insufficient_quota' || /exceeded your current quota/i.test(detail)) return 'Your AI account has no credit left. Add billing or credit in your provider’s dashboard (a ChatGPT subscription does not include API credit).'
+  if (status === 429) return `The AI provider is limiting this key (429). Its own explanation: ${detail ? `“${detail.slice(0, 300)}”` : 'none given.'} If this happens on your very first request, check Billing and Limits in the provider’s dashboard.`
+  if (status === 404 || code === 'model_not_found') return `The provider doesn’t offer the model “${model}” to your key. Check the model and URL in Settings → Assistant.`
+  return `The AI provider refused the request (${status})${detail ? `: ${detail.slice(0, 160)}` : '.'}`
+}
+
+async function chat(system: string, user: string, f: typeof fetch): Promise<{ text: string } | { error: string; unreachable?: boolean }> {
+  const s = useApp.getState().settings; const key = getApiKey(); const model = s.agentOnlineModel.trim() || 'default'
+  const base = s.agentOnlineUrl.trim().replace(/\/+$/, ''); const openai = /\/\/api\.openai\.com/i.test(base)
+  if (openai && !key) return { error: 'No API key is saved on this device. Paste it in Settings → Assistant.' }
+  // A browser refuses to send a header containing such characters, which would otherwise look like a connection problem.
+  if (/[^!-~]|\*{3}|\.{3}/.test(key)) return { error: 'The saved key contains characters a real key never has (such as “…” or “*”), so it looks like a shortened or masked copy. Create a new key and use its Copy button.' }
+  let res: Response
+  try {
+    res = await f(`${base}/chat/completions`, {
+      method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer',
+      headers: { 'Content-Type': 'application/json', ...(key ? { Authorization: `Bearer ${key}` } : {}) },
+      // OpenAI's newer models reject `max_tokens` and a custom temperature; other compatible servers expect the older fields.
+      body: JSON.stringify({ model, ...(openai ? { max_completion_tokens: 2000 } : { temperature: 0.3, max_tokens: 700 }), messages: [{ role: 'system', content: system }, { role: 'user', content: user.slice(0, 1500) }] }),
+    })
+  } catch (e) { return { error: `The AI provider could not be reached (${e instanceof Error ? e.message : 'no response'}). Check the connection, the provider URL, and any ad blocker or VPN.`, unreachable: true } }
+  type Body = { choices?: { message?: { content?: string } }[]; error?: { code?: string; type?: string; message?: string } }
+  const j = (await res.json().catch(() => ({}))) as Body
+  if (!res.ok) return { error: explainFailure(res.status, j.error?.code ?? j.error?.type ?? '', j.error?.message ?? '', model) }
+  const text = j.choices?.[0]?.message?.content?.trim()
+  return text ? { text } : { error: 'The AI provider returned no answer.' }
+}
+
+/** One tiny real request, so Settings can say whether the saved key works. */
+export async function testProvider(f: typeof fetch = fetch): Promise<{ ok: boolean; message: string }> {
+  const r = await chat('Reply with the single word OK.', 'ping', f)
+  return 'error' in r ? { ok: false, message: r.error } : { ok: true, message: `Connected. ${useApp.getState().settings.agentOnlineModel} answered.` }
 }
 
 export interface LlmPlan { answer: string; actions: { name: string; params: unknown }[] }
@@ -58,17 +83,16 @@ export function parsePlan(raw: string): LlmPlan {
 }
 
 export type LlmResult =
-  | { kind: 'unavailable'; message: string }
+  | { kind: 'unavailable'; message: string; failed?: boolean }
   | { kind: 'reply'; text: string; steps: { name: string; outcome: Outcome }[]; confirm?: { action: string; params: unknown; text: string } }
 
 /** Ask the provider; run the tools it requested through the validated pipeline; return what really happened. */
 export async function llmAssist(text: string, now: Date, page: string, f: typeof fetch = fetch): Promise<LlmResult> {
   if (!llmEnabled()) return { kind: 'unavailable', message: 'No AI provider is configured.' }
   if (!isOnline()) return { kind: 'unavailable', message: 'You appear to be offline, so the AI provider can’t be reached.' }
-  let raw: string | null
-  try { raw = await chat(systemPrompt(now, page), text, f) } catch { return { kind: 'unavailable', message: 'The AI provider could not be reached.' } }
-  if (!raw) return { kind: 'unavailable', message: 'The AI provider returned no answer.' }
-  const plan = parsePlan(raw)
+  const res = await chat(systemPrompt(now, page), text, f)
+  if ('error' in res) return { kind: 'unavailable', message: res.error, failed: !res.unreachable }
+  const plan = parsePlan(res.text)
   const steps: { name: string; outcome: Outcome }[] = []; let confirm: { action: string; params: unknown; text: string } | undefined
   for (const a of plan.actions) {
     const outcome = await runAction(a.name, a.params, { source: 'chat' })

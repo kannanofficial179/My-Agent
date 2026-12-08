@@ -3,10 +3,11 @@ import type {
   DailyChallengeRow, GameRun, GameSave, GameStats, Note, Task, Reminder, Alarm, CalEvent, FocusSession, Conversation, ChatMessage, AgentActionLog, AgentContextRow, Memory, Workflow, WorkflowRun, Track, Playlist, PlayEvent, MusicFile,
   AchievementRow, CoachMessage, DailyStats, GameAnalysis, GameRecord, LessonProgress,
   OpeningProgress, Profile, PuzzleAttempt, PuzzleProgress, TrainingSession,
+  Video, VideoCollection, WatchEntry, ActivityDay,
 } from './types'
 
 export const DB_NAME = 'grandmaster-ai'
-export const DB_VERSION = 6
+export const DB_VERSION = 8
 
 interface Schema extends DBSchema {
   profile: { key: string; value: Profile }
@@ -42,6 +43,10 @@ interface Schema extends DBSchema {
   playlists: { key: string; value: Playlist }
   playHistory: { key: string; value: PlayEvent; indexes: { byAt: number } }
   musicFiles: { key: string; value: MusicFile }
+  videos: { key: string; value: Video }
+  videoCollections: { key: string; value: VideoCollection }
+  watchHistory: { key: string; value: WatchEntry }
+  activity: { key: string; value: ActivityDay }
 }
 
 export type StoreName =
@@ -51,6 +56,7 @@ export type StoreName =
   | 'notes' | 'tasks' | 'reminders' | 'alarms' | 'events' | 'focusSessions'
   | 'conversations' | 'messages' | 'agentActions' | 'agentContext' | 'workflows' | 'workflowRuns' | 'memories'
   | 'tracks' | 'playlists' | 'playHistory'
+  | 'videos' | 'videoCollections' | 'watchHistory' | 'activity'
 /** Every persistent store, in a stable order. Used by backup/restore. */
 export const STORES: StoreName[] = [
   'profile', 'settings', 'games', 'analyses', 'puzzleProgress', 'puzzleAttempts',
@@ -59,6 +65,7 @@ export const STORES: StoreName[] = [
   'notes', 'tasks', 'reminders', 'alarms', 'events', 'focusSessions',
   'conversations', 'messages', 'agentActions', 'agentContext', 'workflows', 'workflowRuns', 'memories',
   'tracks', 'playlists', 'playHistory',
+  'videos', 'videoCollections', 'watchHistory', 'activity',
 ]
 /** Stores whose rows carry no in-row key (key-value style). */
 const KV_STORES = new Set<StoreName>(['settings'])
@@ -107,6 +114,12 @@ export function getDb(): Promise<IDBPDatabase<Schema>> {
         db.createObjectStore('musicFiles', { keyPath: 'id' })
       }
       if (oldVersion < 6) db.createObjectStore('memories', { keyPath: 'id' }).createIndex('byKind', 'kind')
+      if (oldVersion < 7) {
+        db.createObjectStore('videos', { keyPath: 'id' })
+        db.createObjectStore('videoCollections', { keyPath: 'id' })
+        db.createObjectStore('watchHistory', { keyPath: 'videoId' })
+      }
+      if (oldVersion < 8) db.createObjectStore('activity', { keyPath: 'day' })
     },
   }))
 }

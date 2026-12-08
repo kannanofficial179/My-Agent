@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import type { Track } from '@/db/types'
 import { createLocalBackend, createYouTubeBackend, type Backend, type BackendFactory, type Handlers } from './backends'
+import { checkNetwork, useNetwork } from '@/lib/network'
 import { getTrack, logPlay } from './library'
 
 export type Repeat = 'off' | 'all' | 'one'
@@ -45,6 +46,12 @@ interface PlayerState {
   captions: boolean
   /** True only while the video itself reports that it is playing (used to keep the embedded player's own UI covered). */
   videoLive: boolean; needsTap: boolean
+  /** Playback is held for the internet; it continues from `position` when the connection returns. */
+  waiting: boolean
+  /** Why the music last stopped without being asked to, for "why did my music stop?". */
+  lastStop: { reason: 'network' | 'interrupted' | 'error'; at: number; position: number; title: string } | null
+  /** Data the player really holds ahead of the playhead (ms), or null when the source doesn't say. */
+  bufferedAhead: () => number | null
   setCaptions: (v: boolean) => void
   setQueueOpen: (v: boolean) => void
   patchTrack: (t: Track) => void
@@ -106,16 +113,26 @@ function keepAlive(on: boolean) {
 }
 
 let startTimer: ReturnType<typeof setTimeout> | undefined
+let stallTimer: ReturnType<typeof setTimeout> | undefined
+const STALL_MS = 3000
+/** After this long without internet the music no longer restarts by itself (nobody wants a surprise hours later). */
+const RESUME_WITHIN_MS = 30 * 60_000
 let lastState: string | null = null
 
 export const usePlayer = create<PlayerState>((set, get) => {
   const handlers: Handlers = {
-    time: (ms, dur) => set((s) => ({ position: ms, duration: dur ?? s.duration })),
+    time: (ms, dur) => set((s) => (s.waiting ? s : { position: ms, duration: dur ?? s.duration })),
     state: (st) => {
       log('backend', { state: st, intent, track: get().current()?.id })
       // Sound that nobody asked for (a late YouTube start after pause or stop) is switched off at once.
       if (st === 'playing' && intent !== 'play') { log('unrequested play blocked'); active?.pause(); return }
       lastState = st
+      clearTimeout(stallTimer)
+      if (st === 'buffering') {
+        if (get().status === 'playing') set({ status: 'loading', videoLive: false })     // silence is not "playing"
+        if (intent === 'play' && active?.kind === 'youtube') watchStall(seq)
+        return
+      }
       if (st === 'blocked') { if (intent === 'play') askForTap(); return }
       if (st === 'playing') set({ status: 'playing', error: null, videoLive: true, needsTap: false, ...(get().needsTap ? { notice: null } : {}) })
       else if (st === 'paused') {
@@ -124,13 +141,50 @@ export const usePlayer = create<PlayerState>((set, get) => {
           if (Date.now() - resumeWindow > 60_000) { resumeWindow = Date.now(); resumeTries = 0 }
           if (resumeTries++ < 5) { const me = seq; set({ status: 'loading' }); setTimeout(() => { if (me === seq && intent === 'play') void active?.play().catch(() => {}) }, 150 * resumeTries); return }
         }
-        if (get().status === 'playing') intent = 'pause'            // someone else paused us: never restart by ourselves
+        if (get().status === 'playing') { intent = 'pause'; note('interrupted') }            // someone else paused us: never restart by ourselves
         set((s) => (s.status === 'loading' ? s : { status: 'paused' }))
       }
       else if (st === 'ended') { set({ videoLive: false }); void onEnded() }
     },
-    error: (message) => { set({ status: 'error', error: message }); syncMediaSession() },
+    error: (message) => {
+      clearTimeout(stallTimer)
+      const stream = active?.kind === 'youtube' && intent === 'play'; const my = seq
+      fail(message)
+      // A stream failing because the connection dropped is a wait, not a broken song.
+      if (stream) void checkNetwork().then((n) => { if (n === 'offline' && my === seq && intent === 'play' && get().status === 'error') hold() })
+    },
   }
+  function note(reason: 'network' | 'interrupted' | 'error') { const s = get(); set({ lastStop: { reason, at: Date.now(), position: s.position, title: s.current()?.title ?? '' } }) }
+  function fail(message: string) { note('error'); set({ status: 'error', error: message, videoLive: false }); syncMediaSession() }
+  /** The buffer is empty and there is no internet: stop honestly and remember the place. */
+  function hold() {
+    note('network'); intent = 'pause'; clearTimeout(startTimer); clearTimeout(stallTimer); active?.pause()
+    set({ waiting: true, status: 'paused', videoLive: false, needsTap: false, error: null, notice: 'Waiting for the internet. The music will continue from here.' }); syncMediaSession()
+    void checkNetwork()                  // keeps asking until the connection returns
+  }
+  function watchStall(my: number) {
+    clearTimeout(stallTimer)
+    stallTimer = setTimeout(() => void checkNetwork().then((n) => {
+      if (my !== seq || intent !== 'play' || lastState !== 'buffering') return
+      if (n === 'offline') hold(); else watchStall(my)                 // slow but connected: let the player keep loading
+    }), STALL_MS)
+  }
+  /** The connection is back: ask the same player for the rest of the song, from where it stopped. */
+  async function recover() {
+    const s = get(); const t = s.current()
+    if (!s.waiting || !t) return
+    if (!s.lastStop || Date.now() - s.lastStop.at > RESUME_WITHIN_MS) { set({ waiting: false, notice: 'The internet is back. Tap play to continue.' }); return }
+    const at = s.position
+    if (!at) { await startAt(s.index); return }
+    const my = ++seq; intent = 'play'; set({ waiting: false, status: 'loading', notice: 'Back online — resuming the stream.' })
+    try {
+      const b = backendFor(t.kind)
+      if (t.ytVideoId) await b.load(t, at); else b.seek(at)
+      if (my !== seq || intent !== 'play') return
+      await b.play(); syncMediaSession()
+    } catch { if (my === seq) hold() }
+  }
+  useNetwork.subscribe((n, prev) => { if (n.status === 'online' && prev.status !== 'online') void recover() })
   const backendFor = (kind: 'local' | 'youtube') => {
     if (active && active.kind !== kind) { active.pause(); if (active.kind === 'youtube') active.release(), delete backends.youtube }
     const b = (backends[kind] ??= factories[kind](handlers)); b.setVolume(get().volume * gain); active = b; return b
@@ -140,7 +194,10 @@ export const usePlayer = create<PlayerState>((set, get) => {
     const { repeat, index, queue } = get()
     if (advanceGuard?.(index, queue.length)) { intent = 'pause'; set({ status: 'paused', position: 0 }); active?.seek(0); syncMediaSession(); return }
     if (repeat === 'one') { active?.seek(0); await active?.play(); return }
-    if (index + 1 < queue.length || repeat === 'all') await get().next()
+    const upcoming = index + 1 < queue.length ? index + 1 : repeat === 'all' ? 0 : -1
+    // The song finished from the buffer while offline: wait at the next one instead of failing.
+    if (upcoming >= 0 && !online() && !queue.some(playable)) { set({ index: upcoming, position: 0, duration: queue[upcoming].durationMs ?? 0 }); hold(); return }
+    if (upcoming >= 0) await get().next()
     else { set({ status: 'paused', position: 0 }); active?.seek(0); syncMediaSession() }
   }
 
@@ -172,6 +229,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
     log('play requested', { track: get().queue[i]?.id, volume: get().volume })
     intent = 'play'
     const my = ++seq
+    clearTimeout(stallTimer); set({ waiting: false })
     let q = get().queue; let idx = i
     // Skip tracks that cannot play right now (YouTube while offline).
     let skipped = 0
@@ -207,6 +265,8 @@ export const usePlayer = create<PlayerState>((set, get) => {
   return {
     queue: [], index: -1, status: 'idle', position: 0, duration: 0, volume: readVolume(), shuffle: false, repeat: 'off', error: null, notice: null, fullscreen: false, showVideo: false, queueOpen: false,
     current: () => get().queue[get().index] ?? null,
+    waiting: false, lastStop: null,
+    bufferedAhead() { const end = active?.bufferedMs?.(); return end === null || end === undefined || !get().current() ? null : Math.max(0, end - get().position) },
 
     async playTracks(tracks, start = 0, o = {}) {
       if (!tracks.length) return
@@ -219,6 +279,10 @@ export const usePlayer = create<PlayerState>((set, get) => {
     async toggle() { const s = get(); if (s.status === 'playing' || s.status === 'loading') s.pause(); else await s.play() },
     async play() {
       const s = get()
+      if (s.waiting) {
+        set({ waiting: false })
+        if (s.current()?.kind === 'youtube' && s.position > 0 && (await checkNetwork()) !== 'offline') { set({ waiting: true }); await recover(); return }
+      }
       if (s.index < 0 && s.queue.length) return startAt(0)
       if (s.status === 'error' && s.queue[s.index]) return startAt(s.index)
       intent = 'play'; resumeTries = 0; resumeWindow = Date.now(); set({ needsTap: false, notice: null })
@@ -227,8 +291,8 @@ export const usePlayer = create<PlayerState>((set, get) => {
       try { if (active.kind === 'youtube') set({ status: 'loading', error: null }); await active.play(); if (active.kind === 'local') set({ status: 'playing', error: null }); else watchStart(seq) } catch (e) { set({ error: e instanceof Error ? e.message : 'Could not resume.' }) }
       syncMediaSession()
     },
-    pause() { log('pause'); intent = 'pause'; active?.pause(); set({ needsTap: false }); set((s) => (s.status === 'playing' || s.status === 'loading' ? { status: 'paused' } : s)); syncMediaSession() },
-    stop() { log('stop'); seq++; intent = 'pause'; active?.pause(); set({ status: 'idle', needsTap: false, position: 0, queue: [], index: -1, error: null, notice: null, fullscreen: false, showVideo: false }); syncMediaSession() },
+    pause() { log('pause'); intent = 'pause'; clearTimeout(stallTimer); active?.pause(); set({ needsTap: false, waiting: false }); set((s) => (s.status === 'playing' || s.status === 'loading' ? { status: 'paused' } : s)); syncMediaSession() },
+    stop() { log('stop'); seq++; intent = 'pause'; clearTimeout(stallTimer); active?.pause(); set({ waiting: false, status: 'idle', needsTap: false, position: 0, queue: [], index: -1, error: null, notice: null, fullscreen: false, showVideo: false }); syncMediaSession() },
     async next() {
       const { index, queue, repeat } = get(); if (!queue.length) return
       const n = index + 1 < queue.length ? index + 1 : repeat === 'all' ? 0 : -1

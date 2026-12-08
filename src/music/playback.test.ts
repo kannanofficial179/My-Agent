@@ -17,6 +17,7 @@ describe('playback never starts or claims to play by itself', () => {
   it('pause while loading is honoured', async () => { const done = P().playTracks([t]); P().pause(); release(); await done; expect(calls).not.toContain('play'); expect(P().status).toBe('paused') })
   it('a late start after stop is switched off', async () => { const done = P().playTracks([t]); P().stop(); release(); await done; h.state('playing'); expect(calls.at(-1)).toBe('pause'); expect(P().status).toBe('idle') })
   it('buffering is given time instead of blaming the connection', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response())))   // buffering on a working connection
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     try {
       const done = P().playTracks([t]); release(); await vi.waitFor(() => expect(calls).toContain('play')); await done

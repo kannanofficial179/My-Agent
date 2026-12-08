@@ -24,7 +24,7 @@ describe('database migration v1 → current', () => {
 
     await closeDb()
     const db = await getDb()                                // current code opens at v2 → runs the upgrade
-    expect(db.version).toBe(6)
+    expect(db.version).toBe(8)
     expect((await getProfile())?.name).toBe('Old User'); expect((await listGames()).map((g) => g.id)).toEqual(['old-game'])
     for (const s of ['gameSaves', 'gameRuns', 'gameStats', 'dailyChallenges', 'notes', 'tasks', 'reminders', 'alarms', 'events', 'focusSessions', 'conversations', 'messages', 'agentActions', 'agentContext', 'workflows', 'workflowRuns']) expect(db.objectStoreNames.contains(s as never)).toBe(true)
     expect(STORES).toContain('gameStats')

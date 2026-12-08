@@ -66,6 +66,11 @@ export interface Settings {
   morningReminderTime: string                      // "morning" reminders ring at this time; empty = ask each time
   afternoonReminderTime: string
   eveningReminderTime: string
+  // ---- optional Streaming (video) module ----
+  streamingEnabled: boolean
+  watchHistoryOn: boolean
+  continueWatchingOn: boolean
+  savePositionOn: boolean
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -77,6 +82,7 @@ export const DEFAULT_SETTINGS: Settings = {
   agentHistory: true, agentWebSearch: false, agentOnlineEnabled: false, agentOnlineUrl: 'https://api.openai.com/v1', agentOnlineModel: 'gpt-4o-mini', agentShareData: false, agentSpeak: false, agentLang: 'en-US',
   displayMode: 'fullscreen', homeGame: 'chess', alarmSound: true, systemNotifications: false, focusMinutes: 25,
   replyLang: 'auto', replyStyle: 'friendly', learnPrefs: true, timezone: 'Asia/Kolkata', nightModeTime: '19:00', morningModeTime: '07:00', morningReminderTime: '', afternoonReminderTime: '', eveningReminderTime: '',
+  streamingEnabled: false, watchHistoryOn: true, continueWatchingOn: true, savePositionOn: true,
 }
 
 export interface PlayerInfo { name: string; kind: 'human' | 'ai'; levelId?: number; personality?: string }
@@ -213,3 +219,16 @@ export interface Track {
 export interface Playlist { id: string; name: string; trackIds: string[]; favourite: boolean; createdAt: number; updatedAt: number; description?: string }
 export interface PlayEvent { id: string; trackId: string; at: number; title: string; kind: 'youtube' | 'local' }
 export interface MusicFile { id: string; blob: Blob; name: string; addedAt: number }
+
+// ---------- streaming (videos are only ever embedded; nothing is downloaded) ----------
+export type VideoCategory = 'movie' | 'serial' | 'other'
+export interface Video { id: string; youtubeVideoId: string; title: string; channel?: string; sourceUrl: string; durationSec?: number; category: VideoCategory; createdAt: number; updatedAt: number; /** The owner refuses playback inside other apps, or it was removed. */ blocked?: boolean }
+export type CollectionType = 'serial' | 'movie' | 'playlist' | 'custom'
+export interface CollectionItem { videoId: string; season?: number; episode?: number }
+export interface VideoCollection { id: string; name: string; description?: string; type: CollectionType; coverVideoId?: string; sourceListId?: string; items: CollectionItem[]; lastVideoId?: string; createdAt: number; updatedAt: number }
+/** One row per video, so history never holds duplicates. */
+export interface WatchEntry { videoId: string; positionSec: number; durationSec: number; lastWatchedAt: number; completed: boolean; hidden?: boolean }
+
+export type ActivityKind = 'music' | 'movie' | 'serial' | 'other'
+/** Milliseconds actually played on one day, by kind and by item. */
+export type ActivityDay = { day: string; items: Record<string, { title: string; kind: ActivityKind; ms: number }> } & Record<ActivityKind, number>

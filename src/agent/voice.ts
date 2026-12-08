@@ -12,6 +12,9 @@ export const sttSupported = () => typeof window !== 'undefined' && !!ctor()
 export const ttsSupported = () => typeof window !== 'undefined' && 'speechSynthesis' in window
 
 let active: Recog | null = null
+/** Lets the wake-word listener release the microphone while this recogniser is using it (phones allow only one). */
+let micWatcher: ((busy: boolean) => void) | null = null
+export const watchMic = (fn: typeof micWatcher) => { micWatcher = fn }
 export const isListening = () => !!active
 
 export function startListening(o: { lang: string; onText: (t: string, final: boolean) => void; onEnd: () => void; onError: (m: string) => void }): boolean {
@@ -20,9 +23,10 @@ export function startListening(o: { lang: string; onText: (t: string, final: boo
   const r = new C(); r.lang = o.lang; r.interimResults = true; r.continuous = false
   r.onresult = (e) => { let text = ''; let final = false; for (let i = e.resultIndex; i < e.results.length; i++) { text += e.results[i][0].transcript; if (e.results[i].isFinal) final = true } o.onText(text.trim(), final) }
   r.onerror = (e) => o.onError(e.error === 'not-allowed' || e.error === 'service-not-allowed' ? 'Microphone permission was denied. You can allow it in your browser’s site settings.' : e.error === 'no-speech' ? 'I didn’t hear anything.' : e.error === 'network' ? 'Voice input needs a connection in this browser (it uses the browser’s speech service).' : `Voice input stopped (${e.error}).`)
-  r.onend = () => { if (active === r) active = null; o.onEnd() }
+  r.onend = () => { if (active === r) active = null; if (!active) micWatcher?.(false); o.onEnd() }
   active = r
-  try { r.start(); return true } catch { active = null; o.onError('Could not start the microphone.'); return false }
+  micWatcher?.(true)
+  try { r.start(); return true } catch { active = null; micWatcher?.(false); o.onError('Could not start the microphone.'); return false }
 }
 export function stopListening() { try { active?.stop() } catch { /* */ } active = null }
 

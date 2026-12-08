@@ -51,6 +51,9 @@ export default defineConfig({
         navigateFallbackDenylist: [/zoho-callback\.html$/],
         cleanupOutdatedCaches: true,
         importScripts: ['sw-extra.js'],
+        // The speech engine and its model are large and only needed if Bobo is switched on: cache them on first use, not on install.
+        globIgnores: ['**/vosk-*.js'],
+        runtimeCaching: [{ urlPattern: /\/(voice\/model-[\w-]+\.tar\.gz|assets\/vosk-[\w-]+\.js)$/, handler: 'CacheFirst', options: { cacheName: 'bobo-voice' } }],
       },
     }),
   ],

@@ -45,6 +45,10 @@ const backupSchema = z.object({
     tracks: rows.default([]),
     playlists: rows.default([]),
     playHistory: rows.default([]),
+    videos: rows.default([]),
+    videoCollections: rows.default([]),
+    watchHistory: rows.default([]),
+    activity: rows.default([]),
   }),
 })
 

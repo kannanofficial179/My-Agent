@@ -17,6 +17,8 @@ import { MusicDock } from '@/music/ui/Dock'
 import { usePlayer } from '@/music/player'
 import { setNavigator } from '@/agent/nav'
 import { Assistant } from '@/agent/ui/Assistant'
+import { BoboIndicator } from '@/voice/BoboUi'
+import { startActivityTracking } from '@/lib/activity'
 import { startAgent } from '@/agent'
 import { usePA } from '@/pa/store'
 import { useNow } from '@/pa/hooks'
@@ -136,6 +138,7 @@ function FocusChip() {
 }
 
 export function Shell({ children }: { children: ReactNode }) {
+  useEffect(() => startActivityTracking(), [])
   const hasTrack = usePlayer((p) => !!p.queue[p.index])
   const online = useOnline()
   const { notify } = useApp()
@@ -197,6 +200,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <Toasts />
       <MusicDock />
       <Assistant />
+      <BoboIndicator />
       <RingOverlay />
     </div>
   )

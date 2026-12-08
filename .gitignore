@@ -9,3 +9,4 @@ public/engine
 !.env.example
 !.env.production
 .npm-cache
+public/voice

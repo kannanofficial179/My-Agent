@@ -1,3 +1,4 @@
+import { EntertainmentCard } from '@/components/EntertainmentCard'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
@@ -59,6 +60,8 @@ export default function ProgressPage() {
           ))}
         </div>
       </section>
+
+      <EntertainmentCard />
 
       <section aria-labelledby="brain-h" className="space-y-5">
         <h2 id="brain-h" className="flex items-center gap-2 text-[22px] font-semibold tracking-tight"><BrainIcon size={20} className="text-accent" />Brain training</h2>

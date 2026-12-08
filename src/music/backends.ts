@@ -18,6 +18,8 @@ export interface Backend {
   release(): void
   /** Subtitles on/off, where the source offers them. */
   captions?(on: boolean): void
+  /** How far into the song the player really holds data (ms), when the source can tell. */
+  bufferedMs?(): number | null
 }
 export type BackendFactory = (h: Handlers) => Backend
 
@@ -45,6 +47,7 @@ export function createLocalBackend(h: Handlers): Backend {
     },
     async play() { await a.play() },
     pause() { a.pause() },
+    bufferedMs: () => dur() ?? null,                       // the whole file is on the device
     seek(ms) { a.currentTime = Math.max(0, ms / 1000) },
     setVolume(v) { a.volume = Math.min(1, Math.max(0, v)) },
     release() { a.pause(); a.removeAttribute('src'); try { a.load() } catch { /* jsdom */ } free() },
@@ -55,6 +58,7 @@ export function createLocalBackend(h: Handlers): Backend {
 interface YTPlayer {
   playVideo(): void; pauseVideo(): void; unMute?(): void; seekTo(s: number, allowSeekAhead: boolean): void; setVolume(v: number): void
   getCurrentTime(): number; getDuration(): number; destroy(): void
+  getVideoLoadedFraction?(): number
   loadVideoById(o: { videoId: string; startSeconds?: number }): void
   loadPlaylist(o: { listType: 'playlist'; list: string; index?: number }): void
 }
@@ -137,6 +141,7 @@ export function createYouTubeBackend(h: Handlers): Backend {
     },
     async play() { player?.unMute?.(); player?.setVolume(volume); player?.playVideo() },      // browsers can leave an embedded player muted
     pause() { player?.pauseVideo() },
+    bufferedMs() { try { const f = player?.getVideoLoadedFraction?.(); const d = player?.getDuration(); return f !== undefined && d ? Math.round(f * d * 1000) : null } catch { return null } },
     seek(ms) { player?.seekTo(ms / 1000, true) },
     setVolume(v) { volume = Math.round(Math.min(1, Math.max(0, v)) * 100); try { player?.setVolume(volume) } catch { /* */ } },
     captions(on) { try { const p = player as unknown as { loadModule?: (m: string) => void; unloadModule?: (m: string) => void; setOption?: (m: string, o: string, v: unknown) => void }; if (on) { p.loadModule?.('captions'); p.setOption?.('captions', 'reload', true) } else p.unloadModule?.('captions') } catch { /* no captions for this song */ } },

@@ -17,7 +17,7 @@ test('the assistant operates the app: screens, theme, back, plugins, reminders, 
   await say(page, 'Show my tasks'); await expect(page).toHaveURL(/#\/tasks$/)
   await say(page, 'Create a note called Project Ideas'); await expect(log(page)).toContainText('Saved a note')
   await say(page, 'Show my reminders'); await expect(page).toHaveURL(/#\/$/); await expect(log(page)).toContainText(/upcoming reminders/)
-  await say(page, 'Open video player'); await expect(log(page)).toContainText('doesn’t have a video player')
+  await say(page, 'Open video player'); await expect(log(page)).toContainText('Streaming is switched off')
   await say(page, 'Pause the song'); await expect(log(page)).toContainText('Nothing is playing')
   await say(page, 'Go back'); await expect(page).toHaveURL(/#\/tasks$/)
   await say(page, 'Connect Gmail'); await expect(page).toHaveURL(/p=google/); await expect(log(page)).toContainText(/Gmail & Google Calendar is switched off/)

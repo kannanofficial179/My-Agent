@@ -25,6 +25,8 @@ import { parseIntegration } from './integrationFlow'
 import { parseSchedule } from './schedule'
 import { parseDj } from './nlp/musicDj'
 import { parsePlayName } from './nlp/playName'
+import { asksStreaming } from '@/music/streaming'
+import { parseStreaming } from '@/streaming/commands'
 import { T, replyLang } from './i18n'
 
 export interface Reply {
@@ -295,6 +297,8 @@ export async function handleMessage(textIn: string, opts: HandleOptions = {}): P
   }
   // several commands in one message, at least one of them app control: run each in order
   if (!opts.single && text.split(CLAUSE_SPLIT).length > 1 && text.split(CLAUSE_SPLIT).some((p) => parseApp(p.trim()))) { const c = await compound(text, opts, now); if (c) return c }
+  if (asksStreaming(text)) return exec('getStreamingStatus', {}, { source })
+  { const v = parseStreaming(text); if (v) { if (ctx.frame || ctx.pickSong) await patchContext({ frame: undefined, pickSong: undefined }); return exec(v.action, v.params, { source }) } }
   // app control: open a screen, go back, theme, plugin status
   { const a = parseApp(text); if (a) { if (ctx.frame || ctx.pickSong) await patchContext({ frame: undefined, pickSong: undefined }); return runApp(a, source, exec) } }
   // A clearly different request (mail, music, automation) must not be swallowed by a half-finished "what time?" question.
@@ -337,6 +341,7 @@ export async function handleMessage(textIn: string, opts: HandleOptions = {}): P
   if (preprocessor) { const r = await preprocessor(text, now, { source }); if (r) return r }
 
   if (lang !== 'en' && rec.intent === 'unknown') {
+    const llm = await tryLlm(text, now, source); if (llm) return llm
     const rl = replyLang(lang, useApp.getState().settings.replyLang)
     return say(T(rl, useApp.getState().settings.replyStyle, 'notUnderstood'), { ok: false, chips: chipsFor('Show my tasks', 'Help') })
   }
@@ -412,11 +417,13 @@ export async function handleMessage(textIn: string, opts: HandleOptions = {}): P
     case 'yes': return say('Yes to what? Tell me what you’d like me to do.')
     case 'no': return say('Okay.')
     default: {
+      // With a provider switched on it answers anything the app commands above didn't claim; without one (or offline) the on-device answers do.
+      const llm = await tryLlm(text, now, source); if (llm?.ok) return llm
       const k = lookup(text)
       if (k) return knowledgeReply(k)
       const r = await exec('searchApplication', { query: text }, { source })
       if (r.cards?.length) return r
-      const llm = await tryLlm(text, now, source); if (llm) return llm
+      if (llm) return llm
       if (looksLikeQuestion(text)) return explainMiss(text)
       return say(`I didn’t quite get “${text.length > 60 ? `${text.slice(0, 60)}…` : text}”. Try things like “remind me to call Sam tomorrow at 10 AM”, “play my music”, “open Sudoku” or just chat — ask me for a joke or the time.`, { chips: chipsFor('What can you do?', 'Show my tasks') })
     }
@@ -435,7 +442,8 @@ async function knowledgeReply(k: { title: string; text: string; follow?: string[
 async function tryLlm(text: string, now: Date, source: 'chat' | 'voice'): Promise<Reply | null> {
   if (!llmEnabled()) return null
   const r = await llmAssist(text, now, currentPath())
-  if (r.kind === 'unavailable') return null
+  // A configured provider that fails is reported, not hidden; being offline falls back to the on-device answers.
+  if (r.kind === 'unavailable') return r.failed ? { text: r.message, source: 'online', ok: false, chips: chipsFor('Open settings') } : null
   if (r.confirm) await patchContext({ confirm: { action: r.confirm.action, params: r.confirm.params, text: r.confirm.text } })
   void source
   return { text: r.text + (r.confirm ? '\n\nReply “yes” to confirm or “no” to cancel.' : ''), source: 'online', ok: r.steps.every((s) => s.outcome.status === 'ok' || s.outcome.status === 'needs_confirmation'), pendingConfirm: !!r.confirm, chips: r.confirm ? chipsFor('Yes, do it', 'No, cancel') : undefined }
@@ -456,9 +464,10 @@ async function planDayReply(text: string, now: Date): Promise<Reply> {
 }
 
 async function explain(topic: string, full: string, now: Date): Promise<Reply> {
+  const llm = await tryLlm(full, now, 'chat'); if (llm?.ok) return llm
   const k = lookup(topic) ?? lookup(full)
   if (k) return knowledgeReply(k)
-  if (looksLikeQuestion(full) || llmEnabled()) { const llm = await tryLlm(full, now, 'chat'); if (llm) return llm }
+  if (llm) return llm
   return doSearch(cleanTopic(topic))      // asks for consent first, or searches if already allowed
 }
 

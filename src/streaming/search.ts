@@ -1,0 +1,109 @@
+/**
+ * Search through the official YouTube Data API v3 only. The app has no server on every host, so each person uses their own
+ * restricted key: it is typed into Settings, kept on this device, and is never part of the source code or backups.
+ */
+export type Kind = 'video' | 'playlist' | 'channel'
+export interface Result { kind: Kind; id: string; title: string; channel: string; channelId: string; thumbnail: string; published?: string; durationSec?: number; embeddable?: boolean; description?: string }
+export interface Page { items: Result[]; next?: string; cached: boolean }
+
+const KEY = 'gm-yt-key'
+const CACHE = 'gm-yt-cache'
+const RECENT = 'gm-yt-recent'
+const COUNT = 'gm-yt-count'
+export const DAILY_SEARCHES = 100
+const TTL = 24 * 3600_000
+
+const read = <T>(k: string, d: T): T => { try { return (JSON.parse(localStorage.getItem(k) ?? 'null') as T) ?? d } catch { return d } }
+const write = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* full or private: caching is optional */ } }
+
+export const getSearchKey = () => read<string>(KEY, '')
+export const setSearchKey = (k: string) => (k.trim() ? write(KEY, k.replace(/[\s"']/g, '')) : localStorage.removeItem(KEY))
+export const recentSearches = () => read<string[]>(RECENT, [])
+export const clearRecent = () => localStorage.removeItem(RECENT)
+/** Google resets quota at midnight Pacific time. This counts only searches made on this device. */
+const quotaDay = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles' }).format(new Date())
+export const searchesToday = () => { const c = read<{ day: string; n: number }>(COUNT, { day: '', n: 0 }); return c.day === quotaDay() ? c.n : 0 }
+
+export class SearchError extends Error {}
+async function api<T>(path: string, params: Record<string, string>): Promise<T> {
+  const key = getSearchKey()
+  if (!key) throw new SearchError('Add your YouTube Data API key in Settings → Modules to search.')
+  let res: Response
+  try { res = await fetch(`https://www.googleapis.com/youtube/v3/${path}?${new URLSearchParams({ ...params, key })}`) } catch { throw new SearchError('Search couldn’t reach Google. Check your internet connection.') }
+  const body = (await res.json().catch(() => ({}))) as T & { error?: { message?: string; errors?: { reason?: string }[] } }
+  if (!res.ok) {
+    const reason = body.error?.errors?.[0]?.reason ?? ''
+    if (/quota|rateLimit/i.test(reason)) throw new SearchError('Today’s YouTube search quota is used up. It resets at midnight Pacific time.')
+    throw new SearchError(`Google refused the request (${res.status}). ${body.error?.message ?? 'Check the key and that YouTube Data API v3 is enabled.'}`)
+  }
+  return body
+}
+
+const isoSeconds = (iso = '') => { const m = /^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(iso); return m ? (+(m[1] ?? 0)) * 86400 + (+(m[2] ?? 0)) * 3600 + (+(m[3] ?? 0)) * 60 + +(m[4] ?? 0) : 0 }
+const decode = (s = '') => s.replace(/&#39;/g, '’').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+interface Snippet { title?: string; channelTitle?: string; channelId?: string; publishedAt?: string; description?: string; thumbnails?: { medium?: { url?: string }; default?: { url?: string } }; resourceId?: { videoId?: string }; videoOwnerChannelTitle?: string }
+const base = (kind: Kind, id: string, s: Snippet): Result => ({ kind, id, title: decode(s.title), channel: decode(s.channelTitle), channelId: s.channelId ?? '', thumbnail: s.thumbnails?.medium?.url ?? s.thumbnails?.default?.url ?? '', published: s.publishedAt?.slice(0, 10), description: decode(s.description) })
+
+/** Durations and "may it be embedded?" come from a cheap second call (1 quota unit for 50 videos). */
+async function details(items: Result[]): Promise<Result[]> {
+  const ids = items.filter((i) => i.kind === 'video').map((i) => i.id)
+  if (!ids.length) return items
+  const r = await api<{ items: { id: string; contentDetails: { duration: string }; status: { embeddable: boolean } }[] }>('videos', { part: 'contentDetails,status', id: ids.join(',') })
+  const by = new Map(r.items.map((v) => [v.id, v]))
+  return items.map((i) => { const v = by.get(i.id); return v ? { ...i, durationSec: isoSeconds(v.contentDetails.duration), embeddable: v.status.embeddable } : i })
+}
+
+export async function search(q: string, o: { type: Kind | 'all'; embeddable?: boolean; channelId?: string; pageToken?: string }): Promise<Page> {
+  const query = q.trim().slice(0, 120)
+  if (!query && !o.channelId) return { items: [], cached: true }
+  const params: Record<string, string> = { part: 'snippet', maxResults: '12' }
+  if (query) params.q = query
+  // The API only accepts the embeddable filter together with type=video.
+  params.type = o.embeddable ? 'video' : o.type === 'all' ? 'video,playlist,channel' : o.type
+  if (o.embeddable) params.videoEmbeddable = 'true'
+  if (o.channelId) { params.channelId = o.channelId; params.type = 'video'; params.order = 'date' }
+  if (o.pageToken) params.pageToken = o.pageToken
+
+  const cacheKey = JSON.stringify(params)
+  const cache = read<Record<string, { at: number; page: Page }>>(CACHE, {})
+  const hit = cache[cacheKey]
+  if (hit && Date.now() - hit.at < TTL) return { ...hit.page, cached: true }
+
+  write(COUNT, { day: quotaDay(), n: searchesToday() + 1 })
+  const r = await api<{ nextPageToken?: string; items: { id: { videoId?: string; playlistId?: string; channelId?: string }; snippet: Snippet }[] }>('search', params)
+  const items = await details(r.items.map((i) => base(i.id.videoId ? 'video' : i.id.playlistId ? 'playlist' : 'channel', i.id.videoId ?? i.id.playlistId ?? i.id.channelId ?? '', i.snippet)))
+  const page: Page = { items, next: r.nextPageToken, cached: false }
+  const kept = Object.entries(cache).filter(([, v]) => Date.now() - v.at < TTL).slice(-20)
+  write(CACHE, { ...Object.fromEntries(kept), [cacheKey]: { at: Date.now(), page } })
+  if (query && !o.pageToken) write(RECENT, [query, ...recentSearches().filter((x) => x !== query)].slice(0, 8))
+  return page
+}
+
+export async function channelInfo(id: string) {
+  const r = await api<{ items: { snippet: Snippet; statistics: { subscriberCount?: string; videoCount?: string } }[] }>('channels', { part: 'snippet,statistics', id })
+  const c = r.items[0]
+  return c ? { title: decode(c.snippet.title), description: decode(c.snippet.description), thumbnail: c.snippet.thumbnails?.medium?.url ?? '', subscribers: c.statistics.subscriberCount, videos: c.statistics.videoCount } : null
+}
+
+/**
+ * Every video of a playlist (1 quota unit per 50, plus 1 to check which may be embedded). Private or deleted entries are
+ * counted, not silently dropped.
+ */
+export async function playlistVideos(id: string, onProgress?: (read: number) => void): Promise<{ videos: Result[]; unavailable: number; more: boolean }> {
+  const videos: Result[] = []; let unavailable = 0; let token = ''
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const r = await api<{ nextPageToken?: string; items: { snippet: Snippet }[] }>('playlistItems', { part: 'snippet', maxResults: '50', playlistId: id, ...(token ? { pageToken: token } : {}) })
+    const batch: Result[] = []
+    for (const { snippet } of r.items) {
+      const vid = snippet.resourceId?.videoId
+      if (!vid || /^(private|deleted) video$/i.test(snippet.title ?? '')) unavailable++
+      else batch.push({ ...base('video', vid, snippet), channel: decode(snippet.videoOwnerChannelTitle) })
+    }
+    videos.push(...(await details(batch)))
+    onProgress?.(videos.length + unavailable)
+    token = r.nextPageToken ?? ''
+    if (!token) break
+  }
+  return { videos, unavailable, more: !!token }
+}
+const MAX_PAGES = 100

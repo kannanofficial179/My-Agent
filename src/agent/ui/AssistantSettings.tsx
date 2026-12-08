@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom'
 import { Bot, Trash2, Zap } from 'lucide-react'
 import { Button, Card } from '@/components/ui'
 import { useApp } from '@/store/app'
+import { SaveKey } from '@/components/SaveKey'
+import { testProvider } from '../llm'
 import { getApiKey, setApiKey } from '../online'
 import { sttSupported, ttsSupported } from '../voice'
 import { useChat } from './chatStore'
@@ -20,6 +22,7 @@ function Row({ label, desc, checked, onChange }: { label: string; desc?: string;
 export function AssistantSettings() {
   const { settings: s, patchSettings, notify } = useApp(); const clear = useChat((c) => c.clearHistory)
   const [key, setKey] = useState(getApiKey()); const [confirm, setConfirm] = useState(false)
+  const [test, setTest] = useState<{ ok: boolean; message: string } | 'busy' | null>(null)
   return (
     <Card className="divide-y divide-line">
       <div className="flex items-center gap-2 pb-3"><Bot size={20} className="text-accent" /><h2 className="text-xl font-semibold">Assistant &amp; automations</h2></div>
@@ -34,7 +37,9 @@ export function AssistantSettings() {
         <div className="space-y-3 py-3">
           <label className="block text-sm">Provider URL<input value={s.agentOnlineUrl} onChange={(e) => void patchSettings({ agentOnlineUrl: e.target.value })} className="mt-1 w-full rounded-xl border border-line bg-bg px-3 py-2 text-sm" /></label>
           <label className="block text-sm">Model<input value={s.agentOnlineModel} onChange={(e) => void patchSettings({ agentOnlineModel: e.target.value })} className="mt-1 w-full rounded-xl border border-line bg-bg px-3 py-2 text-sm" /></label>
-          <label className="block text-sm">API key<input type="password" autoComplete="off" value={key} onChange={(e) => { setKey(e.target.value); setApiKey(e.target.value) }} className="mt-1 w-full rounded-xl border border-line bg-bg px-3 py-2 text-sm" /><span className="mt-1 block text-xs text-muted">Stored only in this browser, never in backups or exports.</span></label>
+          <label className="block text-sm">API key<input type="password" autoComplete="off" value={key} onChange={(e) => { setKey(e.target.value); setApiKey(e.target.value); setTest(null) }} className="mt-1 w-full rounded-xl border border-line bg-bg px-3 py-2 text-sm" /><span className="mt-1 block text-xs text-muted">Kept on this device; Save also stores it in your Google account. Never in backup files.</span></label>
+          <SaveKey name="openai" />
+          <div className="flex flex-wrap items-center gap-3"><Button disabled={test === 'busy'} onClick={async () => { setTest('busy'); setTest(await testProvider()) }}>{test === 'busy' ? 'Testing…' : 'Test connection'}</Button>{test && test !== 'busy' && <span role="status" className={test.ok ? 'text-sm text-accent' : 'text-sm text-[#c4808f]'}>{test.message}</span>}</div>
           <Row label="Let the provider see my notes and tasks" desc="Off by default. Even when on, nothing is sent unless you ask a question that needs it." checked={s.agentShareData} onChange={(v) => void patchSettings({ agentShareData: v })} />
         </div>
       )}

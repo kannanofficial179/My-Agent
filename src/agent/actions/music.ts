@@ -6,6 +6,8 @@ import { useSleep } from '@/music/sleep'
 import { expandPlaylist } from '@/music/backends'
 import { parseYouTubeUrl } from '@/music/youtube'
 import { bestSongs, youTubeSearchUrl } from '@/music/search'
+import { checkNetwork } from '@/lib/network'
+import { streamingReport } from '@/music/streaming'
 import { buildQueue, trackLanguage, LANGS, MODE_LIST, type Lang, type Mode } from '@/music/mood'
 import { patchContext } from '../context'
 import { defineAction, fail, ok } from './types'
@@ -39,6 +41,12 @@ async function pick(p: { mode: string; query?: string; playlist?: string; from?:
     default: return { tracks: all, label: 'your library' }
   }
 }
+
+export const getStreamingStatus = defineAction({
+  name: 'getStreamingStatus', group: 'music', risk: 'low', description: 'Report the real network state, how much of the current song is buffered, and why music last stopped.',
+  schema: z.object({}),
+  async run() { return ok(streamingReport(await checkNetwork())) },
+})
 
 export const playMusic = defineAction({
   name: 'playMusic', group: 'music', risk: 'low', description: 'Play music from your library (favourites, offline, recent, a playlist, a search…).',
@@ -173,4 +181,4 @@ export const addYouTubeLink = defineAction({
   },
   verify: async (_p, r) => !!(await lib.getTrack((r.data as { id: string }).id)),
 })
-export const MUSIC_ACTIONS = [playMusic, pauseMusic, resumeMusic, stopMusic, nextTrack, previousTrack, setMusicVolume, getNowPlaying, searchMusic, favouriteCurrentTrack, createMusicPlaylist, addCurrentToPlaylist, addYouTubeLink]
+export const MUSIC_ACTIONS = [getStreamingStatus, playMusic, pauseMusic, resumeMusic, stopMusic, nextTrack, previousTrack, setMusicVolume, getNowPlaying, searchMusic, favouriteCurrentTrack, createMusicPlaylist, addCurrentToPlaylist, addYouTubeLink]

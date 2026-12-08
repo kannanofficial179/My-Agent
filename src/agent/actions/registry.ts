@@ -12,10 +12,11 @@ import { PLANNING_ACTIONS } from './planning'
 import { AUTOMATION_ACTIONS } from './automation'
 import { MEMORY_ACTIONS } from './memory'
 import { INTEGRATION_ACTIONS } from './integrations'
+import { STREAMING_ACTIONS } from './streaming'
 import type { ActionDef } from './types'
 
 /** The Agent Action Registry: every capability the assistant (and workflows) may use. Nothing else is reachable. */
-export const ALL_ACTIONS: ActionDef<z.ZodType>[] = [...PERSONAL_ACTIONS, ...GAME_ACTIONS, ...CHESS_ACTIONS, ...APP_ACTIONS, ...WORKFLOW_ACTIONS, ...MUSIC_ACTIONS, ...MUSIC_DJ_ACTIONS, ...PLUGIN_ACTIONS, ...PLUGIN_ACTIONS_2, ...PLANNING_ACTIONS, ...AUTOMATION_ACTIONS, ...MEMORY_ACTIONS, ...INTEGRATION_ACTIONS] as ActionDef<z.ZodType>[]
+export const ALL_ACTIONS: ActionDef<z.ZodType>[] = [...PERSONAL_ACTIONS, ...GAME_ACTIONS, ...CHESS_ACTIONS, ...APP_ACTIONS, ...WORKFLOW_ACTIONS, ...MUSIC_ACTIONS, ...MUSIC_DJ_ACTIONS, ...PLUGIN_ACTIONS, ...PLUGIN_ACTIONS_2, ...PLANNING_ACTIONS, ...AUTOMATION_ACTIONS, ...MEMORY_ACTIONS, ...INTEGRATION_ACTIONS, ...STREAMING_ACTIONS] as ActionDef<z.ZodType>[]
 export const ACTIONS: Record<string, ActionDef<z.ZodType>> = Object.fromEntries(ALL_ACTIONS.map((a) => [a.name, a]))
 
 export function describeActions() {

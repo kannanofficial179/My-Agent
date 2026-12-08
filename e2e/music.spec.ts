@@ -12,6 +12,12 @@ async function mockLookup(page: Page) {
   })
 }
 
+/** The add actions live on their own page, opened from Music. */
+async function createAndAdd(page: Page, name: string) {
+  await page.getByRole('button', { name: 'Create & add' }).click()
+  await page.getByRole('link', { name, exact: true }).click()
+}
+
 async function start(page: Page) {
   await page.goto('/')
   await page.getByLabel('Your name').fill('Tester')
@@ -30,7 +36,7 @@ test('music library: paste many links, names fetched automatically, favourites, 
   await expect(page.locator('body')).not.toContainText(/youtube/i)
 
   // --- bulk paste: three good links, one unsupported, one duplicate
-  await page.getByRole('button', { name: 'Add song link' }).click()
+  await createAndAdd(page, 'Add song link')
   const box = page.getByLabel(/Paste one link or many/)
   await box.fill([`https://youtu.be/${ID[0]}`, 'https://example.com/watch?v=dQw4w9WgXcQ', `https://www.youtube.com/watch?v=${ID[1]}`, `https://music.youtube.com/watch?v=${ID[2]}`, `https://youtu.be/${ID[0]}`].join('\n'))
   await expect(page.getByText(/1 link isn’t supported/)).toBeVisible()
@@ -42,7 +48,7 @@ test('music library: paste many links, names fetched automatically, favourites, 
   for (const t of ['Calm Piano', 'Evening Tone', 'Rain Loop']) await expect(page.getByRole('button', { name: `Play ${t}` }).first()).toBeVisible()
 
   // --- adding the same link again is recognised
-  await page.getByRole('button', { name: 'Add song link' }).click(); await page.getByLabel(/Paste one link or many/).fill(`https://youtu.be/${ID[0]}`)
+  await createAndAdd(page, 'Add song link'); await page.getByLabel(/Paste one link or many/).fill(`https://youtu.be/${ID[0]}`)
   await expect(page.getByLabel('Song name')).toHaveValue('Calm Piano'); await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.getByText(/already in your library/).first()).toBeVisible()
 
@@ -52,7 +58,7 @@ test('music library: paste many links, names fetched automatically, favourites, 
 
   // --- playlists
   await page.getByRole('radio', { name: 'Playlists' }).click()
-  await page.getByRole('button', { name: 'New playlist' }).click(); await page.getByLabel('Name').fill('Focus'); await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await createAndAdd(page, 'New playlist'); await page.getByLabel('Name').fill('Focus'); await page.getByRole('button', { name: 'Save', exact: true }).click()
   await page.getByRole('button', { name: 'Skip' }).click()   // the new playlist offers to pick songs right away
   await expect(page.getByRole('heading', { name: 'Focus' })).toBeVisible(); await expect(page.getByText(/This playlist is empty/)).toBeVisible()
   await page.getByRole('radio', { name: 'Search' }).click(); await page.getByLabel('Search music').fill('piano')
@@ -77,10 +83,10 @@ test('assistant-facing navigation target exists and the library is empty-safe', 
 test('create a playlist with a custom name and add several songs at once', async ({ page }) => {
   test.setTimeout(90_000)
   await mockLookup(page); await start(page)
-  await page.getByRole('button', { name: 'Add song link' }).click()
+  await createAndAdd(page, 'Add song link')
   await page.getByLabel(/Paste one link or many/).fill(`https://youtu.be/${ID[0]}\nhttps://youtu.be/${ID[1]}\nhttps://youtu.be/${ID[2]}`)
   await page.getByRole('button', { name: 'Save 3 songs' }).click()
-  await page.getByRole('button', { name: 'New playlist' }).click(); await page.getByLabel('Name').fill('Night Drive'); await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await createAndAdd(page, 'New playlist'); await page.getByLabel('Name').fill('Night Drive'); await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.getByRole('dialog').getByText(/Add songs to “Night Drive”/)).toBeVisible()
   await page.getByRole('button', { name: /Evening Tone/ }).click(); await page.getByRole('button', { name: /Rain Loop/ }).click()
   await page.getByRole('button', { name: 'Add 2', exact: true }).click()
