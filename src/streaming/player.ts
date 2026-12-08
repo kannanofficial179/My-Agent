@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import type { Video } from '@/db/types'
 import { loadYouTubeApi } from '@/music/backends'
 import { usePlayer } from '@/music/player'
+import { setListed } from './listed'
 import { getCollection, getEntry, getVideo, saveCollection, saveProgress, updateVideo } from './library'
 
 /** The one video player. The page hands it a visible element; nothing plays unless someone asks. */
@@ -19,6 +20,13 @@ interface State {
 export const useVideo = create<State>(() => ({ video: null, queue: [], collectionId: null, status: 'idle', position: 0, duration: 0, error: null, notice: null, rate: 1, rates: [1], volume: 100, muted: false, repeat: false, captions: false }))
 const set = useVideo.setState
 const get = useVideo.getState
+
+// Music starting always silences the video (a video starting silences the music in onState and play).
+usePlayer.subscribe((s, prev) => {
+  if (s.status === prev.status || (s.status !== 'loading' && s.status !== 'playing')) return
+  setListed([])
+  if (get().video) pause()
+})
 
 const SAVE_EVERY_MS = 10_000
 let yt: YTVideo | null = null
@@ -121,6 +129,7 @@ export async function openVideo(id: string, o: { autoplay?: boolean; queue?: str
   return { video, from }
 }
 export function play() {
+  usePlayer.getState().pause()
   wantPlay = true
   if (get().status === 'error') { retry(); return }
   if (!yt || !ready) { void build(); return }

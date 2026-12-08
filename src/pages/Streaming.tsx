@@ -230,7 +230,7 @@ export default function Streaming() {
         <Button variant="primary" onClick={() => setAdding(true)} icon={<Plus size={15} />}>Add video</Button>
       </div>
       {watching && <Watch data={data} />}
-      <SearchPanel collections={data.collections} onPlay={(id) => openVideo(id, true)} />
+      <SearchPanel collections={data.collections} initial={params.get('q') ?? undefined} onPlay={(id) => openVideo(id, true)} />
       <input type="search" aria-label="Search videos" placeholder="Filter your saved videos" value={q} onChange={(e) => setQ(e.target.value)} className={cx(field, 'mb-3')} />
       {found ? (found.length ? cards(found) : <Empty title="No saved video matches">Try another word.</Empty>) : <>
         <div className="mb-5 overflow-x-auto hide-scrollbar"><Segmented<Tab> label="Streaming sections" value={tab} onChange={(t) => setParams(t === 'home' ? {} : { tab: t }, { replace: true })} options={[{ value: 'home', label: 'Home' }, { value: 'serials', label: 'My Serials' }, { value: 'movies', label: 'My Movies' }, { value: 'playlists', label: 'My Playlists' }, { value: 'history', label: 'History' }]} /></div>

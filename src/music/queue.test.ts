@@ -6,6 +6,7 @@ import type { Backend, Handlers } from './backends'
 import { parseRequest } from './request'
 import { featuring, fits, speaks, useRadio } from './discover'
 import { setSearchKey, type MusicVideo } from '@/streaming/search'
+import { parseStreaming } from '@/streaming/commands'
 import { useApp } from '@/store/app'
 import { usePA } from '@/pa/store'
 import { dropContextCache } from '@/agent/context'
@@ -29,7 +30,7 @@ function stubYouTube() {
       const q = u.searchParams.get('q')!.toLowerCase(); searches.push(q)
       const key = Object.keys(CATALOGUE).find((k) => q.includes(k))
       if (key && delay[key]) await new Promise((r) => setTimeout(r, delay[key]))
-      items = (key ? CATALOGUE[key] : []).map((v) => ({ id: { videoId: v.id } }))
+      items = (key ? CATALOGUE[key] : []).map((v) => ({ id: { videoId: v.id }, snippet: { title: v.title } }))
     } else {
       const all = Object.values(CATALOGUE).flat()
       items = u.searchParams.get('id')!.split(',').map((id) => all.find((v) => v.id === id)!).map((v) => ({ id: v.id, snippet: { title: v.title, channelTitle: v.channel, description: v.description, tags: v.tags, defaultAudioLanguage: v.audioLanguage }, contentDetails: { duration: 'PT4M' }, status: { embeddable: v.embeddable } }))
@@ -73,6 +74,19 @@ describe('understanding the request', () => {
     ['play Anirudh Hukum', null],
     ['remind me to play Hindi songs', null],
   ])('%s', (text, want) => { const got = parseRequest(text); if (want === null) expect(got).toBeNull(); else expect(got).toMatchObject(want as object) })
+})
+
+describe('music or video', () => {
+  it.each([
+    ['Bobo, play Bachelor movie', 'bachelor movie'], ['Bachelor padam podu', 'bachelor movie'], ['play Tamil movies', 'tamil movies'], ['watch Bachelor movie', 'bachelor movie'],
+  ])('%s is a video search', (text, query) => expect(parseStreaming(text)).toMatchObject({ action: 'findStreamingVideos', params: { query } }))
+  it.each(['play Bachelor song', 'play Bachelor movie songs', 'play Harris Jayaraj songs', 'play Un Alaginile', 'play Hindi songs'])('%s stays with music', (text) => expect(parseStreaming(text)).toBeNull())
+  it('a movie request pauses the music, shows results and claims nothing is playing', async () => {
+    await useApp.getState().patchSettings({ streamingEnabled: true })
+    await say('Play Un Alaginile')
+    const r = await say('play Harris movie')
+    expect(r.text).toMatch(/results/); expect(r.text).not.toMatch(/^Playing/); expect(P().status).toBe('paused')
+  })
 })
 
 describe('changing settings by asking', () => {

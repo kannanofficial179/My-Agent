@@ -3,15 +3,31 @@ import type { Video, VideoCategory, VideoCollection } from '@/db/types'
 import * as lib from '@/streaming/library'
 import * as player from '@/streaming/player'
 import { useApp } from '@/store/app'
+import { usePlayer } from '@/music/player'
+import { claim } from '@/music/discover'
+import { getSearchKey, search } from '@/streaming/search'
+import { listedAt, setListed } from '@/streaming/listed'
 import { currentPath, go } from '../nav'
 import { defineAction, fail, ok, type ActionResult } from './types'
 
 const OFF = 'Streaming is switched off. Turn it on in Settings → Modules.'
 const clock = (s: number) => { const t = Math.floor(s); const h = Math.floor(t / 3600); const m = Math.floor((t % 3600) / 60); return `${h ? `${h}:${String(m).padStart(2, '0')}` : m}:${String(t % 60).padStart(2, '0')}` }
 const card = (title: string, lines: string[]) => ({ kind: 'streaming', title, lines, link: '/streaming', tone: 'info' as const })
-/** The videos the assistant listed last, so "play the second one" means something. */
-let listed: string[] = []
-const show = (videos: Video[]) => { listed = videos.map((v) => v.id); return videos.slice(0, 8).map((v, i) => `${i + 1}. ${v.title}`) }
+const show = (videos: Video[]) => { setListed(videos.map((v) => v.id)); return videos.slice(0, 8).map((v, i) => `${i + 1}. ${v.title}`) }
+const quietMusic = () => { claim(); usePlayer.getState().pause() }     // also drops a music search still in flight
+
+/** Search results are shown for the user to choose from; nothing is reported as playing. */
+async function findVideos(query: string): Promise<ActionResult> {
+  quietMusic()
+  await go(`/streaming?q=${encodeURIComponent(query)}`)
+  if (!getSearchKey()) return fail('Searching YouTube for videos needs your API key: add it in Settings → Modules.')
+  try {
+    const found = (await search(query, { type: 'video' })).items.filter((i) => i.embeddable !== false)
+    if (!found.length) return fail(`YouTube shows no video that can play here for “${query}”.`)
+    setListed(found)
+    return ok(`Here are YouTube results for “${query}”. Tap one, or say “play the first one”.`, { card: card('Video results', found.slice(0, 5).map((v, i) => `${i + 1}. ${v.title}`)) })
+  } catch (e) { return fail(e instanceof Error ? e.message : 'The video search failed.') }
+}
 
 const category = z.enum(['movie', 'serial', 'other'])
 const none = z.object({})
@@ -20,6 +36,7 @@ function action<S extends z.ZodType>(name: string, description: string, schema: 
 }
 
 async function open(id: string, o: Parameters<typeof player.openVideo>[1] = {}): Promise<ActionResult> {
+  quietMusic()
   const r = await player.openVideo(id, o)
   if (!r) return fail('That video is no longer in your library.')
   await go('/streaming')
@@ -61,10 +78,20 @@ export const STREAMING_ACTIONS = [
     return hits.length ? ok(`Found ${hits.length}.`, { card: card('Videos', show(hits)) }) : fail(`No saved video matches “${p.query}”.`)
   }),
   action('playStreamingVideo', 'Play a saved video by name or by its number in the last list.', z.object({ query: z.string().optional(), number: z.number().int().min(1).optional() }), async (p) => {
-    if (p.number) return listed[p.number - 1] ? open(listed[p.number - 1], { autoplay: true }) : fail('I don’t have a list with that number. Ask me to show your videos first.')
+    if (p.number) {
+      const item = listedAt(p.number)
+      if (!item) return fail('I don’t have a list with that number. Ask me to show your videos first.')
+      return open(typeof item === 'string' ? item : (await lib.saveResult(item, 'other')).id, { autoplay: true })
+    }
     const hits = lib.searchVideos(await lib.listVideos(), p.query ?? '')
     if (hits.length === 1) return open(hits[0].id, { autoplay: true })
-    return hits.length ? ok('Which one?', { card: card('Videos', show(hits)) }) : fail(`No saved video matches “${p.query}”.`)
+    if (hits.length) return ok('Which one?', { card: card('Videos', show(hits)) })
+    return getSearchKey() ? findVideos(p.query ?? '') : fail(`No saved video matches “${p.query}”.`)
+  }),
+  action('findStreamingVideos', 'Search YouTube for a movie, serial or video and show the results.', z.object({ query: z.string().min(1), category: category.optional() }), async (p) => {
+    const name = p.query.replace(/\s+(movies?|films?|serials?|videos?)$/, '')
+    const saved = lib.searchVideos(await lib.listVideos(), name).filter((v) => !p.category || v.category === p.category)
+    return saved.length === 1 && saved[0].title.toLowerCase().includes(name) ? open(saved[0].id) : findVideos(p.query)
   }),
   action('pauseStreamingVideo', 'Pause the video.', none, async () => { if (!player.useVideo.getState().video) return fail('No video is open.'); player.pause(); return ok('Video paused.') }),
   action('resumeStreamingVideo', 'Resume the video.', none, async () => {

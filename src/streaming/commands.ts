@@ -1,4 +1,6 @@
 import { useVideo } from './player'
+import { hasList } from './listed'
+import { usePlayer } from '@/music/player'
 
 export interface StreamCommand { action: string; params: Record<string, unknown> }
 const cmd = (action: string, params: Record<string, unknown> = {}): StreamCommand => ({ action, params })
@@ -23,7 +25,8 @@ export function parseStreaming(textIn: string): StreamCommand | null {
   if (/\b(close|stop)\b.*\bvideo\b/.test(t)) return cmd('stopStreamingVideo')
   if (/\bnext episode\b|\badutha episode\b|அடுத்த எபிசோட்/.test(t)) return cmd('playNextEpisode')
   const nth = /^play (?:the )?(first|second|third|fourth|fifth) (?:one|video|movie|episode)$/.exec(t)
-  if (nth) return cmd('playStreamingVideo', { number: NUM[nth[1]] })
+  // "the first one" means a video only while a video list is the latest one; otherwise it is about the music queue.
+  if (nth && (!/ one$/.test(t) || hasList() || !usePlayer.getState().queue.length)) return cmd('playStreamingVideo', { number: NUM[nth[1]] })
   const add = /^(?:add|save|put) (?:this|that|the current)(?: video| movie| one)? (?:to|in|into) (?:my |the )?(.+?)(?: collection| playlist)?$/.exec(t)
   if (add && (open || type || /video/.test(t))) { const name = add[1]; return cmd('addVideoToCollection', /^(movies?|serials?)$/.test(name) ? { type: name.startsWith('movie') ? 'movie' : 'serial' } : { collection: name }) }
   if (/\bhow (much|far)\b.*\b(video|movie|serial|episode)\b.*\b(watch|watched|seen)\b/.test(t)) return cmd('getVideoProgress')
@@ -37,5 +40,12 @@ export function parseStreaming(textIn: string): StreamCommand | null {
   if (/^(open|show)(?: me)? (?:my )?(serials?|movies?)(?: list)?$|^(?:en )?(serials?|movies?|padam) (kaatu|kaattu|kaami|open pannu)$/.test(t)) return cmd('openStreaming', { tab: type === 'serial' ? 'serials' : 'movies' })
   const named = /^(?:play|watch|open) (?:the )?(video|movie|serial) (.+)$/.exec(t)
   if (named) return named[1] === 'serial' ? cmd('playCollection', { name: named[2], type: 'serial' }) : cmd('playStreamingVideo', { query: named[2] })
+  // "play Bachelor movie", "Bachelor padam podu", "play Tamil movies": a search whose results are shown, not auto-played
+  const asked = /^(?:play|watch|search(?: for)?|find|show(?: me)?|put on) (?:the |a |some )?(.+?) (movies?|films?|padam|serials?|videos?|trailer|episodes?)$/.exec(t)
+    ?? /^(.+?) (movies?|film|padam|serial|video|trailer|படம்|சீரியல்) (?:podu|poadu|play(?: pannu| panu)?|paakanum|paaka venum|venum|போடு)$/.exec(t)
+  if (asked && !/^(my|the|this|that|last|a|an|saved|recent|en)$/.test(asked[1])) {
+    const word = asked[2]
+    return cmd('findStreamingVideos', { query: `${asked[1]} ${/padam|படம்/.test(word) ? 'movie' : /சீரியல்/.test(word) ? 'serial' : word}`, category: type })
+  }
   return null
 }

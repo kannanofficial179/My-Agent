@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Play, Search } from 'lucide-react'
 import type { VideoCategory, VideoCollection } from '@/db/types'
@@ -10,8 +10,8 @@ const field = 'rounded-xl border border-line bg-bg px-3 py-2 text-sm'
 const clock = (s: number) => { const h = Math.floor(s / 3600); const m = Math.floor((s % 3600) / 60); return `${h ? `${h}:${String(m).padStart(2, '0')}` : m}:${String(s % 60).padStart(2, '0')}` }
 const save = (r: api.Result, category: VideoCategory = 'other') => lib.saveResult(r, category)
 
-export function SearchPanel({ collections, onPlay, target }: { collections: VideoCollection[]; onPlay: (videoId: string) => void; target?: VideoCollection }) {
-  const [q, setQ] = useState(''); const [type, setType] = useState<api.Kind | 'all'>('all'); const [embeddable, setEmbeddable] = useState(false)
+export function SearchPanel({ collections, onPlay, target, initial }: { collections: VideoCollection[]; onPlay: (videoId: string) => void; target?: VideoCollection; initial?: string }) {
+  const [q, setQ] = useState(initial ?? ''); const [type, setType] = useState<api.Kind | 'all'>(initial ? 'video' : 'all'); const [embeddable, setEmbeddable] = useState(false)
   const [items, setItems] = useState<api.Result[] | null>(null); const [next, setNext] = useState<string>(); const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const [note, setNote] = useState('')
   const [channel, setChannel] = useState<{ id: string; info: Awaited<ReturnType<typeof api.channelInfo>> } | null>(null)
   const [last, setLast] = useState<{ q: string; channelId?: string }>({ q: '' })
@@ -27,6 +27,12 @@ export function SearchPanel({ collections, onPlay, target }: { collections: Vide
     } catch (e) { setError(e instanceof Error ? e.message : 'Search failed.') }
     setBusy(false)
   }
+  // a search the assistant asked for
+  useEffect(() => {
+    if (!initial || !api.getSearchKey()) return
+    setQ(initial); setType('video'); setError(''); setLast({ q: initial })
+    api.search(initial, { type: 'video' }).then((page) => { setItems(page.items); setNext(page.next) }, (e) => setError(e instanceof Error ? e.message : 'Search failed.'))
+  }, [initial])
   const openChannel = async (id: string) => {
     setError('')
     try { setChannel({ id, info: await api.channelInfo(id) }) } catch (e) { setError(e instanceof Error ? e.message : 'Couldn’t load the channel.') }

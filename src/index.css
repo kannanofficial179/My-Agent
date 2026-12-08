@@ -125,6 +125,15 @@ h1, h2, h3, .font-display { letter-spacing: -0.022em; }
 @supports not (backdrop-filter: blur(1px)) { .glass, .card { background: var(--glass-strong); } }
 
 .gold-text { color: var(--accent); }
+.bobo-in { animation: bobo-in .28s ease-out both; }
+.bobo-orb { background: radial-gradient(circle at 30% 25%, color-mix(in srgb, var(--accent) 55%, white), var(--accent) 70%); animation: bobo-breathe 2.4s ease-in-out infinite; }
+.bobo-ring { animation: bobo-ring 1.8s ease-out infinite; opacity: 0; }
+.bobo-bar { animation: bobo-bar .9s ease-in-out infinite; }
+.bobo-spin { animation: bobo-breathe .9s ease-in-out infinite; }
+@keyframes bobo-in { from { opacity: 0; translate: 0 14px } to { opacity: 1; translate: 0 0 } }
+@keyframes bobo-breathe { 0%,100% { transform: scale(1) } 50% { transform: scale(1.07) } }
+@keyframes bobo-ring { 0% { transform: scale(.8); opacity: .9 } 100% { transform: scale(1.55); opacity: 0 } }
+@keyframes bobo-bar { 0%,100% { transform: scaleY(.3) } 50% { transform: scaleY(1) } }
 .reduce-motion *, .reduce-motion *::before, .reduce-motion *::after { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; } }
 .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
