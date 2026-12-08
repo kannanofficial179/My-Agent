@@ -28,7 +28,7 @@ export function SearchPanel({ collections, onPlay, target, initial }: { collecti
   const [last, setLast] = useState<{ q: string; channelId?: string }>({ q: '' })
   const hasKey = !!api.getSearchKey()
   const [order, setOrder] = useState<'relevance' | 'date' | 'viewCount'>('relevance'); const [length, setLength] = useState<'' | 'short' | 'medium' | 'long'>(''); const [language, setLanguage] = useState('')
-  const [, redraw] = useState(0); const [filters, setFilters] = useState(false)
+  const [filters, setFilters] = useState(false)
   const active = [order !== 'relevance', !!length, !!language, embeddable].filter(Boolean).length
   // only the newest search may show its answer; the same one is never sent twice at once
   const latest = useRef(0); const pendingKey = useRef('')
@@ -104,7 +104,6 @@ export function SearchPanel({ collections, onPlay, target, initial }: { collecti
       {hasKey && <p className="mt-2 px-1 text-[11.5px] text-muted">{api.searchesToday()} of {api.DAILY_SEARCHES} daily searches used on this device (counted here, not by Google)</p>}
       </div>
       {!hasKey && <p className="mt-2 text-sm text-muted">Search needs your own YouTube Data API key. <Link to="/settings?s=modules" className="text-accent underline">Add it in Settings → Modules</Link>.</p>}
-      {items === null && api.recentSearches().length > 0 && <div className="mt-2 flex flex-wrap gap-1.5">{api.recentSearches().map((s) => <button key={s} onClick={() => { setQ(s); void run(s) }} className="rounded-full border border-line px-3 py-1 text-[12.5px]">{s}</button>)}<button onClick={() => { api.clearRecent(); redraw((n) => n + 1) }} className="px-2 text-[12.5px] font-medium text-accent">Clear recent</button></div>}
       {error && <p role="alert" className="mt-3 rounded-2xl bg-bad/10 px-4 py-3 text-sm text-bad">{error}</p>}
       {note && <p role="status" className="mt-3 text-sm">{note}</p>}
       {items && (

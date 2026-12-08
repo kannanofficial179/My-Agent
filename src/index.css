@@ -193,3 +193,23 @@ code, kbd, samp, pre, .font-mono { font-family: var(--font-sans); }
   .home-bento > [data-testid='calendar'] { max-height: 230px; }
 }
 
+
+/* Glass buttons, in one place for every module: the same colours, with a sheen, a light edge and a soft lift.
+   Unlayered on purpose, so it applies over the utility classes the buttons already carry. */
+:root { --sheen: rgb(255 255 255 / 0.7); --sheen-solid: rgb(255 255 255 / 0.22); }
+[data-theme="dark"] { --sheen: rgb(255 255 255 / 0.09); --sheen-solid: rgb(255 255 255 / 0.16); }
+:is(button, select, [role="radio"]):is(.bg-surface-2, .border-line, [aria-checked="true"]):not(.aspect-video, .aspect-square) {
+  background-color: color-mix(in srgb, var(--surface-2) 62%, transparent);
+  background-image: linear-gradient(180deg, var(--sheen), transparent 70%);
+  border: 1px solid color-mix(in srgb, var(--ink) 9%, transparent);
+  box-shadow: inset 0 1px 0 var(--sheen), 0 4px 14px rgb(0 0 0 / 0.08);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  backdrop-filter: blur(14px) saturate(160%);
+}
+:is(button, select):is(.bg-surface-2, .border-line):not(:disabled):hover { background-color: color-mix(in srgb, var(--surface-3) 75%, transparent); }
+:is(button, [role="radio"]):is(.bg-ink, .bg-accent, .\!bg-accent):not(.aspect-video, .aspect-square) {
+  background-image: linear-gradient(180deg, var(--sheen-solid), transparent 62%);
+  box-shadow: inset 0 1px 0 var(--sheen-solid), 0 6px 18px rgb(0 0 0 / 0.16);
+}
+/* the "switched on" ring is drawn as an outline here, because the glass uses the shadow */
+:is(button, select).ring-2 { outline: 2px solid var(--accent); outline-offset: 1px; }
