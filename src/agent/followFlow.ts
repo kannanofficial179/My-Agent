@@ -151,12 +151,6 @@ export async function followFlow(textIn: string, source: 'chat' | 'voice', exec:
     return reply(ctx.lastMail?.attachments.length ? `I can’t read inside attachments. The last mail has: ${ctx.lastMail.attachments.join(', ')}. Tap one on its card to download it.` : 'I can list and download attachments, but I can’t read or summarise what is inside them.', { ok: false })
   }
 
-  // ---- run the mail request again after reconnecting
-  if (ctx.pendingMail && /^(retry|try again|done|connected|reconnected|reconnect panniten|connect panniten|marubadi (paaru|try pannu))$/.test(t)) {
-    const p = ctx.pendingMail; await patchContext({ pendingMail: undefined })
-    return exec(p.action, p.params, { source })
-  }
-
   // ---- recurring schedules, however they are worded
   const cancel = parseThemeCancel(textIn)
   if (cancel) {

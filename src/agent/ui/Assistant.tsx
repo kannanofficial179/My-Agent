@@ -1,3 +1,4 @@
+import { useVideo } from '@/streaming/player'
 import { memo, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
@@ -132,7 +133,8 @@ function Panel({ full }: { full: boolean }) {
 /** Floating assistant button + compact panel (phones: bottom sheet) + full-screen chat. Mounted once in the Shell. */
 export function Assistant() {
   const view = useChat((s) => s.view); const setView = useChat((s) => s.setView); const loc = useLocation()
-  const hasTrack = usePlayer((s) => !!s.queue[s.index])
+  const music = usePlayer((s) => !!s.queue[s.index]); const video = useVideo((s) => !!s.video)
+  const hasTrack = music || video                              // either mini player: sit above it
   const hidden = /^\/(welcome)$/.test(loc.pathname)
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && useChat.getState().view !== 'closed') setView('closed') }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [setView])
   useEffect(() => { const h = () => setView('panel'); window.addEventListener('open-assistant', h); return () => window.removeEventListener('open-assistant', h) }, [setView])

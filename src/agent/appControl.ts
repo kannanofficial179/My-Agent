@@ -20,6 +20,7 @@ export const SCREENS: Screen[] = [
   s('/settings?s=account', 'Account settings', 'account'),
   s('/settings?s=assistant', 'Assistant settings', 'bot settings', 'voice settings', 'chatbot settings'),
   s('/settings?s=games', 'Game settings', 'games settings'),
+  s('/settings?s=memory', 'Memory', 'memory settings', 'bot memory', 'memories'),
   s('/settings?s=data', 'Your data', 'data', 'data settings', 'backup', 'restore', 'backup settings', 'diagnostics'),
   s('/settings?s=about', 'About', 'updates', 'about app', 'version'),
   s('/music', 'Music', 'music player', 'music library', 'songs', 'my songs', 'player'),

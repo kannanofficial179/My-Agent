@@ -1,12 +1,13 @@
 /**
  * Zoho Mail plugin. You register your own free "Client-based" app in the Zoho API Console and paste its Client ID in Settings → Plugins;
  * Hobbay signs you in with Zoho's own page (OAuth, read-only scopes) and keeps the access token on this device only.
- * Zoho access tokens from this sign-in last about an hour, after which you tap Connect again. Nothing is sent anywhere except Zoho.
+ * With a "Server-based" client set up on the host (api/zoho-token.js) the sign-in renews itself and lasts until you revoke it.
+ * Without that, Zoho's browser-only sign-in lasts about an hour. Nothing is sent anywhere except Zoho.
  */
 import { distance } from '@/agent/nlp/fuzzy'
 
 export type ZohoDc = 'com' | 'in' | 'eu' | 'com.au' | 'jp'
-export interface ZohoConfig { enabled: boolean; clientId: string; dc: ZohoDc; token?: string; expiresAt?: number; accountId?: string; email?: string }
+export interface ZohoConfig { enabled: boolean; clientId: string; dc: ZohoDc; token?: string; refreshToken?: string; expiresAt?: number; accountId?: string; email?: string }
 export interface MailItem { id: string; subject: string; from: string; summary: string; at: number; unread: boolean; folderId?: string; hasAttachment?: boolean }
 
 const KEY = 'hobbay-plugin-zoho'
@@ -17,7 +18,8 @@ const DEFAULT: ZohoConfig = { enabled: false, clientId: '', dc: 'in' }
 export const loadZoho = (): ZohoConfig => { try { return { ...DEFAULT, ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<ZohoConfig>) } } catch { return { ...DEFAULT } } }
 export const saveZoho = (c: ZohoConfig) => { try { localStorage.setItem(KEY, JSON.stringify(c)) } catch { /* storage unavailable */ } }
 export const patchZoho = (p: Partial<ZohoConfig>) => { const c = { ...loadZoho(), ...p }; saveZoho(c); return c }
-export const isConnected = (c = loadZoho()) => !!c.token && (c.expiresAt ?? 0) > Date.now() + 30_000
+const current = (c: ZohoConfig) => !!c.token && (c.expiresAt ?? 0) > Date.now() + 30_000
+export const isConnected = (c = loadZoho()) => !!c.refreshToken || current(c)
 export const redirectUri = () => `${location.origin}${import.meta.env.BASE_URL}zoho-callback.html`
 
 export function authUrl(c: ZohoConfig, state = 'zoho'): string {
@@ -30,20 +32,44 @@ export function parseCallback(hash: string): { token: string; expiresIn: number 
   if (token) return { token, expiresIn: Number(p.get('expires_in') ?? 3600) || 3600 }
   return { error: p.get('error') ?? 'Zoho did not return an access token.' }
 }
-export function connect(): { ok: true } | { ok: false; error: string } {
-  const c = loadZoho(); if (!c.clientId.trim()) return { ok: false, error: 'Paste your Zoho Client ID first.' }
+const tokenUrl = () => `${location.origin}${import.meta.env.BASE_URL}api/zoho-token`
+/** The server's client ID when long-lasting sign-in is set up there, otherwise null. */
+export async function lastingClient(): Promise<string | null> {
+  try { const d = (await (await fetch(tokenUrl())).json()) as { configured?: boolean; clientId?: string }; return d.configured && d.clientId ? d.clientId : null } catch { return null }
+}
+export function lastingAuthUrl(c: ZohoConfig, clientId: string): string {
+  const q = new URLSearchParams({ response_type: 'code', access_type: 'offline', prompt: 'consent', client_id: clientId, scope: SCOPES, redirect_uri: redirectUri(), state: `zoho-${c.dc}` })
+  return `https://accounts.zoho.${c.dc}/oauth/v2/auth?${q}`
+}
+export async function connect(): Promise<{ ok: true } | { ok: false; error: string }> {
+  const c = loadZoho(); const server = await lastingClient()
+  if (server) { location.assign(lastingAuthUrl(c, server)); return { ok: true } }
+  if (!c.clientId.trim()) return { ok: false, error: 'Paste your Zoho Client ID first.' }
   location.assign(authUrl(c))   // same window: works inside the installed app; the callback page brings you back to Settings
   return { ok: true }
 }
-export function disconnect() { const c = loadZoho(); saveZoho({ ...c, token: undefined, expiresAt: undefined, accountId: undefined, email: undefined }) }
+export function disconnect() { const c = loadZoho(); saveZoho({ ...c, token: undefined, refreshToken: undefined, expiresAt: undefined, accountId: undefined, email: undefined }) }
 /** Called when the callback page stored a token (or from tests). */
 export function acceptToken(token: string, expiresIn: number) { return patchZoho({ token, expiresAt: Date.now() + expiresIn * 1000, enabled: true }) }
 
 export class ZohoError extends Error { constructor(public code: 'not-enabled' | 'not-connected' | 'expired' | 'blocked' | 'denied' | 'failed', message: string) { super(message) } }
 const api = (c: ZohoConfig) => `https://mail.zoho.${c.dc}/api`
 
+const EXPIRED = 'Your Zoho sign-in has expired. Open Settings → Plugins and tap Connect again.'
+/** A new access token from the refresh token. Only a refusal by Zoho ends the sign-in; a network problem keeps it. */
+async function renew(c: ZohoConfig): Promise<ZohoConfig> {
+  let res: Response
+  try { res = await fetch(tokenUrl(), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ dc: c.dc, refresh_token: c.refreshToken }) }) }
+  catch { throw new ZohoError('failed', 'I couldn’t reach Zoho to renew the sign-in. Check the connection and try again.') }
+  if (res.status === 401) { patchZoho({ token: c.token, refreshToken: undefined, expiresAt: 0 }); throw new ZohoError('expired', EXPIRED) }
+  const d = (await res.json().catch(() => ({}))) as { access_token?: string; expires_in?: number }
+  if (!res.ok || !d.access_token) throw new ZohoError('failed', 'Zoho didn’t renew the sign-in just now. Try again in a moment.')
+  return patchZoho({ token: d.access_token, expiresAt: Date.now() + (d.expires_in ?? 3600) * 1000 })
+}
+const fresh = async () => { const c = ready(); return c.refreshToken && !current(c) ? renew(c) : c }
+
 /** Zoho's mail API refuses calls made straight from a web page, so the request goes through this app's own small relay (api/zoho.js). Without a relay (local dev) it tries Zoho directly. */
-async function getRes(c: ZohoConfig, path: string): Promise<Response> {
+async function getRes(c: ZohoConfig, path: string, retried = false): Promise<Response> {
   const headers = { Authorization: `Zoho-oauthtoken ${c.token}`, Accept: path.includes('/attachments/') ? '*/*' : 'application/json' }
   let res: Response | null = null
   try { res = await fetch(`${location.origin}${import.meta.env.BASE_URL}api/zoho?dc=${c.dc}&p=${encodeURIComponent(path)}`, { headers }); if (res.status === 404 || res.status === 405) res = null } catch { res = null }
@@ -52,7 +78,8 @@ async function getRes(c: ZohoConfig, path: string): Promise<Response> {
     catch { throw new ZohoError(typeof navigator !== 'undefined' && navigator.onLine === false ? 'failed' : 'blocked', typeof navigator !== 'undefined' && navigator.onLine === false ? 'You’re offline, so I can’t reach Zoho Mail.' : 'The browser could not reach Zoho Mail (the connection or Zoho’s browser-access rules blocked it).') }
   }
   if (res.status === 502) throw new ZohoError('failed', 'The relay could not reach Zoho Mail. Try again in a moment.')
-  if (res.status === 401) throw new ZohoError('expired', 'Your Zoho sign-in has expired. Open Settings → Plugins and tap Connect again.')
+  if (res.status === 401 && c.refreshToken && !retried) return getRes(await renew(c), path, true)
+  if (res.status === 401) throw new ZohoError('expired', EXPIRED)
   if (res.status === 403) throw new ZohoError('denied', 'Zoho refused access. Check that the app has the Mail read permissions and the right data centre.')
   if (!res.ok) throw new ZohoError('failed', `Zoho Mail answered with an error (${res.status}).`)
   return res
@@ -64,14 +91,14 @@ const strip = (s: string) => s.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').
 
 export function ready(c = loadZoho()) {
   if (!c.enabled) throw new ZohoError('not-enabled', 'The Zoho Mail plugin is switched off. Turn it on in Settings → Plugins.')
-  if (!c.token) throw new ZohoError('not-connected', 'Zoho Mail isn’t connected yet. Open Settings → Plugins and tap Connect.')
-  if (!isConnected(c)) throw new ZohoError('expired', 'Your Zoho sign-in has expired. Open Settings → Plugins and tap Connect again.')
+  if (!c.token && !c.refreshToken) throw new ZohoError('not-connected', 'Zoho Mail isn’t connected yet. Open Settings → Plugins and tap Connect.')
+  if (!isConnected(c)) throw new ZohoError('expired', EXPIRED)
   return c
 }
 
 /** The newest unread mails, read-only. */
 export async function fetchUnread(limit = 5): Promise<{ items: MailItem[]; email?: string }> {
-  let c = ready()
+  let c = await fresh()
   if (!c.accountId) {
     const acc = arr(await get(c, '/accounts'))[0]; if (!acc) throw new ZohoError('failed', 'Zoho returned no mail account for this sign-in.')
     c = patchZoho({ accountId: str(acc.accountId), email: str(acc.primaryEmailAddress ?? acc.mailboxAddress ?? '') })
@@ -82,7 +109,7 @@ export async function fetchUnread(limit = 5): Promise<{ items: MailItem[]; email
 }
 
 async function account(): Promise<ZohoConfig> {
-  let c = ready()
+  let c = await fresh()
   if (!c.accountId) { const acc = arr(await get(c, '/accounts'))[0]; if (!acc) throw new ZohoError('failed', 'Zoho returned no mail account for this sign-in.'); c = patchZoho({ accountId: str(acc.accountId), email: str(acc.primaryEmailAddress ?? acc.mailboxAddress ?? '') }) }
   return c
 }

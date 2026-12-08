@@ -12,6 +12,8 @@ export interface Frame {
   hint?: PartOfDay
 }
 export interface PendingConfirm { action: string; params: unknown; text: string }
+/** A request that couldn't finish, kept until it succeeds, is cancelled or replaced, or a day passes. */
+export interface Pending { request: string; action: string; params: unknown; capability?: string; error: string; at: number }
 
 export interface AgentContext {
   lastReminder?: Ref; lastTask?: Ref; lastNote?: Ref; lastEvent?: Ref
@@ -31,8 +33,12 @@ export interface AgentContext {
   /** The mail last shown (codes and passwords hidden), for "explain this". */
   lastMail?: import('./mailText').LastMail
   mailThanglish?: boolean
-  /** A mail request that failed because Zoho was signed out; "try again" re-runs it. */
-  pendingMail?: { action: string; params: unknown }
+  pending?: Pending
+  /** The movie chat: what is known so far. */
+  watch?: { genre?: string; language?: string; at: number }
+  lastDone?: { action: string; request: string; at: number; link?: string }
+  /** The assistant's last answer, for "add this to my notes". */
+  lastReply?: string
   /** The automation(s) made or changed just now, for "change it to 7" / "also light mode". */
   lastSchedule?: { ids: string[]; at: number }
   /** A recurring request waiting for "AM or PM?". */

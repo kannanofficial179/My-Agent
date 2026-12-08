@@ -35,7 +35,7 @@ const M = {
   askTask: { en: 'What is the task?', thanglish: 'Enna task-nu sollunga.', ta: 'என்ன வேலை?' },
   noteSaved: { en: 'Saved your note.', thanglish: 'Note save aagiduchu.', ta: 'குறிப்பு சேமிக்கப்பட்டது.' },
   taskAdded: { en: 'Added the task “{task}”.', thanglish: '“{task}” task add panniten.', ta: '“{task}” பணி சேர்க்கப்பட்டது.' },
-  remembered: { en: 'I’ll remember that: {fact}.', thanglish: 'Seri, nyabagam vechukiren: {fact}.', ta: 'சரி, நினைவில் வைத்துக்கொள்கிறேன்: {fact}.' },
+  remembered: { en: 'Memory updated. I’ll remember that: {fact}.', thanglish: 'Seri, nyabagam vechukiren: {fact}.', ta: 'சரி, நினைவில் வைத்துக்கொள்கிறேன்: {fact}.' },
   failed: { en: 'Sorry — {reason}', thanglish: 'Sorry — {reason}', ta: 'மன்னிக்கவும் — {reason}' },
   notUnderstood: { en: 'I didn’t quite get that. Could you say it another way?', thanglish: 'Puriyala, konjam vera maathiri sollunga.', ta: 'புரியவில்லை, வேறு விதமாக சொல்லுங்கள்.' },
   yesNo: { en: 'Yes', thanglish: 'Aama', ta: 'ஆம்' },

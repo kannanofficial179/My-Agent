@@ -3,7 +3,7 @@
  * restricted key: it is typed into Settings, kept on this device, and is never part of the source code or backups.
  */
 export type Kind = 'video' | 'playlist' | 'channel'
-export interface Result { kind: Kind; id: string; title: string; channel: string; channelId: string; thumbnail: string; published?: string; durationSec?: number; embeddable?: boolean; description?: string }
+export interface Result { kind: Kind; id: string; title: string; channel: string; channelId: string; thumbnail: string; published?: string; durationSec?: number; embeddable?: boolean; description?: string; views?: number }
 export interface Page { items: Result[]; next?: string; cached: boolean }
 
 const KEY = 'gm-yt-key'
@@ -48,12 +48,12 @@ const base = (kind: Kind, id: string, s: Snippet): Result => ({ kind, id, title:
 async function details(items: Result[]): Promise<Result[]> {
   const ids = items.filter((i) => i.kind === 'video').map((i) => i.id)
   if (!ids.length) return items
-  const r = await api<{ items: { id: string; contentDetails: { duration: string }; status: { embeddable: boolean } }[] }>('videos', { part: 'contentDetails,status', id: ids.join(',') })
+  const r = await api<{ items: { id: string; contentDetails: { duration: string }; status: { embeddable: boolean }; statistics?: { viewCount?: string } }[] }>('videos', { part: 'contentDetails,status,statistics', id: ids.join(',') })
   const by = new Map(r.items.map((v) => [v.id, v]))
-  return items.map((i) => { const v = by.get(i.id); return v ? { ...i, durationSec: isoSeconds(v.contentDetails.duration), embeddable: v.status.embeddable } : i })
+  return items.map((i) => { const v = by.get(i.id); return v ? { ...i, durationSec: isoSeconds(v.contentDetails.duration), embeddable: v.status.embeddable, views: v.statistics?.viewCount ? Number(v.statistics.viewCount) : undefined } : i })
 }
 
-export async function search(q: string, o: { type: Kind | 'all'; embeddable?: boolean; channelId?: string; pageToken?: string }): Promise<Page> {
+export async function search(q: string, o: { type: Kind | 'all'; embeddable?: boolean; channelId?: string; pageToken?: string; order?: 'relevance' | 'date' | 'viewCount'; length?: 'short' | 'medium' | 'long'; language?: string }): Promise<Page> {
   const query = q.trim().slice(0, 120)
   if (!query && !o.channelId) return { items: [], cached: true }
   const params: Record<string, string> = { part: 'snippet', maxResults: '12' }
@@ -62,6 +62,10 @@ export async function search(q: string, o: { type: Kind | 'all'; embeddable?: bo
   params.type = o.embeddable ? 'video' : o.type === 'all' ? 'video,playlist,channel' : o.type
   if (o.embeddable) params.videoEmbeddable = 'true'
   if (o.channelId) { params.channelId = o.channelId; params.type = 'video'; params.order = 'date' }
+  if (o.order && o.order !== 'relevance') params.order = o.order
+  // length, like "playable", is a video-only filter
+  if (o.length) { params.videoDuration = o.length; params.type = 'video' }
+  if (o.language) params.relevanceLanguage = o.language
   if (o.pageToken) params.pageToken = o.pageToken
 
   const cacheKey = JSON.stringify(params)

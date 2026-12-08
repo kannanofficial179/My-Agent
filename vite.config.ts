@@ -26,7 +26,7 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.ico', 'favicon-32.png', 'apple-touch-icon.png', 'splash-logo.png', 'engine/*'],
+      includeAssets: ['favicon.ico', 'favicon-32.png', 'apple-touch-icon.png', 'splash-logo.png', 'bobo.gif', 'engine/*'],
       manifest: {
         name: 'Hobbay',
         short_name: 'Hobbay',
@@ -48,7 +48,7 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,wasm,json,woff2,txt}'],
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
         navigateFallback: 'index.html',
-        navigateFallbackDenylist: [/zoho-callback\.html$/],
+        navigateFallbackDenylist: [/zoho-callback\.html/, /\/api\//],
         cleanupOutdatedCaches: true,
         importScripts: ['sw-extra.js'],
         // The speech engine and its model are large and only needed if Bobo is switched on: cache them on first use, not on install.

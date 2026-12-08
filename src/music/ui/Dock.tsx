@@ -1,3 +1,4 @@
+import { useVideo } from '@/streaming/player'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { AnimatePresence, animate, motion, useMotionValue, type MotionValue } from 'framer-motion'
 import { ListMusic, Video, VideoOff, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume1, Volume2, VolumeX, X, ExternalLink, Loader2, Maximize, Minimize, Captions, ListVideo, Star, MoreHorizontal, Menu } from 'lucide-react'
@@ -408,12 +409,14 @@ export function MusicDock() {
   const hasTrack = usePlayer((s) => !!s.queue[s.index]); const fullscreen = usePlayer((s) => s.fullscreen)
   const position = usePlayer((s) => s.position); const status = usePlayer((s) => s.status)
   const [ready, setReady] = useState(false)
+  // one player at a time: an open video used more recently than the music takes this place
+  const covered = useVideo((s) => !!s.video && s.front)
   useEffect(() => { setReady(installMediaSession()); void restoreQueue() }, [])
   useEffect(() => { if (ready && status === 'playing') updatePositionState() }, [ready, status, Math.floor(position / 5000)])  // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
       <VideoHost />
-      <AnimatePresence>{hasTrack && !fullscreen && <MiniPlayer key="mini" />}</AnimatePresence>
+      <AnimatePresence>{hasTrack && !fullscreen && !covered && <MiniPlayer key="mini" />}</AnimatePresence>
       <AnimatePresence>{hasTrack && fullscreen && <NowPlaying key="full" />}</AnimatePresence>
       <QueueDrawer />
       <VerticalVolume />

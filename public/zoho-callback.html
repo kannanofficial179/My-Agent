@@ -5,10 +5,23 @@
 <script>
   // Zoho sends the access token back in the URL fragment. Keep it on this device (same origin as the app) and send you back to the app.
   var p = new URLSearchParams(location.hash.replace(/^#/, '') + '&' + location.search.replace(/^\?/, '')), t = p.get('access_token')   // the token normally arrives in the fragment; accept the query too
-  if (t) {
+  var code = p.get('code'), state = p.get('state') || ''
+  if (!t && code && state.indexOf('zoho-') === 0) {                      // long-lasting sign-in: the server swaps the code for tokens
+    var dc = state.slice(5)
+    history.replaceState(null, '', location.pathname)
+    fetch('./api/zoho-token', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ dc: dc, code: code, redirect_uri: location.origin + location.pathname }) })
+      .then(function (r) { return r.json() }).then(function (d) {
+        if (!d.access_token || !d.refresh_token) throw new Error(d.error || 'no lasting sign-in returned')
+        var c = JSON.parse(localStorage.getItem('hobbay-plugin-zoho') || '{}')
+        c.token = d.access_token; c.refreshToken = d.refresh_token; c.expiresAt = Date.now() + d.expires_in * 1000; c.dc = dc; c.enabled = true; c.accountId = undefined
+        localStorage.setItem('hobbay-plugin-zoho', JSON.stringify(c))
+        document.getElementById('m').textContent = 'Connected. Taking you back to Hobbay…'
+        setTimeout(function () { location.replace('./#/settings?s=plugins') }, 500)
+      }).catch(function (e) { document.getElementById('m').textContent = 'Not connected: ' + e.message + '. Go back to Hobbay and try again.' })
+  } else if (t) {
     try {
       var k = p.get('state') === 'google' ? 'hobbay-plugin-google' : 'hobbay-plugin-zoho', c = JSON.parse(localStorage.getItem(k) || '{}')
-      c.token = t; c.expiresAt = Date.now() + (Number(p.get('expires_in')) || 3600) * 1000; c.enabled = true; if (k.indexOf('zoho') > 0) c.accountId = undefined
+      c.token = t; c.refreshToken = undefined; c.expiresAt = Date.now() + (Number(p.get('expires_in')) || 3600) * 1000; c.enabled = true; if (k.indexOf('zoho') > 0) c.accountId = undefined
       localStorage.setItem(k, JSON.stringify(c))
       document.getElementById('m').textContent = 'Connected. Taking you back to Hobbay…'
       setTimeout(function () { location.replace('./#/settings?s=plugins') }, 500)

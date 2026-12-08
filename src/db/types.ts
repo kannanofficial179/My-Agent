@@ -192,7 +192,11 @@ export interface WorkflowStep {
   label?: string
 }
 /** Things the assistant remembers about the user. Not reminders: a reminder fires at a time, a memory is just known. */
-export interface Memory { id: string; kind: 'preference' | 'routine' | 'fact'; key: string; value: string; source: 'you' | 'learned'; createdAt: number; updatedAt: number }
+export interface Memory { id: string; kind: 'preference' | 'routine' | 'fact' | 'temporary'; key: string; value: string; source: 'you' | 'learned'; createdAt: number; updatedAt: number
+  /** Earlier values, newest first. */ previous?: { value: string; at: number }[]
+  /** What was actually said. */ statement?: string
+  /** Passing information is dropped after this time. */ expiresAt?: number
+  /** Signed-in account it belongs to; absent means this device. */ owner?: string }
 
 export type WorkflowTrigger = { type: 'manual' } | { type: 'event'; event: string; filter?: Record<string, unknown> } | { type: 'schedule'; time: string; days: number[]; tz?: string } | { type: 'once'; at: number }
 export interface Workflow { id: string; name: string; description?: string; enabled: boolean; trigger: WorkflowTrigger; steps: WorkflowStep[]; createdAt: number; updatedAt: number; nextRunAt?: number; lastRunAt?: number; lastStatus?: string; source?: string }

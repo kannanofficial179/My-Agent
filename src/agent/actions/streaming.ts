@@ -128,7 +128,8 @@ export const STREAMING_ACTIONS = [
   action('addVideoToCollection', 'Add the open (or last watched) video to a collection, or file it as a movie or serial.', z.object({ collection: z.string().optional(), type: z.enum(['serial', 'movie']).optional() }), async (p) => {
     const v = await current(); if (!v) return fail('Open a video first, then ask me to add it.')
     if (p.type) await lib.updateVideo(v.id, { category: p.type })
-    const c = await pickCollection(p.collection, p.type)
+    const ready = p.collection ? lib.defaultName(p.collection) : undefined
+    const c = ready ? await lib.createCollection(ready, 'custom') : await pickCollection(p.collection, p.type)
     if (typeof c === 'string') return p.type && !p.collection ? ok(`Marked “${v.title}” as a ${p.type}. ${c}`) : fail(c)
     return ok((await lib.addToCollection(c.id, v.id)) ? `Added “${v.title}” to “${c.name}”.` : `“${v.title}” is already in “${c.name}”.`)
   }),

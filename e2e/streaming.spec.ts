@@ -122,6 +122,11 @@ test('streaming: switch on, add, play, resume after reload, collections, assista
   await say(page, 'how much of this movie have i watched')
   await expect(page.getByRole('log').first()).toContainText('Episode One')
 
+  // leaving Streaming keeps the video at hand in a mini player (the next line opens Progress)
+  await page.getByRole('button', { name: 'Close assistant' }).click()
+  await page.goto('/#/settings')
+  await expect(page.getByRole('region', { name: 'Video mini player' })).toBeVisible()
+
   // watched time appears on Progress, and only because something really played
   await page.goto('/#/progress')
   await expect(page.getByRole('heading', { name: 'Music & video time' })).toBeVisible()
@@ -162,4 +167,48 @@ test('streaming: switch on, add, play, resume after reload, collections, assista
   await page.goto('/#/settings?s=modules'); await page.getByRole('switch', { name: /Enable Streaming/ }).check()
   await page.goto('/#/streaming'); await expect(page.getByRole('button', { name: 'Open Episode Two' }).first()).toBeVisible()
   expect(errors).toEqual([])
+})
+
+test('streaming layout: one player, collapse keeps playing, nothing overflows at any width', async ({ page }) => {
+  test.setTimeout(180_000)
+  await start(page)
+  await page.goto('/#/settings?s=modules'); await page.getByRole('switch', { name: /Enable Streaming/ }).check()
+  await page.route('**/youtube/v3/search**', (r) => r.fulfill({ json: { items: [{ id: { videoId: 'kJQP7kiw5Fk' }, snippet: { title: 'A very long result title that has to wrap onto two lines and then stop cleanly without breaking the card', channelTitle: 'A channel with a rather long name too', channelId: 'c1', publishedAt: '2024-01-01T00:00:00Z' } }] }, headers: { 'access-control-allow-origin': '*' } }))
+  await page.route('**/youtube/v3/videos**', (r) => r.fulfill({ json: { items: [{ id: 'kJQP7kiw5Fk', contentDetails: { duration: 'PT1H2M3S' }, status: { embeddable: true } }] }, headers: { 'access-control-allow-origin': '*' } }))
+  await page.evaluate(() => localStorage.setItem('gm-yt-key', JSON.stringify('test-key')))
+  await page.reload()
+  await page.goto('/#/music/add'); await page.getByRole('link', { name: 'Streaming', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Streaming', exact: true })).toBeVisible()
+  await add(page, `https://youtu.be/${A}`)
+  await page.getByRole('button', { name: 'Open Episode One' }).click()
+  await expect(page.getByRole('button', { name: 'Pause video' })).toBeVisible()
+  await page.getByLabel('Search YouTube videos').fill('movie'); await page.getByRole('button', { name: 'Search', exact: true }).click()
+  await expect(page.getByRole('list', { name: 'Search results' })).toContainText('1:02:03')
+  await page.getByRole('button', { name: /^Filters/ }).click()
+  const shots = process.env.SHOTS
+  for (const [w, h] of [[360, 740], [375, 740], [390, 844], [430, 900], [820, 1100], [1366, 800]]) {
+    await page.setViewportSize({ width: w, height: h }); await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(400)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `overflow at ${w}`).toBeLessThanOrEqual(0)
+    const box = (await page.locator('iframe[title="fake video"]').locator('xpath=../..').boundingBox())!
+    expect(box.width / box.height).toBeCloseTo(16 / 9, 1)
+    if (shots) await page.screenshot({ path: `${shots}/full-${w}.png`, fullPage: true })
+  }
+  await page.setViewportSize({ width: 390, height: 844 })
+  const plays = (await log(page)).length
+  await page.getByRole('button', { name: 'Collapse player' }).click()
+  const mini = page.getByRole('region', { name: 'Video mini player' })
+  await expect(mini.getByRole('button', { name: 'Pause video' })).toBeVisible()
+  await expect(page.locator('iframe[title="fake video"]')).toHaveCount(1)
+  expect((await log(page)).length).toBe(plays)                    // same player: no reload, no restart
+  const m = (await mini.boundingBox())!; const nav = (await page.getByRole('navigation', { name: 'Quick navigation' }).boundingBox())!
+  expect(m.y + m.height).toBeLessThanOrEqual(nav.y + 1)
+  const bot = (await page.getByRole('button', { name: 'Open assistant' }).boundingBox())!
+  expect(bot.y + bot.height).toBeLessThanOrEqual(m.y + 1)          // never over the player’s buttons
+  await page.waitForTimeout(500)
+  if (shots) await page.screenshot({ path: `${shots}/mini-390.png` })
+  await page.goto('/#/settings')
+  await expect(page.getByRole('region', { name: /mini player/i })).toHaveCount(1)     // never two at once
+  if (shots) await page.screenshot({ path: `${shots}/away-390.png` })
+  await page.getByRole('button', { name: 'Open full video player' }).click()
+  await expect(page.getByRole('region', { name: 'Video player' })).toBeVisible()
 })

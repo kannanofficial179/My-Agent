@@ -1,6 +1,6 @@
 import type { Reply } from './dialogue'
-import { loadZoho } from '@/plugins/zoho'
-import { loadGoogle } from '@/plugins/google'
+import { isConnected, loadZoho } from '@/plugins/zoho'
+import { googleConnected, loadGoogle } from '@/plugins/google'
 import { currencyCode } from '@/plugins/keyless'
 
 type Exec = (action: string, params: unknown, opts?: { confirmed?: boolean; source?: 'chat' | 'voice' }) => Promise<Reply>
@@ -68,7 +68,7 @@ export function route(text: string): Cmd | null {
   if (mf && (!mf.generic || loadZoho().enabled)) return { action: 'readMailFrom', params: { from: mf.from, thanglish: wantsThanglish(text) } }
   const mail = parseMail(text)
   if (mail) {
-    const gmail = /\bgmail\b|\bgoogle\b/.test(t) || (!/\bzoho\b/.test(t) && !loadZoho().enabled && loadGoogle().enabled)
+    const gmail = /\bgmail\b|\bgoogle\b/.test(t) || (!/\bzoho\b/.test(t) && loadGoogle().enabled && (!loadZoho().enabled || (googleConnected(loadGoogle()) && !isConnected(loadZoho()))))
     return { action: gmail ? 'checkGmail' : 'checkNewMail', params: { ...mail, thanglish: wantsThanglish(text) } }
   }
   const w = parseWeather(text); if (w) return { action: 'getWeather', params: w.city ? { city: w.city } : {} }

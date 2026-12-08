@@ -6,17 +6,26 @@ import { getDb } from '@/db/db'
 import type { Memory } from '@/db/types'
 import { newId } from '@/lib/game'
 import { useApp } from '@/store/app'
+import { useAuth } from '@/lib/auth'
 import { getContextRow, putContextRow } from './storage'
 import type { Lang } from './nlp/thanglish'
 
-export const listMemories = async (): Promise<Memory[]> => (await (await getDb()).getAll('memories')).sort((a, b) => b.updatedAt - a.updatedAt)
+const owner = () => useAuth.getState().user?.uid
+const visible = (m: Memory) => !m.owner || m.owner === owner()
+export async function listMemories(): Promise<Memory[]> {
+  const db = await getDb(); const all = await db.getAll('memories'); const now = Date.now()
+  for (const m of all) if (m.expiresAt && m.expiresAt < now) await db.delete('memories', m.id)
+  return all.filter((m) => (!m.expiresAt || m.expiresAt >= now) && visible(m)).sort((a, b) => b.updatedAt - a.updatedAt)
+}
 
 /** Saves a memory. The same kind + key replaces the old value instead of piling up duplicates. */
-export async function putMemory(m: { kind: Memory['kind']; key: string; value: string; source: Memory['source'] }): Promise<Memory> {
+export async function putMemory(m: { kind: Memory['kind']; key: string; value: string; source: Memory['source'] } & Pick<Memory, 'statement' | 'expiresAt' | 'previous'>): Promise<Memory> {
   const db = await getDb(); const key = m.key.trim().slice(0, 80); const value = m.value.trim().slice(0, 400)
-  const same = (await db.getAllFromIndex('memories', 'byKind', m.kind)).find((x) => x.key.toLowerCase() === key.toLowerCase())
+  const same = (await db.getAll('memories')).find((x) => visible(x) && x.key.toLowerCase() === key.toLowerCase())
   const now = Date.now()
-  const row: Memory = same ? { ...same, value, source: m.source, updatedAt: now } : { id: newId(), kind: m.kind, key, value, source: m.source, createdAt: now, updatedAt: now }
+  const previous = m.previous ?? (same && same.value.toLowerCase() !== value.toLowerCase() ? [{ value: same.value, at: same.updatedAt }, ...(same.previous ?? [])].slice(0, 5) : same?.previous)
+  const extra = { ...(previous ? { previous } : {}), ...(m.statement ? { statement: m.statement.slice(0, 200) } : {}), ...(m.expiresAt ? { expiresAt: m.expiresAt } : {}) }
+  const row: Memory = same ? { ...same, ...extra, kind: m.kind, value, source: m.source, updatedAt: now } : { id: newId(), kind: m.kind, key, value, source: m.source, createdAt: now, updatedAt: now, ...(owner() ? { owner: owner() } : {}), ...extra }
   await db.put('memories', row); return row
 }
 export const updateMemory = async (id: string, patch: Partial<Pick<Memory, 'key' | 'value'>>) => { const db = await getDb(); const cur = await db.get('memories', id); if (!cur) return null; const row = { ...cur, ...patch, source: 'you' as const, updatedAt: Date.now() }; await db.put('memories', row); return row }

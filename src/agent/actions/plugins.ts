@@ -5,9 +5,8 @@ import { redact } from '../mailText'
 import { defineAction, fail, ok } from './types'
 import { cut } from './util'
 
-const signedOut = async (e: ZohoError, action: string, params: unknown) => {
+const signedOut = async (e: ZohoError) => {
   if (e.code !== 'expired' && e.code !== 'not-connected') return fail(e.message, { data: { code: e.code } })
-  await patchContext({ pendingMail: { action, params } })
   return fail(`${e.message} Then say “try again” and I’ll run this request.`, { data: { code: e.code } })
 }
 const when = (ms: number) => (ms ? new Date(ms).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit', hour12: true }) : '')
@@ -25,7 +24,7 @@ export const checkNewMail = defineAction({
       const lines = items.map((m) => `${cut(m.from.replace(/<.*>/, '').trim() || m.from, 28)} — ${cut(m.subject, 60)}${m.at ? ` (${when(m.at)})` : ''}`)
       return ok(`You have unread mail${email ? ` in ${email}` : ''}. Latest ${items.length}:\n${lines.map((l, i) => `${i + 1}. ${l}`).join('\n')}`, { data: { count: items.length }, card: { kind: 'mail', title: `${items.length} unread`, lines, link: '/settings', tone: 'info' } })
     } catch (e) {
-      if (e instanceof ZohoError) return signedOut(e, 'checkNewMail', p)
+      if (e instanceof ZohoError) return signedOut(e)
       return fail('I couldn’t read your mail right now.')
     }
   },
@@ -53,7 +52,7 @@ export const readMailFrom = defineAction({
       return ok(`${head}\n\n${body || '(no text)'}${att}`, { data: { found: true, id: m.id, attachments: m.attachments.length },
         card: { kind: 'mail', title: cut(m.subject, 48), lines: [who, when(m.at)].filter(Boolean), tone: 'info', attachments: m.attachments.map((a) => ({ name: a.name, size: a.size, ref: `${m.folderId}|${m.id}|${a.id}|${a.name}` })) } })
     } catch (e) {
-      if (e instanceof ZohoError) return signedOut(e, 'readMailFrom', p)
+      if (e instanceof ZohoError) return signedOut(e)
       return fail('I couldn’t read that mail right now.')
     }
   },
@@ -71,7 +70,7 @@ export const searchMail = defineAction({
       const lines = items.slice(0, 8).map((m) => `${cut(m.from.replace(/<.*>/, '').trim() || m.from, 28)} — ${cut(redact(m.subject), 60)}${m.at ? ` (${when(m.at)})` : ''}`)
       return ok(`${p.thanglish ? `${items.length} mail irukku (${what}):` : `${items.length} mail ${what}:`}\n${lines.map((l, i) => `${i + 1}. ${l}`).join('\n')}`, { data: { count: items.length } })
     } catch (e) {
-      if (e instanceof ZohoError) return signedOut(e, 'searchMail', p)
+      if (e instanceof ZohoError) return signedOut(e)
       return fail('I couldn’t search your mail right now.')
     }
   },

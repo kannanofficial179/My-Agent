@@ -38,10 +38,10 @@ function ZohoRow() {
       <label className="block font-medium">Client ID<input value={c.clientId} onChange={(e) => patch({ clientId: e.target.value.trim() })} placeholder="1000.XXXXXXXXXXXXXXXX" autoCapitalize="off" spellCheck={false} className={field} /></label>
       <div className="rounded-xl bg-bg p-3 text-[12.5px] text-muted"><b className="text-ink">One-time setup</b>
         <ol className="mt-1 list-decimal space-y-0.5 pl-4"><li>Zoho API Console (api-console.zoho.{c.dc}) → <b>Add Client</b> → <b>Client-based Applications</b>.</li><li>Set the <b>Authorized Redirect URI</b> to the address below.</li><li>Paste the Client ID, tap Connect and allow read access.</li></ol><Copyable text={redirectUri()} /></div>
-      <div className="flex flex-wrap gap-2"><Button variant="primary" onClick={() => { const r = connect(); setMsg(r.ok ? 'Opening Zoho sign-in…' : r.error) }}>{connected ? 'Reconnect' : 'Connect'}</Button>
+      <div className="flex flex-wrap gap-2"><Button variant="primary" onClick={async () => { setMsg('Opening Zoho sign-in…'); const r = await connect(); if (!r.ok) setMsg(r.error) }}>{connected ? 'Reconnect' : 'Connect'}</Button>
         {connected && <Button onClick={() => void test()} disabled={busy}>{busy ? 'Checking…' : 'Check new mail'}</Button>}{c.token && <Button variant="ghost" onClick={() => { disconnect(); refresh(); setMsg('Disconnected.') }}>Disconnect</Button>}</div>
       {msg && <p role="status">{msg}</p>}
-      <p className="text-[11.5px] text-muted">Read-only. Zoho sign-ins from this method last about an hour — tap Reconnect when it expires. The token stays on this device.</p>
+      <p className="text-[11.5px] text-muted">{c.refreshToken ? 'Read-only. This sign-in renews itself and stays until you disconnect.' : 'Read-only. Without long-lasting sign-in set up on the server (ZOHO_CLIENT_ID and ZOHO_CLIENT_SECRET in Vercel, from a “Server-based” Zoho client), Zoho ends the sign-in after about an hour.'} Tokens stay on this device.</p>
     </Shell>
   )
 }

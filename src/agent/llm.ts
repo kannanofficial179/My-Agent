@@ -1,3 +1,4 @@
+import { listMemories } from './memory'
 import { z } from 'zod'
 import { useApp } from '@/store/app'
 import { ALL_ACTIONS } from './actions/registry'
@@ -90,7 +91,9 @@ export type LlmResult =
 export async function llmAssist(text: string, now: Date, page: string, f: typeof fetch = fetch): Promise<LlmResult> {
   if (!llmEnabled()) return { kind: 'unavailable', message: 'No AI provider is configured.' }
   if (!isOnline()) return { kind: 'unavailable', message: 'You appear to be offline, so the AI provider can’t be reached.' }
-  const res = await chat(systemPrompt(now, page), text, f)
+  // Saved memories are personal: they go to the provider only when you allow it to see your data.
+  const known = useApp.getState().settings.agentShareData ? (await listMemories()).slice(0, 20).map((m) => `${m.key}: ${m.value}`).join('; ') : ''
+  const res = await chat(`${systemPrompt(now, page)}${known ? `\nKnown about the user (use only when relevant): ${known}` : ''}`, text, f)
   if ('error' in res) return { kind: 'unavailable', message: res.error, failed: !res.unreachable }
   const plan = parsePlan(res.text)
   const steps: { name: string; outcome: Outcome }[] = []; let confirm: { action: string; params: unknown; text: string } | undefined

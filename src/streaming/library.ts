@@ -107,7 +107,13 @@ export async function deleteVideo(id: string) {
 }
 
 export async function saveCollection(c: VideoCollection) { await (await getDb()).put('videoCollections', { ...c, updatedAt: Date.now() }); changed() }
+/** Ready-made collections, created the first time something is put in them. */
+export const DEFAULT_COLLECTIONS = ['Watch Later', 'Favourite Videos', 'Comedy']
+export const defaultName = (q: string) => DEFAULT_COLLECTIONS.find((n) => norm(n) === norm(q).replace(/^favou?rites?( videos?)?$/, 'favourite videos'))
 export async function createCollection(name: string, type: CollectionType, videoIds: string[] = []) {
+  // one collection per name and kind: asking again returns the one there is
+  const twin = (await listCollections()).find((c) => c.type === type && norm(c.name) === norm(name))
+  if (twin && !videoIds.length) return twin
   const now = Date.now()
   const c: VideoCollection = { id: newId(), name: name.trim().slice(0, 80) || 'Untitled', type, items: [...new Set(videoIds)].map((videoId) => ({ videoId })), createdAt: now, updatedAt: now }
   await saveCollection(c); return c
@@ -143,11 +149,12 @@ export function nextInCollection(c: VideoCollection, history: WatchEntry[]): str
 
 // ------------------------------------------------------------ progress
 const DONE_AT = 0.95
-export async function saveProgress(videoId: string, positionSec: number, durationSec: number) {
+/** `skipped`: the end was reached by dragging the timeline, not by watching, so it doesn't count as finished. */
+export async function saveProgress(videoId: string, positionSec: number, durationSec: number, skipped = false) {
   const s = useApp.getState().settings
   if (!s.watchHistoryOn) return
   const db = await getDb(); const old = await db.get('watchHistory', videoId)
-  const completed = durationSec > 0 && positionSec / durationSec >= DONE_AT
+  const completed = !skipped && durationSec > 0 && positionSec / durationSec >= DONE_AT
   await db.put('watchHistory', { videoId, positionSec: s.savePositionOn ? Math.floor(positionSec) : 0, durationSec: Math.floor(durationSec) || old?.durationSec || 0, lastWatchedAt: Date.now(), completed: completed || !!old?.completed })
   changed()
 }

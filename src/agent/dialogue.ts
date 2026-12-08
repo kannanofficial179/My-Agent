@@ -20,6 +20,9 @@ import { thanglishFlow, thanglishTitle } from './thanglishFlow'
 import { musicFlow } from './musicFlow'
 import { pluginFlow, route as pluginRoute } from './pluginFlow'
 import { followFlow } from './followFlow'
+import { followUp, recordOutcome } from './followUp'
+import { personalFlow } from './personalMemory'
+import { redact } from './mailText'
 import { parseApp, runApp } from './appControl'
 import { parseIntegration } from './integrationFlow'
 import { parseSchedule } from './schedule'
@@ -63,7 +66,14 @@ async function remember(action: string, o: Outcome) {
   else if (action === 'createCalendarEvent') await patchContext({ lastEvent: { id: d.id, title } })
 }
 
+/** The words behind the action being run, so an unfinished request can be retried as it was asked. */
+let asked = ''
 export async function exec(action: string, params: unknown, opts: { confirmed?: boolean; source?: 'chat' | 'voice' } = {}): Promise<Reply> {
+  const reply = await perform(action, params, opts)
+  if (!reply.pendingConfirm) await recordOutcome(action, params, asked || action, reply)
+  return reply
+}
+async function perform(action: string, params: unknown, opts: { confirmed?: boolean; source?: 'chat' | 'voice' }): Promise<Reply> {
   const o = await runAction(action, params, { source: opts.source ?? 'chat', confirmed: opts.confirmed })
   if (o.status === 'needs_confirmation') {
     await patchContext({ confirm: { action, params: o.params, text: o.message } })
@@ -138,6 +148,8 @@ async function continueFrame(frame: Frame, text: string, rec: Recognized, now: D
     const merged = mergeWhen(frame.when, ans); await patchContext({ frame: undefined })
     return preprocessor ? preprocessor(frame.title ?? '', now, { when: merged, source }) : null
   }
+  // "Create a reminder" → "tomorrow morning": that is when, not what
+  if (frame.asking === 'title' && /^(?=.)(?:(?:today|tonight|tomorrow|next \w+day)?\s*(?:morning|afternoon|evening|night)?\s*(?:at )?(?:\d{1,2}(?:[:.]\d{2})? ?(?:am|pm))?)$/i.test(t)) return askFor({ ...frame, when: mergeWhen(frame.when, parseWhen(t, now)) }, now)
   if (frame.asking === 'title') return schedule(frame.kind, t.replace(/^(to|about|that)\s+/i, ''), frame.when, now, source, frame.hint)
   const ans = frame.asking === 'date' ? parseWhen(t, now) : parseTimeAnswer(t, now, frame.hint ?? frame.when.partOfDay)
   const merged = mergeWhen(frame.when, ans)
@@ -263,6 +275,11 @@ function smallTalkReply(talk: string | undefined, now: Date): Reply {
 
 // ---------------------------------------------------------------- main entry
 export async function handleMessage(textIn: string, opts: HandleOptions = {}): Promise<Reply> {
+  const reply = await understand(textIn, opts)
+  if (reply.ok && !opts.single && reply.text) await patchContext({ lastReply: redact(reply.text).slice(0, 2000) })
+  return reply
+}
+async function understand(textIn: string, opts: HandleOptions): Promise<Reply> {
   const now = opts.now ?? new Date()
   const source = opts.source ?? 'chat'
   const text = textIn.trim()
@@ -297,6 +314,12 @@ export async function handleMessage(textIn: string, opts: HandleOptions = {}): P
     if (rec.intent === 'no' && o.otherwise) return exec(o.otherwise.action, o.otherwise.params, { source })
     if (rec.intent === 'no') return say(o.action === 'enableWebSearch' ? 'No problem — I will stay offline.' : 'Okay — I did not do that.')
   }
+  // "try again", "continue", "open it", "add this to my notes": about what came before
+  { const r = await followUp(text, source, exec); if (r) return r }
+  // remembered so a failure can be retried (a bare follow-up keeps the original words)
+  asked = text
+  // what you say about yourself, questions about it, and the movie chat
+  { const r = await personalFlow(text, source, exec); if (r) return r }
   // several commands in one message, at least one of them app control: run each in order
   if (!opts.single && text.split(CLAUSE_SPLIT).length > 1 && text.split(CLAUSE_SPLIT).some((p) => parseApp(p.trim()))) { const c = await compound(text, opts, now); if (c) return c }
   if (asksStreaming(text)) return exec('getStreamingStatus', {}, { source })

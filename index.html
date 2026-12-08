@@ -15,13 +15,13 @@
     <meta name="apple-mobile-web-app-title" content="Hobbay" />
     <title>Hobbay</title>
     <style>
-      #splash{position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;background:radial-gradient(120% 90% at 50% 38%,#2c2060 0%,#1b1639 55%,#120f28 100%);transition:opacity .5s ease,visibility .5s}
+      #splash{position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;background:#f6f3ea;transition:opacity .5s ease,visibility .5s}
       #splash.hide{opacity:0;visibility:hidden;pointer-events:none}
       #splash .logo{position:relative;width:132px;height:132px;animation:sp-in .9s cubic-bezier(.2,.8,.2,1) both}
-      #splash .logo::before{content:"";position:absolute;inset:-26px;border-radius:50%;background:radial-gradient(circle,rgba(157,120,255,.55),transparent 68%);animation:sp-glow 2.4s ease-in-out infinite}
-      #splash img{position:relative;width:100%;height:100%;border-radius:30px;box-shadow:0 18px 50px rgba(90,60,200,.45)}
-      #splash .bar{width:120px;height:3px;border-radius:3px;background:rgba(255,255,255,.14);overflow:hidden;animation:sp-fade .6s .5s both}
-      #splash .bar i{display:block;height:100%;width:40%;border-radius:3px;background:linear-gradient(90deg,#9d78ff,#d7c6ff);animation:sp-bar 1.3s ease-in-out infinite}
+      #splash .logo::before{content:"";position:absolute;inset:-26px;border-radius:50%;background:radial-gradient(circle,rgba(168,135,72,.28),transparent 68%);animation:sp-glow 2.4s ease-in-out infinite}
+      #splash img{position:relative;width:100%;height:100%;border-radius:30px;box-shadow:0 18px 50px rgba(80,64,30,.18);object-fit:cover}
+      #splash .bar{width:120px;height:3px;border-radius:3px;background:rgba(0,0,0,.08);overflow:hidden;animation:sp-fade .6s .5s both}
+      #splash .bar i{display:block;height:100%;width:40%;border-radius:3px;background:linear-gradient(90deg,#8d7245,#c9b183);animation:sp-bar 1.3s ease-in-out infinite}
       @keyframes sp-in{0%{opacity:0;transform:scale(.6) translateY(14px)}60%{opacity:1;transform:scale(1.06)}100%{opacity:1;transform:none}}
       @keyframes sp-glow{0%,100%{opacity:.55;transform:scale(.92)}50%{opacity:1;transform:scale(1.08)}}
       @keyframes sp-fade{from{opacity:0}to{opacity:1}}
@@ -30,7 +30,7 @@
     </style>
   </head>
   <body>
-    <div id="splash" aria-hidden="true"><div class="logo"><img src="/splash-logo.png" alt="" width="132" height="132" /></div><div class="bar"><i></i></div></div>
+    <div id="splash" aria-hidden="true"><div class="logo"><img src="/bobo.gif" alt="" width="132" height="132" /></div><div class="bar"><i></i></div></div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

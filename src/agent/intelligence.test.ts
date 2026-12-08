@@ -56,7 +56,7 @@ describe('mail', () => {
   it('a pending time question does not swallow a mail request', async () => { await say('Naalaikku QMS poganum'); await say('Morning remind pannu'); const r = await say('Any mail from Divya?'); expect(r.text).toMatch(/Zoho/); expect(r.text).not.toMatch(/catch the time/) })
   it('expired sign-in: explains, makes no request, remembers it for retry', async () => {
     acceptToken('t', -10); const f = vi.fn(); vi.stubGlobal('fetch', f)
-    const r = await say('Any mail from Divya?'); expect(r.text).toMatch(/expired.*Settings → Plugins/); expect(f).not.toHaveBeenCalled(); expect((await loadContext()).pendingMail?.action).toBe('readMailFrom')
+    const r = await say('Any mail from Divya?'); expect(r.text).toMatch(/expired.*Settings → Plugins/); expect(f).not.toHaveBeenCalled(); expect((await loadContext()).pending?.action).toBe('readMailFrom')
   })
   it('explains the last mail in Thanglish', async () => {
     await patchContext({ lastMail: { from: 'Divya', subject: 'Website review', body: 'Hi. Please review the website before Friday and confirm.', at: 0, attachments: [] } })
