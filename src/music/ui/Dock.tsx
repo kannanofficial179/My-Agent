@@ -4,10 +4,10 @@ import { ListMusic, Video, VideoOff, Pause, Play, Repeat, Repeat1, Shuffle, Skip
 import { create } from 'zustand'
 import { cx } from '@/components/ui'
 import { toggleFavourite } from '../library'
-import { installMediaSession, updatePositionState, usePlayer } from '../player'
+import { installMediaSession, restoreQueue, updatePositionState, usePlayer } from '../player'
 import { YT_HOST_ID } from '../backends'
 import { findBars } from './focus'
-import { StreamStatus } from './StreamStatus'
+import { RadioStatus, StreamStatus } from './StreamStatus'
 import { Artwork, SeekBar, TrackMeta, fmt } from './parts'
 
 /** Where the (always visible) YouTube player should sit while the full-screen player is open. */
@@ -333,6 +333,7 @@ function NowPlaying() {
         {s.error && <div role="alert" className="mt-3 rounded-2xl bg-black/30 px-3.5 py-2.5 text-[13px] ring-1 ring-white/20">{s.error}{isYT && cur.url && /does not allow|removed|private/.test(s.error) && <a href={cur.url} target="_blank" rel="noreferrer" className="ml-1 inline-flex items-center gap-1 underline">Open on YouTube <ExternalLink size={12} /></a>}</div>}
         {!s.error && s.notice && <div role="status" className="mt-3 rounded-2xl bg-black/25 px-3.5 py-2 text-[12.5px] text-white/80">{s.notice}</div>}
         {isYT && <StreamStatus />}
+        <RadioStatus />
 
         <div className="mt-5">
           <Slim label="Seek" value={frac} disabled={!s.duration} onChange={(v) => setDrag(v * s.duration)} onCommit={(v) => { s.seek(v * s.duration); setDrag(null) }} />
@@ -407,7 +408,7 @@ export function MusicDock() {
   const hasTrack = usePlayer((s) => !!s.queue[s.index]); const fullscreen = usePlayer((s) => s.fullscreen)
   const position = usePlayer((s) => s.position); const status = usePlayer((s) => s.status)
   const [ready, setReady] = useState(false)
-  useEffect(() => { setReady(installMediaSession()) }, [])
+  useEffect(() => { setReady(installMediaSession()); void restoreQueue() }, [])
   useEffect(() => { if (ready && status === 'playing') updatePositionState() }, [ready, status, Math.floor(position / 5000)])  // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>

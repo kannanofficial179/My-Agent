@@ -2,6 +2,9 @@ import { parseDj, type DjCommand } from './nlp/musicDj'
 import type { Reply } from './dialogue'
 import { usePlayer } from '@/music/player'
 import { getDj } from '@/music/dj'
+import { useRadio } from '@/music/discover'
+import { parseRequest, type Request } from '@/music/request'
+import { trackLanguage } from '@/music/mood'
 import { type Mode } from '@/music/mood'
 
 type Exec = (action: string, params: unknown, opts?: { confirmed?: boolean; source?: 'chat' | 'voice' }) => Promise<Reply>
@@ -30,8 +33,47 @@ const LEAD: Record<Mode, string> = {
 
 /** Runs a DJ / queue / sleep-timer request through the real registered actions. The reply only claims what the action verified. */
 export async function musicFlow(text: string, source: 'chat' | 'voice', exec: Exec): Promise<Reply | null> {
+  const r = parseRequest(text)
+  if (r) { const out = await runRequest(r, source, exec); if (out) return out }
   const c = parseDj(text); if (!c) return null
   return runDj(c, source, exec)
+}
+
+/** Queue requests: "play …" replaces, "add …" appends, "more" and "make it …" build on what is playing now. */
+async function runRequest(r: Request, source: 'chat' | 'voice', exec: Exec): Promise<Reply | null> {
+  const p = usePlayer.getState(); const d = getDj()
+  const queue = (params: Record<string, unknown>) => exec('generateMusicQueue', params, { source })
+  switch (r.kind) {
+    case 'play': { const { kind: _, mode, ...w } = r; return queue({ ...w, mode: mode ?? 'surprise' }) }
+    case 'add': { const { kind: _, mode, ...w } = r; return queue({ ...w, mode: mode ?? 'surprise', add: true, count: w.count ?? 10 }) }
+    case 'more': {
+      if (!d && !r.language && !r.artist && !r.mode && !r.genre) return p.queue.length ? reply('Tell me what you want more of — a language, artist or mood.') : null
+      const named = !!(r.language || r.artist)
+      return queue({ mode: r.mode ?? d?.mode ?? 'surprise', language: r.language ?? (r.artist ? undefined : d?.language), artist: r.artist ?? (r.language ? undefined : d?.artist), genre: r.genre ?? (named ? undefined : d?.genre), count: r.count ?? 10, add: p.queue.length > 0, avoidHeard: !!r.avoidHeard })
+    }
+    case 'refine': return queue({ mode: r.mode ?? d?.mode ?? 'surprise', language: r.language ?? d?.language, artist: r.artist ?? d?.artist, genre: r.genre ?? d?.genre })
+    case 'next': {
+      const i = p.queue.findIndex((t, k) => k > p.index && (!r.language || trackLanguage(t) === r.language) && (!r.mode || t.tags?.includes(r.mode)) && !r.artist)
+      if (i >= 0) { await p.jumpTo(i); return reply(`Playing: ${usePlayer.getState().current()?.title}.`) }
+      const { kind: _, mode, ...w } = r; return queue({ ...w, mode: mode ?? 'surprise', single: true })
+    }
+    case 'nth': {
+      const i = r.n < 0 ? p.queue.length - 1 : r.n - 1
+      if (!p.queue[i]) return null
+      await p.jumpTo(i); return reply(`Playing: ${p.queue[i].title}.`)
+    }
+    case 'count': {
+      if (!p.queue.length) return reply('The queue is empty.')
+      const radio = useRadio.getState().radio
+      return reply(`${p.queue.length} song${p.queue.length === 1 ? '' : 's'} in the queue, ${Math.max(0, p.queue.length - p.index - 1)} still to come.${radio?.preparing && radio.queueId === p.queueId ? ' I’m still adding more.' : ''}`)
+    }
+    case 'shuffle': {
+      if (p.queue.length < 2) return reply('There’s nothing to shuffle yet.', { ok: false })
+      if (p.shuffle) p.toggleShuffle()
+      usePlayer.getState().toggleShuffle(); return reply('Shuffled what’s coming up. The current song keeps playing.')
+    }
+    case 'resume': return p.queue.length ? exec('resumeMusic', {}, { source }) : null
+  }
 }
 
 export async function runDj(c: DjCommand, source: 'chat' | 'voice', exec: Exec): Promise<Reply> {
@@ -50,7 +92,7 @@ export async function runDj(c: DjCommand, source: 'chat' | 'voice', exec: Exec):
     }
     case 'continue': {
       const d = getDj(); if (!d) return reply(th ? 'Edha mood-la continue pannanum? Mood sollunga.' : 'Which mood should I continue? Tell me one first.')
-      return exec('generateMusicQueue', { mode: d.mode, language: d.language, boost: d.boost, count: 10, add: true }, { source })
+      return exec('generateMusicQueue', { mode: d.mode, language: d.language, artist: d.artist, genre: d.genre, boost: d.boost, count: 10, add: true }, { source })
     }
     case 'block': return exec('blockTrack', {}, { source })
     case 'similar': return exec('playSimilarTracks', {}, { source })

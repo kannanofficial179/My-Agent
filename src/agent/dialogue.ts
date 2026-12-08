@@ -26,6 +26,7 @@ import { parseSchedule } from './schedule'
 import { parseDj } from './nlp/musicDj'
 import { parsePlayName } from './nlp/playName'
 import { asksStreaming } from '@/music/streaming'
+import { settingsCommand } from './settingsCommand'
 import { parseStreaming } from '@/streaming/commands'
 import { T, replyLang } from './i18n'
 
@@ -293,12 +294,15 @@ export async function handleMessage(textIn: string, opts: HandleOptions = {}): P
       return exec(o.action, o.params, { source })
     }
     await patchContext({ offer: undefined })
+    if (rec.intent === 'no' && o.otherwise) return exec(o.otherwise.action, o.otherwise.params, { source })
     if (rec.intent === 'no') return say(o.action === 'enableWebSearch' ? 'No problem — I will stay offline.' : 'Okay — I did not do that.')
   }
   // several commands in one message, at least one of them app control: run each in order
   if (!opts.single && text.split(CLAUSE_SPLIT).length > 1 && text.split(CLAUSE_SPLIT).some((p) => parseApp(p.trim()))) { const c = await compound(text, opts, now); if (c) return c }
   if (asksStreaming(text)) return exec('getStreamingStatus', {}, { source })
   { const v = parseStreaming(text); if (v) { if (ctx.frame || ctx.pickSong) await patchContext({ frame: undefined, pickSong: undefined }); return exec(v.action, v.params, { source }) } }
+  // "turn on auto fetch", "disable sounds": settings changed by asking
+  { const c = await settingsCommand(text); if (c) { if (ctx.frame || ctx.pickSong) await patchContext({ frame: undefined, pickSong: undefined }); return say(c.text, { ok: c.ok }) } }
   // app control: open a screen, go back, theme, plugin status
   { const a = parseApp(text); if (a) { if (ctx.frame || ctx.pickSong) await patchContext({ frame: undefined, pickSong: undefined }); return runApp(a, source, exec) } }
   // A clearly different request (mail, music, automation) must not be swallowed by a half-finished "what time?" question.

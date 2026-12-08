@@ -5,8 +5,12 @@ import { usePlayer } from '@/music/player'
 import { useSleep, fmtRemaining } from '@/music/sleep'
 import { MODE_LIST, buildQueue, similarTracks, classifyMood, classifyTrack, songInfo, modeLabel, trackLanguage, type Mode, type Lang, LANGS } from '@/music/mood'
 import { getDj, setDj } from '@/music/dj'
+import * as radio from '@/music/discover'
+import { findArtist, GENRES } from '@/music/request'
 import { recordMiss } from '@/music/diagnostics'
 import { defineAction, fail, ok } from './types'
+import { patchContext } from '../context'
+import { useApp } from '@/store/app'
 import { cut } from './util'
 
 const P = () => usePlayer.getState()
@@ -20,8 +24,10 @@ const card = (title: string, lines: string[], tone: 'ok' | 'warn' | 'info' = 'ok
 
 /** Real, playable tracks only: offline, streamed songs are left out (and counted). */
 async function candidates() { const all = await lib.listTracks(); const can = all.filter((t) => t.kind === 'local' || online()); return { all, can, offlineSkipped: all.length - can.length } }
-async function plan(p: { mode: Mode; language?: Lang; count?: number; boost?: 'energetic' | 'calmer'; exclude?: string[]; fresh?: boolean }) {
-  const { all, can, offlineSkipped } = await candidates()
+const byArtist = (t: Track, artist: string) => { const re = findArtist(artist)?.re; const x = `${t.artist ?? ''} ${t.title} ${(t.tags ?? []).join(' ')}`; return re ? re.test(x) : x.toLowerCase().includes(artist.toLowerCase()) }
+async function plan(p: { mode: Mode; language?: Lang; artist?: string; genre?: string; count?: number; boost?: 'energetic' | 'calmer'; exclude?: string[]; fresh?: boolean }) {
+  const found = await candidates(); const { all, offlineSkipped } = found
+  const can = found.can.filter((t) => (!p.artist || byArtist(t, p.artist)) && (!p.genre || `${t.title} ${t.genre ?? ''} ${(t.tags ?? []).join(' ')}`.toLowerCase().includes(p.genre)))
   const history = (await lib.listHistory(100)).map((h) => ({ trackId: h.trackId, at: h.at }))
   const cur = P().current()?.id; const last = getDj()?.lastIds
   return { all, offlineSkipped, plan: buildQueue(can, { mode: p.mode, language: p.language, limit: p.count ?? 12, boost: p.boost, history, exclude: p.exclude, currentId: cur, avoid: p.fresh ? last : undefined }) }
@@ -53,17 +59,59 @@ export const searchMusicLibrary = defineAction({
 
 export const generateMusicQueue = defineAction({
   name: 'generateMusicQueue', group: 'music', risk: 'low', description: 'Build a queue for a mood from the songs really in your library; optionally start it.',
-  schema: z.object({ mode, language: language.optional(), count: z.number().int().min(1).max(100).optional(), boost: z.enum(['energetic', 'calmer']).optional(), play: z.boolean().default(true), add: z.boolean().default(false), keepCurrent: z.boolean().default(false), fresh: z.boolean().default(false) }),
+  schema: z.object({ mode, language: language.optional(), count: z.number().int().min(1).max(100).optional(), boost: z.enum(['energetic', 'calmer']).optional(), play: z.boolean().default(true), add: z.boolean().default(false), keepCurrent: z.boolean().default(false), fresh: z.boolean().default(false), artist: z.string().max(60).optional(), genre: z.enum(GENRES as [string, ...string[]]).optional(), single: z.boolean().default(false), avoidHeard: z.boolean().default(false), /** the user has said yes to fetching from YouTube */ online: z.boolean().default(false) }),
   async run(p) {
-    const { all, plan: q, offlineSkipped } = await plan(p)
+    const ticket = radio.claim(); const before = P().queueId
+    const wanted = { language: p.language, artist: p.artist, genre: p.genre, mode: p.mode }
+    const open = !!(p.language || p.artist || p.genre)            // a named language / artist / genre: YouTube can add to the library
+    const name = radio.radioName(wanted) || modeLabel(p.mode)
+    const target = p.single ? 1 : p.count ?? (open ? radio.TARGET : 12)
+    const { all, plan: q, offlineSkipped } = await plan({ ...p, count: target })
+    if (p.avoidHeard) { const heard = new Set((await lib.listHistory(200)).map((h) => h.trackId)); q.tracks = q.tracks.filter((t) => !heard.has(t.id)); q.matched = q.tracks.length }
+    const canWeb = radio.canDiscover() && p.play && (open || !q.matched)
+    const allowed = p.online || !!useApp.getState().settings.agentAutoFetch
+    const web = canWeb && allowed                                 // fetched only with a "yes" or the Auto-fetch setting
+    /** Ask before fetching; "no" keeps to the saved songs. */
+    const ask = async (question: string, yes: Record<string, unknown>) => {
+      await patchContext({ offer: { action: 'generateMusicQueue', params: { ...p, ...yes, online: true }, text: question, otherwise: P().queue.length ? { action: 'getPlaybackStatus', params: {} } : { action: 'playMusic', params: { mode: 'all' } } } })
+      return `${question} Say “yes” to fetch, or “no” to use your saved songs.`
+    }
+    const superseded = () => radio.stale(ticket) || P().queueId !== before
+
+    if (!q.matched && canWeb && !allowed) return ok(await ask(`You have no ${name} song saved. Shall I fetch ${p.single ? 'one' : 'them'} from YouTube?`, {}), { data: { asked: true, count: 0 } })
+    // Nothing saved fits: search first, and leave the current music alone until real songs are in hand.
+    if (!q.matched && web) {
+      let batch: Awaited<ReturnType<typeof radio.findBatch>>
+      try { batch = await radio.findBatch(wanted, 0, p.add ? P().queue : [], p) } catch (e) { return fail(`I couldn’t search for ${name} songs, so the music is unchanged. ${e instanceof Error ? e.message : ''}`) }
+      if (superseded()) return fail('Skipped — you asked for something else while I was searching.')
+      if (batch.tracks.length) {
+        const first = batch.tracks.slice(0, target)
+        if (p.add && P().queue.length) { first.slice(0, p.count ?? 10).forEach((t) => P().enqueue(t)); setDj({ ...wanted, startedAt: Date.now() }); return ok(`Added ${Math.min(first.length, p.count ?? 10)} ${name} songs from YouTube to the queue.`, { data: { count: first.length, ids: first.map((t) => t.id) }, card: card('Added to queue', first.slice(0, 5).map(line)) }) }
+        await P().playTracks(p.single ? first.slice(0, 1) : [first[0]], 0, { shuffle: false })
+        if (P().status === 'error') return fail(P().error ?? 'I couldn’t start playback.')
+        setDj({ ...wanted, boost: p.boost, startedAt: Date.now(), lastIds: first.map((t) => t.id) })
+        if (!p.single) void radio.fill(wanted, { ticket, target, first: first.slice(1), found: batch.found, fromRound: 1, avoidHeard: p.avoidHeard })
+        return ok(`${name}: playing ${cut(first[0].title, 40)} from YouTube.${p.single ? '' : ` ${first.length - 1} more found so far; I’m preparing the queue while it plays.`}`, { data: { count: 1, ids: [first[0].id], source: 'youtube' }, card: card(`${name} Radio`, first.slice(0, 5).map(line)) })
+      }
+      return fail(`I searched your library and YouTube but couldn’t confirm any ${name} song, so the music is unchanged.`)
+    }
     if (!all.length) return fail('Your music library is empty. Open Music and add songs first.')
     if (!q.matched) recordMiss(p.mode, all.length)
-    if (!q.matched) return fail(noMatch(p.mode, p.language, 0, q.alternatives, all.length, q.nearby) + teach(p.mode), { data: { alternatives: q.alternatives.map((t) => t.id), nearby: q.nearby.map((t) => t.id) } })
+    if (!q.matched) return fail((p.artist || p.genre ? `I found no ${name} song in your library of ${all.length}.` : noMatch(p.mode, p.language, 0, q.alternatives, all.length, q.nearby) + teach(p.mode)) + (open && !radio.canDiscover() ? ' Add a YouTube API key in Settings → Modules and I can find them on YouTube.' : ''), { data: { alternatives: q.alternatives.map((t) => t.id), nearby: q.nearby.map((t) => t.id) } })
     const s = P()
     if (p.add && s.queue.length) {                                               // "innum 5 mass songs add pannu": only songs not already queued
       const have = new Set(s.queue.map((t) => t.id)); const fresh = q.tracks.filter((t) => !have.has(t.id)).slice(0, p.count ?? 5)
+      if (!fresh.length && web) {
+        let found: Track[]
+        try { found = (await radio.findBatch(wanted, 0, s.queue, p)).tracks.slice(0, p.count ?? 10) } catch (e) { return fail(`I couldn’t search for more ${name} songs. ${e instanceof Error ? e.message : ''}`) }
+        if (superseded()) return fail('Skipped — you asked for something else while I was searching.')
+        if (!found.length) return fail(`I couldn’t confirm any more ${name} songs on YouTube.`)
+        found.forEach((t) => P().enqueue(t)); setDj({ ...wanted, boost: p.boost, startedAt: Date.now() })
+        return ok(`Added ${found.length} ${name} song${found.length === 1 ? '' : 's'} from YouTube to the queue.`, { data: { count: found.length, ids: found.map((t) => t.id) }, card: card('Added to queue', found.slice(0, 5).map(line)) })
+      }
+      if (!fresh.length && canWeb) return ok(await ask(`Every saved ${name} song is already queued. Shall I fetch more from YouTube?`, {}), { data: { asked: true, count: 0 } })
       if (!fresh.length) return fail('Everything that fits is already in your queue.')
-      fresh.forEach((t) => P().enqueue(t)); setDj({ mode: p.mode, language: p.language, boost: p.boost, startedAt: Date.now() })
+      fresh.forEach((t) => P().enqueue(t)); setDj({ ...wanted, boost: p.boost, startedAt: Date.now() })
       return ok(`Added ${fresh.length} ${modeLabel(p.mode)} song${fresh.length === 1 ? '' : 's'} to the queue.`, { data: { count: fresh.length, ids: fresh.map((t) => t.id) }, card: card('Added to queue', fresh.map(why(p.mode))) })
     }
     if (!p.play) return ok(`Prepared ${q.matched} ${modeLabel(p.mode)} songs (not started).`, { data: { count: q.matched, ids: q.tracks.map((t) => t.id) }, card: card(`${modeLabel(p.mode)} queue`, q.tracks.slice(0, 6).map(line), 'info') })
@@ -72,9 +120,11 @@ export const generateMusicQueue = defineAction({
       const cur = s.current()!; s.clearQueue(); q.tracks.filter((t) => t.id !== cur.id).forEach((t) => P().enqueue(t))
     } else await s.playTracks(q.tracks, 0, { shuffle: false })
     const st = P(); if (st.status === 'error') return fail(st.error ?? 'I couldn’t start playback.')
-    setDj({ mode: p.mode, language: p.language, boost: p.boost, startedAt: Date.now(), lastIds: q.tracks.map((t) => t.id) })
-    const short = q.matched === 1 ? ` ${noMatch(p.mode, p.language, 1, q.alternatives, all.length, q.nearby)}` : q.matched < 5 ? ` Only ${q.matched} songs in your library fit${q.nearby.length ? `; close matches: ${q.nearby.slice(0, 2).map((t) => cut(t.title, 24)).join(', ')}` : ''}.` : ''
-    return ok(`${modeLabel(p.mode)} queue ready: ${q.matched} songs from your library${st.current() ? `, starting with ${cut(songInfo(st.current()!).title, 36)}` : ''}.${short}${offlineSkipped ? ` (${offlineSkipped} streamed song${offlineSkipped === 1 ? '' : 's'} skipped — you’re offline.)` : ''}`,
+    setDj({ ...wanted, boost: p.boost, startedAt: Date.now(), lastIds: q.tracks.map((t) => t.id) })
+    if (web && !p.single && q.matched < target) void radio.fill(wanted, { ticket, target, avoidHeard: p.avoidHeard })
+    const more = canWeb && !allowed && !p.single && q.matched < 10 ? ` ${await ask(`Only ${q.matched} saved. Shall I fetch more from YouTube and add them?`, { add: true, count: 15 })}` : ''
+    const short = p.single ? '' : web ? ' I’m adding more from YouTube while it plays.' : more ? more : q.matched === 1 ? ` ${noMatch(p.mode, p.language, 1, q.alternatives, all.length, q.nearby)}` : q.matched < 5 ? ` Only ${q.matched} songs in your library fit${q.nearby.length ? `; close matches: ${q.nearby.slice(0, 2).map((t) => cut(t.title, 24)).join(', ')}` : ''}.` : ''
+    return ok(`${open ? name : modeLabel(p.mode)} queue ready: ${q.matched} songs from your library${st.current() ? `, starting with ${cut(songInfo(st.current()!).title, 36)}` : ''}.${short}${offlineSkipped ? ` (${offlineSkipped} streamed song${offlineSkipped === 1 ? '' : 's'} skipped — you’re offline.)` : ''}`,
       { data: { count: q.matched, ids: q.tracks.map((t) => t.id), estimated: true }, card: card(`${q.matched} ${modeLabel(p.mode)} match${q.matched === 1 ? '' : 'es'}`, q.tracks.slice(0, 5).map(why(p.mode))) })
   },
   verify: (p, r) => !p.play || p.add || (['playing', 'loading', 'paused'].includes(P().status) && P().queue.length >= 1) || !(r.data as { count: number })?.count,
@@ -86,7 +136,7 @@ export const setMusicMood = defineAction({
     const cur = getDj(); const m = p.mode ?? cur?.mode
     if (!m) return fail('There’s no music session to adjust yet. Tell me a mood first, like “mass songs podu”.')
     const keep = P().status === 'playing'
-    const r = await generateMusicQueue.run({ mode: m, language: p.language ?? cur?.language, boost: p.boost ?? cur?.boost, play: true, add: false, keepCurrent: keep, fresh: false })
+    const r = await generateMusicQueue.run({ mode: m, language: p.language ?? cur?.language, artist: cur?.artist, genre: cur?.genre, boost: p.boost ?? cur?.boost, play: true, add: false, keepCurrent: keep, fresh: false, single: false, avoidHeard: false, online: false })
     return r.ok ? { ...r, message: p.boost ? `Okay — upcoming songs are now ${p.boost === 'energetic' ? 'more energetic' : 'calmer'}${keep ? '; the current song keeps playing' : ''}.` : r.message } : r
   },
 })

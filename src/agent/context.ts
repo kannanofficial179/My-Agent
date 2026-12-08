@@ -18,7 +18,7 @@ export interface AgentContext {
   frame?: Frame
   confirm?: PendingConfirm
   /** Offer made by the assistant that "yes" accepts (e.g. open a game after explaining). */
-  offer?: { action: string; params: unknown; text: string }
+  offer?: { action: string; params: unknown; text: string; /** what "no" does instead */ otherwise?: { action: string; params: unknown } }
   lastTopic?: string
   /** Something the user said they will do ("naalaikku QMS poganum"). A later "remind me" with no details is about this. Not a reminder yet. */
   topic?: { items: string[]; when: ParsedWhen; at: number; lang: string }

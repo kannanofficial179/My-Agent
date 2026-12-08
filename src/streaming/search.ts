@@ -107,3 +107,20 @@ export async function playlistVideos(id: string, onProgress?: (read: number) => 
   return { videos, unavailable, more: !!token }
 }
 const MAX_PAGES = 100
+
+export interface MusicVideo { id: string; title: string; channel: string; description: string; tags: string[]; audioLanguage?: string; durationSec: number; embeddable: boolean }
+const SONGS_CACHE = 'gm-yt-songs'
+/** Embeddable music videos with the published details needed to check language and credits (101 quota units, cached a day). */
+export async function musicVideos(q: string): Promise<MusicVideo[]> {
+  const cache = read<Record<string, { at: number; items: MusicVideo[] }>>(SONGS_CACHE, {})
+  const hit = cache[q.toLowerCase()]
+  if (hit && Date.now() - hit.at < TTL) return hit.items
+  write(COUNT, { day: quotaDay(), n: searchesToday() + 1 })
+  const r = await api<{ items: { id: { videoId?: string } }[] }>('search', { part: 'id', q, type: 'video', videoCategoryId: '10', videoEmbeddable: 'true', maxResults: '50' })
+  const ids = r.items.map((i) => i.id.videoId).filter(Boolean)
+  if (!ids.length) return []
+  const d = await api<{ items: { id: string; snippet: Snippet & { tags?: string[]; defaultAudioLanguage?: string }; contentDetails: { duration: string }; status: { embeddable: boolean } }[] }>('videos', { part: 'snippet,contentDetails,status', id: ids.join(',') })
+  const items = d.items.map((v) => ({ id: v.id, title: decode(v.snippet.title), channel: decode(v.snippet.channelTitle), description: decode(v.snippet.description).slice(0, 1200), tags: (v.snippet.tags ?? []).slice(0, 20), audioLanguage: v.snippet.defaultAudioLanguage, durationSec: isoSeconds(v.contentDetails.duration), embeddable: v.status.embeddable }))
+  write(SONGS_CACHE, { ...Object.fromEntries(Object.entries(cache).filter(([, c]) => Date.now() - c.at < TTL).slice(-6)), [q.toLowerCase()]: { at: Date.now(), items } })
+  return items
+}

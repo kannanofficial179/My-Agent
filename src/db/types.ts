@@ -46,6 +46,7 @@ export interface Settings {
   displayMode: 'standard' | 'fullscreen'
   agentHistory: boolean          // keep chat history on this device
   agentWebSearch: boolean        // consent: allow the assistant to look things up online
+  agentAutoFetch: boolean        // consent: fetch missing songs from YouTube without asking each time
   agentOnlineEnabled: boolean    // consent: use an optional online AI provider
   agentOnlineUrl: string
   agentOnlineModel: string
@@ -79,7 +80,7 @@ export const DEFAULT_SETTINGS: Settings = {
   confirmResign: true, defaultLevel: 3, defaultPersonality: 'coach', analysisDepth: 12, reducedMotion: false,
   defaultGame: 'dashboard', favorites: ['chess'], hiddenGames: [], gameSound: true, gameDifficulty: 'medium', timed: true, hints: true,
   dailyGoalMinutes: 15, preferredCategories: [], reminders: false, language: 'en',
-  agentHistory: true, agentWebSearch: false, agentOnlineEnabled: false, agentOnlineUrl: 'https://api.openai.com/v1', agentOnlineModel: 'gpt-4o-mini', agentShareData: false, agentSpeak: false, agentLang: 'en-US',
+  agentHistory: true, agentWebSearch: false, agentAutoFetch: false, agentOnlineEnabled: false, agentOnlineUrl: 'https://api.openai.com/v1', agentOnlineModel: 'gpt-4o-mini', agentShareData: false, agentSpeak: false, agentLang: 'en-US',
   displayMode: 'fullscreen', homeGame: 'chess', alarmSound: true, systemNotifications: false, focusMinutes: 25,
   replyLang: 'auto', replyStyle: 'friendly', learnPrefs: true, timezone: 'Asia/Kolkata', nightModeTime: '19:00', morningModeTime: '07:00', morningReminderTime: '', afternoonReminderTime: '', eveningReminderTime: '',
   streamingEnabled: false, watchHistoryOn: true, continueWatchingOn: true, savePositionOn: true,
@@ -215,6 +216,8 @@ export interface Track {
   userMoods?: Record<string, 'yes' | 'no'>
   /** "Don't play this again": never recommended (you can still play it yourself). */
   blocked?: boolean
+  /** Found by a music search; it joins the library the first time it is played. */
+  discovered?: boolean
 }
 export interface Playlist { id: string; name: string; trackIds: string[]; favourite: boolean; createdAt: number; updatedAt: number; description?: string }
 export interface PlayEvent { id: string; trackId: string; at: number; title: string; kind: 'youtube' | 'local' }

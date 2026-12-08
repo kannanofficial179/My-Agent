@@ -119,7 +119,8 @@ export async function logPlay(track: Track, at = Date.now()) {
   const ev: PlayEvent = { id: newId(), trackId: track.id, at, title: track.title, kind: track.kind }
   await db.put('playHistory', ev)
   const cur = await db.get('tracks', track.id)
-  if (cur) await db.put('tracks', { ...cur, playCount: cur.playCount + 1, lastPlayedAt: at })
+  const keep = cur ?? (track.discovered ? { ...track, addedAt: at } : undefined)
+  if (keep) await db.put('tracks', { ...keep, playCount: keep.playCount + 1, lastPlayedAt: at })
   changed(); return ev
 }
 export async function listHistory(limit = 50): Promise<PlayEvent[]> { return (await (await getDb()).getAll('playHistory')).sort((a, b) => b.at - a.at).slice(0, limit) }

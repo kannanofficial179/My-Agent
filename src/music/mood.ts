@@ -48,17 +48,20 @@ export function songInfo(t: Pick<Track, 'title' | 'album'>): { title: string; mo
 }
 
 const LANG: Record<string, RegExp> = {
-  tamil: /[஀-௿]|\btamil\b|\b(anirudh|rahman|ilayaraja|illayaraja|yuvan|harris jayaraj|sid sriram|gv prakash|dhanush|thalapathy|vijay|ajith|rajini|kamal|vairamuthu|sivakarthikeyan|santhosh narayanan|imman|dhina)\b/i,
+  tamil: /[஀-௿]|\btamil\b|\b(anirudh|ilayaraja|illayaraja|yuvan|harris jayaraj|gv prakash|dhanush|thalapathy|vijay|ajith|rajini|kamal|vairamuthu|sivakarthikeyan|santhosh narayanan|imman|dhina)\b/i,
   english: /\b(english|ed sheeran|taylor swift|weeknd|coldplay|eminem|adele|bruno mars|justin bieber|imagine dragons|billie eilish|drake|rihanna|maroon 5|dua lipa|post malone)\b/i,
-  hindi: /[ऀ-ॿ]|\bhindi\b|\b(arijit|bollywood|kishore kumar|lata|rafi|shreya ghoshal|atif|neha kakkar|badshah)\b/i,
-  telugu: /[ఀ-౿]|\btelugu\b|\b(devi sri prasad|dsp|thaman|sid sriram|allu arjun)\b/i,
+  hindi: /[ऀ-ॿ]|\bhindi\b|\b(arijit|bollywood|kishore kumar|lata|rafi|atif|neha kakkar|badshah)\b/i,
+  telugu: /[ఀ-౿]|\btelugu\b|\b(devi sri prasad|dsp|allu arjun)\b/i,
   malayalam: /[ഀ-ൿ]|\bmalayalam\b/i,
 }
 export type Lang = keyof typeof LANG
 export const LANGS = Object.keys(LANG) as Lang[]
 const textOf = (t: Track) => `${t.title} ${t.artist ?? ''} ${t.album ?? ''} ${t.genre ?? ''} ${t.language ?? ''} ${(t.tags ?? []).join(' ')} ${(t.fileName ?? '').replace(/\.[a-z0-9]+$/i, '')}`.replace(/[_\-.]+/g, ' ')
 
-export function trackLanguage(t: Track): Lang | null { const own = (t.language ?? '').toLowerCase() as Lang; if (LANGS.includes(own)) return own; const x = textOf(t); return LANGS.find((l) => LANG[l].test(x)) ?? null }
+export function trackLanguage(t: Track): Lang | null { const own = (t.language ?? '').toLowerCase() as Lang; if (LANGS.includes(own)) return own; const x = textOf(t)
+  const script = LANGS.find((l) => l !== 'english' && new RegExp(LANG[l].source.split('|')[0]).test(x)); if (script) return script
+  const named = LANGS.filter((l) => new RegExp(`\\b${l}\\b`, 'i').test(x)); if (named.length) return named.length === 1 ? named[0] : null
+  const hinted = LANGS.filter((l) => LANG[l].test(x)); return hinted.length === 1 ? hinted[0] : null }
 
 const words = (x: string) => x.replace(/[_\-.]+/g, ' ')
 export type Confidence = 'confirmed' | 'high' | 'medium' | 'low'

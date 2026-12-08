@@ -9,6 +9,8 @@ export type Status = 'idle' | 'loading' | 'playing' | 'paused' | 'error'
 
 interface PlayerState {
   queue: Track[]
+  /** Changes whenever the queue is replaced or cleared, so background work for an old queue stops. */
+  queueId: number
   index: number
   status: Status
   position: number
@@ -225,7 +227,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
     startTimer = setTimeout(tick, 1000)
   }
 
-  async function startAt(i: number, dir: 1 | -1 = 1) {
+  async function startAt(i: number, dir: 1 | -1 = 1, from = 0) {
     log('play requested', { track: get().queue[i]?.id, volume: get().volume })
     intent = 'play'
     const my = ++seq
@@ -242,7 +244,8 @@ export const usePlayer = create<PlayerState>((set, get) => {
     set({ videoLive: false, needsTap: false, index: idx, status: 'loading', error: null, notice: skipped ? `Skipped ${skipped} song${skipped === 1 ? '' : 's'} — you’re offline.` : null, position: 0, duration: t.durationMs ?? 0 })
     try {
       const b = backendFor(t.kind)
-      await b.load(t, t.kind === 'youtube' ? (t.ytStart ?? 0) * 1000 : 0)
+      await b.load(t, from || (t.kind === 'youtube' ? (t.ytStart ?? 0) * 1000 : 0))
+      if (from && t.kind === 'local') b.seek(from)
       if (my !== seq) { if (intent !== 'play') b.pause(); return }
       if (intent !== 'play') { b.pause(); set({ status: 'paused' }); return }      // paused while it was still loading
       await b.play()
@@ -263,7 +266,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
   }
 
   return {
-    queue: [], index: -1, status: 'idle', position: 0, duration: 0, volume: readVolume(), shuffle: false, repeat: 'off', error: null, notice: null, fullscreen: false, showVideo: false, queueOpen: false,
+    queue: [], queueId: 0, index: -1, status: 'idle', position: 0, duration: 0, volume: readVolume(), shuffle: false, repeat: 'off', error: null, notice: null, fullscreen: false, showVideo: false, queueOpen: false,
     current: () => get().queue[get().index] ?? null,
     waiting: false, lastStop: null,
     bufferedAhead() { const end = active?.bufferedMs?.(); return end === null || end === undefined || !get().current() ? null : Math.max(0, end - get().position) },
@@ -272,6 +275,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
       if (!tracks.length) return
       const useShuffle = o.shuffle ?? get().shuffle
       originalOrder = tracks.map((t) => t.id)
+      set((s) => ({ queueId: s.queueId + 1 }))
       if (useShuffle) { const first = tracks[start] ?? tracks[0]; const rest = shuffled(tracks.filter((t) => t.id !== first.id)); set({ queue: [first, ...rest], shuffle: true }); await startAt(0) }
       else { set({ queue: [...tracks], shuffle: false }); await startAt(Math.min(start, tracks.length - 1)) }
     },
@@ -284,6 +288,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
         if (s.current()?.kind === 'youtube' && s.position > 0 && (await checkNetwork()) !== 'offline') { set({ waiting: true }); await recover(); return }
       }
       if (s.index < 0 && s.queue.length) return startAt(0)
+      if (!active && s.queue[s.index]) return startAt(s.index, 1, s.position)     // a queue restored after a refresh
       if (s.status === 'error' && s.queue[s.index]) return startAt(s.index)
       intent = 'play'; resumeTries = 0; resumeWindow = Date.now(); set({ needsTap: false, notice: null })
       if (!active) return
@@ -292,7 +297,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
       syncMediaSession()
     },
     pause() { log('pause'); intent = 'pause'; clearTimeout(stallTimer); active?.pause(); set({ needsTap: false, waiting: false }); set((s) => (s.status === 'playing' || s.status === 'loading' ? { status: 'paused' } : s)); syncMediaSession() },
-    stop() { log('stop'); seq++; intent = 'pause'; clearTimeout(stallTimer); active?.pause(); set({ waiting: false, status: 'idle', needsTap: false, position: 0, queue: [], index: -1, error: null, notice: null, fullscreen: false, showVideo: false }); syncMediaSession() },
+    stop() { log('stop'); seq++; intent = 'pause'; clearTimeout(stallTimer); active?.pause(); set((s) => ({ queueId: s.queueId + 1 })); set({ waiting: false, status: 'idle', needsTap: false, position: 0, queue: [], index: -1, error: null, notice: null, fullscreen: false, showVideo: false }); syncMediaSession() },
     async next() {
       const { index, queue, repeat } = get(); if (!queue.length) return
       const n = index + 1 < queue.length ? index + 1 : repeat === 'all' ? 0 : -1
@@ -337,6 +342,29 @@ export const usePlayer = create<PlayerState>((set, get) => {
     patchTrack(t) { set((s) => ({ queue: s.queue.map((x) => (x.id === t.id ? t : x)) })) },
   }
 })
+
+// ------------------------------------------------------------ the queue survives a refresh (paused, never auto-started)
+const QUEUE_KEY = 'gm-music-queue'
+let savedAt = 0
+usePlayer.subscribe((s, prev) => {
+  const moved = s.queue !== prev.queue || s.index !== prev.index || s.status !== prev.status
+  if (!moved && Date.now() - savedAt < 5000) return
+  savedAt = Date.now()
+  try {
+    if (!s.queue.length) localStorage.removeItem(QUEUE_KEY)
+    else localStorage.setItem(QUEUE_KEY, JSON.stringify({ queue: s.queue.slice(0, 200).map(({ artwork: _a, ...t }) => t), index: s.index, position: s.position }))
+  } catch { /* storage full or unavailable */ }
+})
+export async function restoreQueue() {
+  try {
+    const d = JSON.parse(localStorage.getItem(QUEUE_KEY) ?? 'null') as { queue: Track[]; index: number; position: number } | null
+    if (!d?.queue?.length) return
+    const queue = await Promise.all(d.queue.map(async (t) => (await getTrack(t.id)) ?? t))
+    if (usePlayer.getState().queue.length) return                      // something was started meanwhile
+    const index = Math.min(Math.max(d.index, 0), queue.length - 1)
+    usePlayer.setState({ queue, index, position: d.position || 0, duration: queue[index].durationMs ?? 0, status: 'paused' })
+  } catch { /* a damaged save is ignored */ }
+}
 
 // ------------------------------------------------------------ MediaSession (lock-screen / notification controls)
 const art = (t: Track): MediaImage[] => t.artwork ? [{ src: t.artwork, sizes: '512x512' }]

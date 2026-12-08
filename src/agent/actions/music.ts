@@ -8,15 +8,21 @@ import { parseYouTubeUrl } from '@/music/youtube'
 import { bestSongs, youTubeSearchUrl } from '@/music/search'
 import { checkNetwork } from '@/lib/network'
 import { streamingReport } from '@/music/streaming'
-import { buildQueue, trackLanguage, LANGS, MODE_LIST, type Lang, type Mode } from '@/music/mood'
+import { buildQueue, classifyMood, trackLanguage, LANGS, MODE_LIST, type Lang, type Mode } from '@/music/mood'
+import * as radio from '@/music/discover'
+import { setDj } from '@/music/dj'
+import { useApp } from '@/store/app'
 import { patchContext } from '../context'
 import { defineAction, fail, ok } from './types'
 import { cut } from './util'
 
+const autoFetch = () => !!useApp.getState().settings.agentAutoFetch
 const online = () => (typeof navigator === 'undefined' ? true : navigator.onLine !== false)
 const now = () => usePlayer.getState()
 const line = (t: Track) => `${t.title}${t.artist ? ` — ${t.artist}` : ''}`
 const card = (title: string, lines: string[], tone: 'ok' | 'warn' | 'info' = 'ok') => ({ kind: 'music', title, lines, link: '/music', tone })
+/** After one named song, "more" means more like it: its language and mood, not whatever was asked before. */
+const remember = (t: Track) => setDj({ mode: classifyMood(t)[0]?.mode ?? 'surprise', language: trackLanguage(t) ?? undefined, startedAt: Date.now() })
 
 type Pick = { tracks: Track[]; label: string }
 async function pick(p: { mode: string; query?: string; playlist?: string; from?: number; to?: number }): Promise<Pick | { error: string }> {
@@ -50,9 +56,26 @@ export const getStreamingStatus = defineAction({
 
 export const playMusic = defineAction({
   name: 'playMusic', group: 'music', risk: 'low', description: 'Play music from your library (favourites, offline, recent, a playlist, a search…).',
-  schema: z.object({ mode: z.enum(['all', 'favourites', 'offline', 'recent', 'added', 'playlist', 'search']).default('all'), query: z.string().optional(), playlist: z.string().optional(), from: z.number().optional(), to: z.number().optional(), shuffle: z.boolean().optional(), choose: z.boolean().optional(), thanglish: z.boolean().optional() }),
+  schema: z.object({ mode: z.enum(['all', 'favourites', 'offline', 'recent', 'added', 'playlist', 'search']).default('all'), query: z.string().optional(), playlist: z.string().optional(), from: z.number().optional(), to: z.number().optional(), shuffle: z.boolean().optional(), choose: z.boolean().optional(), thanglish: z.boolean().optional(), online: z.boolean().optional() }),
   async run(p) {
+    const ticket = radio.claim()
     const r = await pick(p)
+    if (p.mode === 'search' && 'error' in r && radio.canDiscover() && !p.online && !autoFetch()) {
+      const question = p.thanglish ? `“${p.query}” un library-la illa. YouTube-la thedi play pannava?` : `“${p.query}” isn’t saved. Shall I search YouTube and play it?`
+      await patchContext({ offer: { action: 'playMusic', params: { ...p, online: true }, text: question, otherwise: now().current() ? { action: 'getNowPlaying', params: {} } : { action: 'playMusic', params: { mode: 'all' } } } })
+      return ok(`${question} Say “yes” to search, or “no” to use your saved songs.`, { data: { asked: true } })
+    }
+    if (p.mode === 'search' && 'error' in r && radio.canDiscover()) {
+      const before = usePlayer.getState().queueId
+      let song: Track | null
+      try { song = await radio.findSong(p.query ?? '') } catch (e) { return fail(`“${p.query}” isn’t in your library, and the YouTube search failed. ${e instanceof Error ? e.message : ''}`) }
+      if (radio.stale(ticket) || usePlayer.getState().queueId !== before) return fail('Skipped — you asked for something else while I was searching.')
+      if (!song) return fail(`I couldn’t find a song called “${p.query}” in your library or on YouTube, so the music is unchanged.`)
+      await usePlayer.getState().playTracks([song], 0, { shuffle: false })
+      if (now().status === 'error') return fail(now().error ?? 'I couldn’t start playback.')
+      remember(song)
+      return ok(`Playing ${cut(song.title, 60)} from YouTube.`, { data: { count: 1, trackId: song.id }, card: card('Now playing', [line(song)]) })
+    }
     // Asked for a song that isn't saved: say so, and offer a YouTube search instead of pretending.
     if (p.mode === 'search' && ('error' in r)) {
       const q = p.query ?? ''; const off = !online()
@@ -77,9 +100,10 @@ ${lines.join('\n')}`, { data: { choose: true } })
     const s = now()
     if (s.status === 'error') return fail(s.error ?? 'I couldn’t start playback.')
     const cur = s.current()
+    if (p.mode === 'search' && cur) remember(cur)
     return ok(`Playing ${r.label}${shuffle && tracks.length > 1 ? ' on shuffle' : ''}${cur ? ` — now: ${cut(cur.title, 40)}` : ''}.${s.status === 'paused' && s.error ? ` ${s.error}` : ''}`, { data: { count: tracks.length, trackId: cur?.id }, card: card('Now playing', [cur ? line(cur) : '', `${tracks.length} track${tracks.length === 1 ? '' : 's'} queued`].filter(Boolean)) })
   },
-  verify: (_p, r) => !!(r.data as { choose?: boolean }).choose || (['playing', 'loading', 'paused'].includes(now().status) && !!now().current()),
+  verify: (_p, r) => !!(r.data as { choose?: boolean; asked?: boolean }).choose || !!(r.data as { asked?: boolean }).asked || (['playing', 'loading', 'paused'].includes(now().status) && !!now().current()),
 })
 
 export const pauseMusic = defineAction({
@@ -128,13 +152,22 @@ export const favouriteCurrentTrack = defineAction({
   verify: async (p, r) => (await lib.getTrack((r.data as { id: string }).id))?.favourite === p.value,
 })
 export const createMusicPlaylist = defineAction({
-  name: 'createMusicPlaylist', group: 'music', risk: 'normal', description: 'Create a playlist (optionally with the current track or your favourites).', schema: z.object({ name: z.string().min(1).max(80), withCurrent: z.boolean().default(false), withFavourites: z.boolean().default(false), of: z.string().max(60).optional() }),
+  name: 'createMusicPlaylist', group: 'music', risk: 'normal', description: 'Create a playlist (optionally with the current track or your favourites).', schema: z.object({ name: z.string().min(1).max(80), withCurrent: z.boolean().default(false), withFavourites: z.boolean().default(false), of: z.string().max(60).optional(), online: z.boolean().default(false) }),
   async run(p) {
     if (p.of) {                                     // "a playlist of Hindi songs": fill it from the library, or don't create it
       const all = await lib.listTracks(); const want = p.of.toLowerCase().trim()
       const lang = LANGS.find((l) => new RegExp(`\\b${l}\\b`).test(want)) as Lang | undefined
       const mode = MODE_LIST.find((m) => want.replace(/[^a-z]/g, '').includes(m)) as Mode | undefined
-      const found = mode ? buildQueue(all, { mode, language: lang, limit: 100 }).tracks : lang ? all.filter((t) => trackLanguage(t) === lang) : bestSongs(all, want)
+      let found = mode ? buildQueue(all, { mode, language: lang, limit: 100 }).tracks : lang ? all.filter((t) => trackLanguage(t) === lang) : bestSongs(all, want)
+      if (!found.length && (lang || mode) && radio.canDiscover() && !p.online && !autoFetch()) {
+        const question = `You have no ${p.of} song saved. Shall I fetch some from YouTube for this playlist?`
+        await patchContext({ offer: { action: 'createMusicPlaylist', params: { ...p, online: true }, text: question } })
+        return ok(`${question} Say “yes” or “no”.`, { data: { asked: true } })
+      }
+      if (!found.length && (lang || mode) && radio.canDiscover()) {
+        try { found = (await radio.findBatch({ language: lang, mode }, 0, [])).tracks.slice(0, radio.TARGET) } catch { /* reported below */ }
+        for (const t of found) await lib.putTrack(t)
+      }
       if (!found.length) return fail(`I didn’t create the playlist: none of your ${all.length} saved songs can be identified as ${p.of}. Add some ${p.of} songs first.`)
       const r = await lib.createPlaylist(p.name); if (!r.ok) return fail(r.error)
       const before = r.value.trackIds.length; const full = await lib.addToPlaylist(r.value.id, found.map((t) => t.id)); if (!full) return fail('I couldn’t add songs to that playlist.')
@@ -145,7 +178,7 @@ export const createMusicPlaylist = defineAction({
     const r = await lib.createPlaylist(p.name, ids); if (!r.ok) return fail(r.error)
     return ok(r.duplicate ? `You already have a playlist called “${r.value.name}”.` : `Created the playlist “${r.value.name}”${ids.length ? ` with ${r.value.trackIds.length} track${r.value.trackIds.length === 1 ? '' : 's'}` : ''}. Add songs from the Music screen or say “add this song to ${r.value.name}”.`, { data: { id: r.value.id }, duplicate: r.duplicate, card: card(r.value.name, [`${r.value.trackIds.length} tracks`]) })
   },
-  verify: async (_p, r) => !!(await lib.getPlaylist((r.data as { id: string }).id)),
+  verify: async (_p, r) => !!(r.data as { asked?: boolean }).asked || !!(await lib.getPlaylist((r.data as { id: string }).id)),
 })
 export const addCurrentToPlaylist = defineAction({
   name: 'addCurrentToPlaylist', group: 'music', risk: 'normal', description: 'Add the playing track to a playlist.', schema: z.object({ playlist: z.string().min(1) }),

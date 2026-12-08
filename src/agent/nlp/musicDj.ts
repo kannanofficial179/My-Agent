@@ -92,7 +92,7 @@ export function parseDj(textIn: string): DjCommand | null {
   // ---- queue / transport ---------------------------------------------------------------------------------------------
   if (has(/next (enna|what)( song| paatu)?|adutha (paatu|song) enna|what('?s| is) (the )?next|next song enna|what plays next/)) return { kind: 'next_info', lang }
   if (has(/(queue|queue-?la|queue la)\b.*(enna|what|show|irukku|list)|what('?s| is) in (the |my )?queue|show (the |my )?queue|upcoming/)) return { kind: 'queue_show', lang }
-  if (has(/(indha|intha|this|current) (song|paatu|track).*(remove|delete|neekku|vendam)|remove (this|current) (song|track)/)) return { kind: 'remove_current', lang }
+  if (has(/(indha|intha|this|current) (song|paatu|track).*(remove|delete|neekku|vendam)|remove (this|that|current) (song|track)/)) return { kind: 'remove_current', lang }
   if (has(/(last|this|indha|intha|ithe) (song|paatu|track)? ?repeat|repeat (this|that|the last|one|current)|repeat one|oru (song|paatu) repeat/)) return { kind: 'repeat', mode: 'one', lang }
   if (has(/repeat (all|queue|playlist)/)) return { kind: 'repeat', mode: 'all', lang }
   if (has(/repeat (off|stop)|no repeat|repeat vendam/)) return { kind: 'repeat', mode: 'off', lang }

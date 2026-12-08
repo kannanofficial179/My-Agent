@@ -32,6 +32,7 @@ export function AssistantSettings() {
         {!confirm ? <Button variant="danger" onClick={() => setConfirm(true)} icon={<Trash2 size={15} />}>Delete assistant history…</Button> : <><span className="text-sm">Delete all conversations and what I remember?</span><Button variant="danger" onClick={async () => { await clear(); setConfirm(false); notify({ title: 'Assistant history deleted', kind: 'success' }) }}>Yes, delete</Button><Button onClick={() => setConfirm(false)}>Keep</Button></>}
         <Link to="/workflows" className="ml-auto"><Button icon={<Zap size={15} />}>Open automations</Button></Link></div></div>
       <Row label="Allow web search" desc="Lets the assistant look things up on Wikipedia when you ask. Only your search words are sent — never notes, tasks or reminders." checked={s.agentWebSearch} onChange={(v) => void patchSettings({ agentWebSearch: v })} />
+      <Row label="Auto-fetch songs from YouTube" desc="When a song or playlist isn’t saved, the assistant searches YouTube and plays it without asking. Off: it asks you first. Needs your YouTube API key (Settings → Modules) and uses its daily quota." checked={!!s.agentAutoFetch} onChange={(v) => void patchSettings({ agentAutoFetch: v })} />
       <Row label="Use an online AI provider" desc="Optional, OpenAI-compatible. Off by default. The assistant never needs it." checked={s.agentOnlineEnabled} onChange={(v) => void patchSettings({ agentOnlineEnabled: v })} />
       {s.agentOnlineEnabled && (
         <div className="space-y-3 py-3">
