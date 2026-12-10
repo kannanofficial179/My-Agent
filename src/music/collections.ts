@@ -3,14 +3,16 @@
  * "playable" (Hobbay has a source for it) are kept apart, and nothing is added to a playlist that can't be played.
  */
 import type { Playlist, SoundtrackEntry, Track } from '@/db/types'
+import { withArtwork } from './artwork'
 import { collectionId } from './catalogue'
 import { useApp } from '@/store/app'
-import { musicVideos, type MusicVideo } from '@/streaming/search'
-import { canDiscover, findBatch, isSong, toTrack } from './discover'
+import type { MusicVideo } from '@/streaming/search'
+import { canDiscover, findBatch } from './discover'
 import * as lib from './library'
+import { score, titleHas } from './match'
 import type { Mode } from './mood'
 import { findArtist, type Role } from './request'
-import { freeImage, norm, soundtrackOf, wikiUrl, type Film } from './soundtrack'
+import { norm, soundtrackOf, type Film } from './soundtrack'
 
 export const webFetch = () => !!useApp.getState().settings.agentAutoFetch
 const OFF = 'Web Fetch is off, so I only used what is already on this device.'
@@ -26,7 +28,7 @@ export function matchLocal(tracks: Track[], song: { title: string; singers?: str
   if (!want) return undefined
   const people = [...names(composer), ...names(song.singers)]
   return tracks.find((t) => {
-    if (t.blocked || !squash(t.title).includes(want)) return false
+    if (t.blocked || !titleHas(t.title, song.title, film, people.join(', '))) return false
     if (has(hay(t), film)) return true
     const who = `${t.artist ?? ''} ${t.composer ?? ''}`
     return people.some((p) => nameRe(p).test(who))
@@ -79,43 +81,11 @@ export async function keepTrack(t: Track, extra: Partial<Track>): Promise<Track>
   return out
 }
 
-const LANGUAGES = ['tamil', 'telugu', 'hindi', 'malayalam', 'kannada']
-/** The uploaded video must carry the song's name AND the film's name, and not call itself another language's version. */
-export function isThatSong(v: MusicVideo, song: string, film: string, language: string = useApp.getState().settings.musicLanguage ?? 'tamil') {
-  const said = LANGUAGES.filter((l) => has(norm(v.title), l))
-  if (said.length && !said.includes(language)) return false
-  return isSong(v) && squash(v.title).includes(squash(song)) && has(norm(`${v.title} ${v.tags.join(' ')} ${v.description.slice(0, 800)}`), film)
+/** Whether an upload is verifiably this song from this film, and may be played here. */
+export function isThatSong(v: MusicVideo, song: string, film: string, language: string = useApp.getState().settings.musicLanguage ?? 'tamil', who: { composer?: string; singers?: string } = {}) {
+  return score(v, { title: song, film, language, ...who }).verdict === 'ok'
 }
 
-export interface Filled { playlist: Playlist; added: string[]; notFound: string[]; reason?: string }
-/** Looks for the missing songs (call only after the person said yes). Stops cleanly on quota or network trouble. */
-export async function addMissing(id: string): Promise<Filled | null> {
-  const p = await lib.getPlaylist(id)
-  if (!p?.expected) return null
-  const added: string[] = []; const notFound: string[] = []; let reason: string | undefined
-  const found = new Map<string, string>()
-  for (const e of missingOf(p)) {
-    try {
-      const tracks = await lib.listTracks()
-      let t = (e.trackId ? tracks.find((x) => x.id === e.trackId) : undefined) ?? matchLocal(tracks, e, p.entity!, p.composer)
-      if (!t && !reason) {
-        if (!webFetch()) reason = OFF
-        else if (!canDiscover()) reason = 'Searching needs your YouTube key (Settings → Modules) and an internet connection.'
-        else {
-          const v = (await musicVideos(`${e.title} ${p.entity} song`)).find((x) => isThatSong(x, e.title, p.entity!))
-          if (v) t = await keepTrack(toTrack(v, {}), { title: v.title.slice(0, 160), album: p.entity, composer: p.composer, artist: e.singers ?? p.composer })
-        }
-      }
-      if (t) { found.set(e.title, t.id); added.push(e.title) } else notFound.push(e.title)
-    } catch (err) { reason = err instanceof Error ? err.message : 'The search stopped.'; notFound.push(e.title) }
-  }
-  // re-read: the playlist may have been edited while we were searching
-  const now = (await lib.getPlaylist(id)) ?? p
-  const expected = now.expected!.map((e) => (found.has(e.title) ? { ...e, trackId: found.get(e.title) } : e))
-  const next: Playlist = { ...now, expected, trackIds: ordered(expected, [...now.trackIds, ...found.values()]), declined: undefined, updatedAt: Date.now() }
-  await lib.putPlaylist(next)
-  return { playlist: await withArtwork(next), added, notFound, reason }
-}
 export async function declineMissing(id: string) {
   const p = await lib.getPlaylist(id)
   if (p) await lib.putPlaylist({ ...p, declined: declinedKey(p) })
@@ -162,24 +132,4 @@ export async function artistPlaylist(artist: string, role: Role, o: { more?: boo
   return { playlist: await withArtwork(p), added: p.trackIds.length - have.length, reason }
 }
 
-/**
- * Artwork once, then kept: a freely licensed Wikimedia picture with its credit, else the first song's own thumbnail.
- * Failing is fine — the app draws a plain cover.
- */
-export async function withArtwork(p: Playlist): Promise<Playlist> {
-  if (p.art && p.art.license) return p
-  if (!webFetch() || useApp.getState().settings.musicArtwork === false) return p
-  let art = null
-  const page = p.wiki ?? (p.kind === 'composer' || p.kind === 'singer' ? p.entity : undefined)
-  const due = !!page && Date.now() - (p.artAt ?? 0) > 30 * 86400_000
-  let asked = false
-  try { if (due) { art = await freeImage(page!); asked = true } } catch { /* offline or no article */ }
-  if (!art && !p.art) {
-    const first = p.trackIds.length ? await lib.getTrack(p.trackIds[0]) : undefined
-    if (first?.ytVideoId) art = { url: `https://i.ytimg.com/vi/${first.ytVideoId}/mqdefault.jpg`, source: first.url ?? wikiUrl(p.entity ?? '') }
-  }
-  if (!art && !asked) return p
-  const out = { ...((await lib.getPlaylist(p.id)) ?? p), ...(art ? { art } : {}), ...(asked ? { artAt: Date.now() } : {}) }
-  await lib.putPlaylist(out)
-  return out
-}
+export { withArtwork }

@@ -38,6 +38,12 @@ const play = async (tracks: Track[], index: number) => {
   return say(`Playing “${tracks[index].title}”.`)
 }
 
+function missingLine(p: Playlist) {
+  if (!p.expected) return `Nothing is listed as missing from “${p.name}”.`
+  const missing = c.missingOf(p)
+  return `${missing.length} of ${p.expected.length} in “${p.name}” can’t be played yet${missing.length ? `, including ${missing.slice(0, 3).map((x) => x.title).join(', ')}` : ''}.`
+}
+
 export async function playlistFlow(textIn: string, source: 'chat' | 'voice', exec: Exec): Promise<Reply | null> {
   const t = TAMIL.reduce((x, [re, to]) => x.replace(re, to), textIn.toLowerCase()).replace(/[’‘]/g, "'").replace(/[!?.,]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/^(?:hey |ok |okay )?(?:bobo )?(?:can you |could you |please )?/, '')
   const ctx = await loadContext()
@@ -80,6 +86,19 @@ export async function playlistFlow(textIn: string, source: 'chat' | 'voice', exe
     if (known.length === 1) return run('showSoundtrack', { movie: known[0].entity!, page: known[0].wiki })
   }
 
+  // "fetch the missing songs in Vanakkam Chennai" / "how many are missing from Puli"
+  const named = /^(?:(fetch|find|get|add|search(?: for)?)(?: me)?(?: the)? (?:remaining|missing|unavailable|rest of the)(?: \w+)?(?: songs?| tracks?)?|(how many)(?: songs?| tracks?)?(?: are)?(?: still)? (?:missing|unavailable|not available)) (?:in|for|from|of) (?:the )?(.+?)(?: playlist| soundtrack| movie| film)?$/.exec(t)
+  if (named && !/^(?:this|that|it|playlist)$/.test(named[3])) {
+    const want = nameKey(named[3])
+    const lists = (await lib.listPlaylists()).filter((x) => x.expected)
+    const exact = lists.filter((x) => nameKey(x.entity ?? '') === want || nameKey(x.name) === want)
+    const found = exact.length ? exact : lists.filter((x) => nameKey(x.name).includes(want))
+    if (found.length > 1) return say(`I have ${found.length} playlists like that: ${found.slice(0, 4).map((x) => x.name).join(', ')}. Which one?`, false)
+    if (!found.length) return say(`I have no soundtrack playlist called “${named[3]}”.`, false)
+    await patchContext({ musicList: { playlistId: found[0].id, at: Date.now() }, offer: undefined })
+    return named[2] ? say(missingLine(found[0])) : run('addMissingTracks', { id: found[0].id })
+  }
+
   const list = ctx.musicList && Date.now() - ctx.musicList.at < FRESH ? ctx.musicList : undefined
   if (!list) return null
   const p: Playlist | undefined = await lib.getPlaylist(list.playlistId)
@@ -89,15 +108,14 @@ export async function playlistFlow(textIn: string, source: 'chat' | 'voice', exe
   const artist = p.kind === 'composer' || p.kind === 'singer' ? { artist: p.entity!, role: p.kind as Role } : p.composer ? { artist: p.composer.split(',')[0], role: 'composer' as Role } : null
 
   if (/^how many (?:songs?|tracks?)(?: are there| does it have)?(?: in (?:this|the|that) playlist| in it)?$|^how many$/.test(t)) { await touch(); return say(`“${p.name}”: ${c.summary(p)}.`) }
-  if (/^(?:add|find|get|search(?: for)?)(?: me)?(?: the)? (?:remaining|missing|other|rest)(?: \w+)?(?: songs?| tracks?)?$|^(?:make it complete|complete (?:it|this|the playlist|this playlist))$|^add the rest$/.test(t)) {
+  if (/^(?:try (?:to )?)?(?:add|find|get|fetch|search(?: for)?|finding|fetching|adding|searching(?: for)?)(?: me)?(?: the)? (?:remaining|missing|unavailable|other|rest)(?: \w+)?(?: songs?| tracks?)?(?: again)?$|^(?:try|fetch|search) again$|^(?:make it complete|complete (?:it|this|the playlist|this playlist))$|^add the rest$/.test(t)) {
     await patchContext({ offer: undefined })
     return p.expected ? run('addMissingTracks', { id: p.id }) : say(`“${p.name}” has no official track list to complete. Say “add more songs” to extend it.`)
   }
   if (/^play (?:this|the|that) (?:playlist|collection|soundtrack)$|^play (?:it )?from (?:the )?(?:beginning|start)$/.test(t)) { await touch(); return play(tracks, 0) }
-  if (/^how many (?:are |songs are |tracks are )?(?:missing|not available|unavailable)$/.test(t)) {
+  if (/^how many (?:songs |tracks )?(?:are )?(?:still )?(?:missing|not available|unavailable)$/.test(t)) {
     await touch()
-    const missing = c.missingOf(p)
-    return say(p.expected ? `${missing.length} of ${p.expected.length} in “${p.name}” can’t be played yet${missing.length ? `, including ${missing.slice(0, 3).map((x) => x.title).join(', ')}` : ''}.` : `Nothing is listed as missing from “${p.name}”.`)
+    return say(missingLine(p))
   }
   if (/^(?:find|get) (?:them|those)$|^add (?:all|them|those)(?: of them)?$/.test(t)) { await patchContext({ offer: undefined }); return run('addMissingTracks', { id: p.id }) }
   if (/^(?:play |show )?(?:more |some )?(?:old|older)(?: ones| songs| hits)$/.test(t) && p.expected) {

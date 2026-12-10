@@ -64,7 +64,7 @@ export const collectionId = (kind: string, about: string) => `${kind}-${nameKey(
 export const nameKey = (s: string) => norm(s).replace(/ /g, '').replace(/(\p{L})\1+/gu, '$1')
 
 const NOT_A_SONG = /\b(theme|bgm|background score|instrumental|dialogue|trailer|teaser|karaoke)\b/i
-const VERSION = /\s*[([][^)\]]*(reprise|remix|version|female|male|sad|unplugged)[^)\]]*[)\]]|\s+(reprise|remix)\b/gi
+const VERSION = /\s*[([][^)\]]*(reprise|remix|version|female|male|sad|unplugged|international)[^)\]]*[)\]]|\s+(reprise|remix)\b/gi
 export const songKeyOf = (title: string) => nameKey(title.replace(VERSION, ''))
 
 export interface CatalogueSong extends Song { movie: string; page: string; year?: number; composer: string; url: string }

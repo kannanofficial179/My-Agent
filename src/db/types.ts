@@ -229,7 +229,10 @@ export interface Track {
   discovered?: boolean
 }
 /** A song a soundtrack is known to contain; `trackId` only when Hobbay has something that plays it. */
-export interface SoundtrackEntry { title: string; singers?: string; lyricist?: string; composer?: string; durationMs?: number; trackId?: string; movie?: string; page?: string; year?: number; language?: string; url?: string }
+export type Availability = 'AVAILABLE' | 'SEARCH_REQUIRED' | 'SOURCE_NOT_FOUND' | 'EMBEDDING_UNAVAILABLE' | 'TEMPORARILY_UNAVAILABLE' | 'METADATA_UNVERIFIED' | 'API_ERROR'
+/** One song a soundtrack lists. `url` is where the name came from (Wikipedia); what plays it is the track `trackId` points to. */
+export interface SoundtrackEntry { title: string; singers?: string; lyricist?: string; composer?: string; durationMs?: number; trackId?: string; movie?: string; page?: string; year?: number; language?: string; url?: string
+  /** Why it can't be played, from the last attempt. */ status?: Availability; reason?: string; checkedAt?: number }
 export interface Playlist {
   id: string; name: string; trackIds: string[]; favourite: boolean; createdAt: number; updatedAt: number; description?: string
   kind?: 'movie' | 'composer' | 'singer'
@@ -237,11 +240,12 @@ export interface Playlist {
   /** Wikipedia article and the page the track list was read from. */ wiki?: string; sourceUrl?: string
   composer?: string
   expected?: SoundtrackEntry[]
-  /** Cover, with where it came from and its licence. */ art?: { url: string; source: string; license?: string; credit?: string }
+  /** Cover, with where it came from and its licence. */ art?: { url: string; source: string; license?: string; credit?: string; provider?: 'commons' | 'tmdb'; about?: string; checkedAt?: number
+    /** Where to place the square cut, when you set it yourself. */ focal?: { x: number; y: number } }
   /** The missing songs you said no to, so you aren't asked again. */ declined?: string
   /** Made and maintained by Hobbay, not by you. */ auto?: boolean
   language?: string; status?: 'fetching' | 'partial' | 'complete'; discoveredAt?: number
-  /** When a free picture was last looked for. */ artAt?: number
+  /** When a picture was last looked for, and with which sources. */ artAt?: number; artWith?: 'free' | 'tmdb' | 'tmdb2'
   /** Songs you took out: never put back automatically. */ removed?: string[]
 }
 export interface PlayEvent { id: string; trackId: string; at: number; title: string; kind: 'youtube' | 'local' }

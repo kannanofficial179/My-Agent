@@ -107,8 +107,10 @@ export function parseSoundtrack(wikitext: string, language?: string): { composer
   const f = fields(template(wikitext, at).slice(2, -2))
   const songs: Song[] = []
   for (let n = 1; n <= 60; n++) {
-    const title = plain(f[`title${n}`] ?? '')
+    let title = plain(f[`title${n}`] ?? '')
     if (!title) continue
+    const note = plain(f[`note${n}`] ?? '')
+    if (note && songs.some((s) => s.title === title)) title = `${title} (${note})`
     const singers = plain(f[`extra${n}`] ?? f[`singer${n}`] ?? '')
     const lyricist = plain(f[`lyrics${n}`] ?? ''); const composer = plain(f[`music${n}`] ?? '')
     songs.push({ title, ...(singers ? { singers } : {}), ...(lyricist ? { lyricist } : {}), ...(composer ? { composer } : {}), ...(duration(f[`length${n}`]) ? { durationMs: duration(f[`length${n}`]) } : {}) })

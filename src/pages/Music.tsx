@@ -1,8 +1,13 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
-import { ArrowDown, ArrowUp, Heart, ListMusic, ListPlus, Loader2, MoreHorizontal, Pencil, Play, Plus, Search, Shuffle, Trash2, Link2, Music2, WifiOff, X, ChevronLeft, ListEnd, ListStart, Check } from 'lucide-react'
+import { RefreshCw, Crop, ArrowDown, ArrowUp, Heart, ListMusic, ListPlus, Loader2, MoreHorizontal, Pencil, Play, Plus, Search, Shuffle, Trash2, Link2, Music2, WifiOff, X, ChevronLeft, ListEnd, ListStart, Check } from 'lucide-react'
 import type { Playlist, Track } from '@/db/types'
 import { Button, Empty, Modal, Segmented, Spinner, cx } from '@/components/ui'
 import { useApp } from '@/store/app'
+import { coverOf, refreshArtwork } from '@/music/artwork'
+import { imageSrc } from '@/music/posters'
+import { position, useFocal } from '@/music/ui/SmartMusicArtwork'
+import { counts, fetchMissing, fetchable, useMissing } from '@/music/missing'
+import { patchContext } from '@/agent/context'
 import * as lib from '@/music/library'
 import { usePlayer } from '@/music/player'
 import { extractLinks, fetchLinkMeta, parseYouTubeUrl, videoRef, type YouTubeRef } from '@/music/youtube'
@@ -217,17 +222,48 @@ function TrackSheet({ t, onClose, onPlaylist, onRename, onToast, inPlaylist }: {
 
 // ------------------------------------------------------------------ playlists
 const tracksOf = (p: Playlist, tracks: Track[]) => { const byId = new Map(tracks.map((t) => [t.id, t])); return p.trackIds.map((i) => byId.get(i)).filter(Boolean) as Track[] }
-const countOf = (p: Playlist, n: number) => (p.expected ? `${n} of ${p.expected.length} tracks playable` : `${n} track${n === 1 ? '' : 's'}`)
+const countOf = (p: Playlist, n: number) => (p.expected ? `${counts(p).playable} of ${p.expected.length} tracks playable` : `${n} track${n === 1 ? '' : 's'}`)
 
 function PlaylistCard({ p, tracks, onOpen }: { p: Playlist; tracks: Track[]; onOpen: () => void }) {
   const list = tracksOf(p, tracks)
   return <CollectionCard testId="playlist-card" onClick={onOpen} cover={<Cover p={p} list={list} />} favourite={p.favourite} title={p.name} kind={p.kind ? TYPE_LABEL[p.kind] : 'Your playlist'} meta={countOf(p, list.length)} />
 }
 
+/** Slides the square cut over a cover. Only the position is saved; the picture itself is untouched. */
+function CropModal({ p, open, onClose }: { p: Playlist; open: boolean; onClose: () => void }) {
+  const art = coverOf(p)
+  const auto = useFocal(open && art ? imageSrc(art.url) : null, art?.focal)
+  const [at, setAt] = useState<{ x: number; y: number } | null>(null)
+  useEffect(() => setAt(null), [open])
+  if (!art) return null
+  const now = at ?? auto
+  const save = async (focal?: { x: number; y: number }) => {
+    const { focal: _old, ...rest } = art
+    const fresh = (await lib.getPlaylist(p.id)) ?? p
+    await lib.putPlaylist({ ...fresh, art: focal ? { ...rest, focal } : rest, updatedAt: Date.now() })
+    onClose()
+  }
+  const slider = (label: string, key: 'x' | 'y') => <label className="mt-3 block text-sm">{label}<input type="range" min={0} max={100} value={Math.round(now[key] * 100)} onChange={(e) => setAt({ ...now, [key]: Number(e.target.value) / 100 })} className="mt-1 w-full accent-[var(--accent)]" /></label>
+  return (
+    <Modal open={open} onClose={onClose} title="Adjust cover">
+      <img src={imageSrc(art.url)} crossOrigin="anonymous" alt="Cover preview" style={{ objectPosition: position(now) }} className="mx-auto aspect-square w-full max-w-60 rounded-xl object-cover" />
+      {slider('Up / down', 'y')}{slider('Left / right', 'x')}
+      <div className="mt-4 flex justify-end gap-2"><Button onClick={() => void save()}>Automatic</Button><Button variant="primary" onClick={() => void save(now)}>Save</Button></div>
+    </Modal>
+  )
+}
+
 function PlaylistDetail({ p, tracks, onBack, onMenu, toast }: { p: Playlist; tracks: Track[]; onBack: () => void; onMenu: (t: Track, pl: Playlist) => void; toast: (m: string) => void }) {
   const list = tracksOf(p, tracks)
-  const [sheet, setSheet] = useState(false); const [rename, setRename] = useState(false); const [describe, setDescribe] = useState(false); const [del, setDel] = useState(false); const [adding, setAdding] = useState(false)
+  const [sheet, setSheet] = useState(false); const [rename, setRename] = useState(false); const [describe, setDescribe] = useState(false); const [del, setDel] = useState(false); const [adding, setAdding] = useState(false); const [crop, setCrop] = useState(false)
   const play = (shuffle: boolean) => { if (!list.length) return; void usePlayer.getState().playTracks(list, 0, { shuffle }) }
+  const missing = fetchable(p).length; const job = useMissing((x) => x.jobs[p.id]); const n = counts(p)
+  // so "fetch the missing songs" said to Bobo means the playlist on screen
+  useEffect(() => { void patchContext({ musicList: { playlistId: p.id, at: Date.now() } }) }, [p.id])
+  const fetchNow = () => {
+    if (job?.running) return toast(`${job.message} ${job.checked} of ${job.total} checked.`)
+    void fetchMissing(p.id).then((r) => { if (r) toast(r.message) }).catch(() => toast('The search stopped. You can try again.'))
+  }
   const minutes = list.length && list.every((t) => t.durationMs) ? Math.round(list.reduce((a, t) => a + t.durationMs!, 0) / 60000) : 0
   const action = (icon: ReactNode, label: string, fn: () => void, o: { danger?: boolean; disabled?: boolean } = {}) => (
     <li key={label}><button onClick={() => { setSheet(false); fn() }} disabled={o.disabled} className={cx('flex min-h-[48px] w-full items-center gap-3 rounded-xl px-3 text-left text-[0.9375rem] hover:bg-surface-2 disabled:opacity-40', o.danger && 'text-[#b4506a]')}>{icon}{label}</button></li>
@@ -241,7 +277,7 @@ function PlaylistDetail({ p, tracks, onBack, onMenu, toast }: { p: Playlist; tra
           <p className="m-label">{p.kind ? TYPE_LABEL[p.kind] : 'Your playlist'}</p>
           <h2 className="m-title line-clamp-2 break-words">{p.name}</h2>
           {p.description && <p className="m-meta mt-0.5 line-clamp-2">{p.description}</p>}
-          <p className="m-meta mt-1">{countOf(p, list.length)}{minutes ? ` · ${minutes} min` : ''}</p>
+          <p className="m-meta mt-1">{p.expected ? `${n.identified} identified · ${n.playable} playable · ${n.unavailable} unavailable` : countOf(p, list.length)}{minutes ? ` · ${minutes} min` : ''}</p>
         </div>
       </div>
       <div className="mb-5 flex items-center gap-2">
@@ -254,16 +290,19 @@ function PlaylistDetail({ p, tracks, onBack, onMenu, toast }: { p: Playlist; tra
           {action(<Heart size={18} fill={p.favourite ? 'currentColor' : 'none'} />, p.favourite ? 'Remove from favourites' : 'Add to favourites', () => void lib.togglePlaylistFavourite(p.id))}
           {action(<ListEnd size={18} />, 'Add to queue', () => { list.forEach((t) => usePlayer.getState().enqueue(t)); toast(`Added ${list.length} to the queue.`) }, { disabled: !list.length })}
           {action(<Plus size={18} />, 'Add songs', () => setAdding(true))}
+          {(missing > 0 || job?.running) && action(<RefreshCw size={18} />, job?.running ? 'Fetching missing songs…' : `Fetch missing songs (${missing})`, fetchNow)}
           {action(<ListMusic size={18} />, 'Edit description', () => setDescribe(true))}
           {action(<Pencil size={18} />, 'Rename', () => setRename(true))}
+          {coverOf(p) && action(<Crop size={18} />, 'Adjust cover', () => setCrop(true))}
           {action(<Trash2 size={18} />, 'Delete playlist', () => setDel(true), { danger: true })}
         </ul>
       </Modal>
+      <CropModal p={p} open={crop} onClose={() => setCrop(false)} />
       <Modal open={del} onClose={() => setDel(false)} title="Delete playlist?">
         <p className="mb-4 text-sm">“{p.name}” will be removed on all your devices. The songs stay in your library.</p>
         <div className="flex justify-end gap-2"><Button onClick={() => setDel(false)}>Keep</Button><Button variant="danger" onClick={async () => { await lib.deletePlaylist(p.id); toast('Playlist deleted.'); onBack() }}>Delete</Button></div>
       </Modal>
-      <Details p={p} toast={toast} />
+      <Details p={p} />
       {list.length ? <ul className="-ml-1.5">{list.map((t, i) => <TrackRow key={t.id} t={t} list={list} index={i} onMenu={(x) => onMenu(x, p)} extra={<span className="hidden gap-0.5 sm:flex"><button onClick={() => void lib.reorderPlaylist(p.id, i, i - 1)} disabled={i === 0} aria-label={`Move ${t.title} up`} className="rounded-full p-1.5 text-muted hover:bg-surface-2 disabled:opacity-30"><ArrowUp size={14} /></button><button onClick={() => void lib.reorderPlaylist(p.id, i, i + 1)} disabled={i === list.length - 1} aria-label={`Move ${t.title} down`} className="rounded-full p-1.5 text-muted hover:bg-surface-2 disabled:opacity-30"><ArrowDown size={14} /></button></span>} />)}</ul>
         : <Empty icon={<ListMusic />} title="This playlist is empty"><Button className="mt-1" onClick={() => setAdding(true)} icon={<Plus size={15} />}>Add songs</Button></Empty>}
       <Credits p={p} />
@@ -278,6 +317,8 @@ function PlaylistDetail({ p, tracks, onBack, onMenu, toast }: { p: Playlist; tra
 export default function Music() {
   const { tracks, playlists, loaded } = useLibrary(); const online = useOnline(); const notify = useApp((s) => s.notify)
   const [params, setParams] = useSearchParams(); const wanted = params.get('tab')
+  // covers are corrected in the background; browsing and playback never wait for it
+  useEffect(() => { if (loaded) void refreshArtwork().catch(() => 0) }, [loaded, playlists.length])
   const [tab, setTab] = useState<Tab>('library'); const [query, setQuery] = useState(''); const [filter, setFilter] = useState<lib.TrackFilter>('all')
   const [addYT, setAddYT] = useState(false); const [menu, setMenu] = useState<{ t: Track; pl?: Playlist } | null>(null); const [pick, setPick] = useState<Track | null>(null); const [renameT, setRenameT] = useState<Track | null>(null)
   const [openPl, setOpenPl] = useState<string | null>(null); const [newPl, setNewPl] = useState(false); const [pickPl, setPickPl] = useState<Playlist | null>(null)

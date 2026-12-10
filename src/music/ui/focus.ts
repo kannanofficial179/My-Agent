@@ -2,6 +2,8 @@
  * Where to put a square crop on a wide cover so the people stay in it. A light, on-device estimate: it looks for skin-coloured,
  * detailed areas (faces and hands), not a face-recognition model. Returns the CSS object-position (0 = left, 1 = right); 0.5 when unsure.
  */
+import { detectFaces, focalPoint, parseCascade, titleEnd, type Classify, type Focal } from '../faces'
+
 export function focusX(rgba: Uint8ClampedArray, w: number, h: number): number {
   if (w <= h) return 0.5
   const col = new Array<number>(w).fill(0)
@@ -22,22 +24,47 @@ export function focusX(rgba: Uint8ClampedArray, w: number, h: number): number {
   return good[Math.floor(good.length / 2)].left / (w - h)
 }
 
-const known = new Map<string, number>()
-export function findFocus(src: string): Promise<number> {
-  const had = known.get(src); if (had !== undefined) return Promise.resolve(had)
-  return new Promise((resolve) => {
-    const img = new Image(); img.crossOrigin = 'anonymous'
-    img.onerror = () => resolve(0.5)
-    img.onload = () => {
-      try {
-        const h = 90; const w = Math.max(1, Math.round((img.naturalWidth / img.naturalHeight) * h))
-        const c = document.createElement('canvas'); c.width = w; c.height = h
-        const g = c.getContext('2d', { willReadFrequently: true })!; g.drawImage(img, 0, 0, w, h)
-        const x = focusX(g.getImageData(0, 0, w, h).data, w, h); known.set(src, x); resolve(x)
-      } catch { resolve(0.5) }
-    }
-    img.src = src
-  })
+let faceData: Promise<Classify | null> | null = null
+const detector = () => (faceData ??= fetch(`${import.meta.env.BASE_URL}faces/facefinder.bin`)
+  .then(async (r) => (r.ok ? parseCascade(await r.arrayBuffer()) : null)).catch(() => null)
+  .then((c) => { if (!c) faceData = null; return c }))
+
+const CENTRE: Focal = { x: 0.5, y: 0.5 }
+const STORE = 'gm-art-focus3'
+const KEEP = 800
+const known = new Map<string, Focal>((() => { try { return JSON.parse(localStorage.getItem(STORE) ?? '[]') as [string, Focal][] } catch { return [] } })())
+const remember = (src: string, f: Focal) => {
+  known.set(src, f)
+  // web addresses only: a file's embedded cover is itself the "address" and far too long to store twice
+  try { localStorage.setItem(STORE, JSON.stringify([...known].filter(([k]) => k.startsWith('http')).slice(-KEEP))) } catch { /* full: it is only a saved calculation */ }
+}
+export const knownFocus = (src: string) => known.get(src)
+
+/** Looks at the picture itself. One at a time, so a screen full of covers doesn't freeze the app. */
+let queue: Promise<unknown> = Promise.resolve()
+export function findFocus(src: string): Promise<Focal> {
+  const had = known.get(src); if (had) return Promise.resolve(had)
+  const job = queue.then(() => known.get(src) ?? analyse(src))
+  queue = job.catch(() => {})
+  return job
+}
+async function analyse(src: string): Promise<Focal> {
+  const img = await new Promise<HTMLImageElement | null>((resolve) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onerror = () => resolve(null); i.onload = () => resolve(i); i.src = src })
+  if (!img?.naturalWidth) return CENTRE
+  try {
+    const w = Math.min(320, img.naturalWidth); const h = Math.max(1, Math.round((img.naturalHeight / img.naturalWidth) * w))
+    const c = document.createElement('canvas'); c.width = w; c.height = h
+    const g = c.getContext('2d', { willReadFrequently: true })!; g.drawImage(img, 0, 0, w, h)
+    const rgba = g.getImageData(0, 0, w, h).data
+    const classify = await detector()
+    const gray = new Uint8Array(w * h)
+    for (let i = 0; i < gray.length; i++) gray[i] = (2 * rgba[i * 4] + 7 * rgba[i * 4 + 1] + rgba[i * 4 + 2]) / 10
+    const faces = classify ? detectFaces(gray, w, h, classify) : []
+    const title = h > w ? titleEnd(rgba, w, h) : undefined               // posters: keep the title too
+    const found: Focal = faces.length || h > w ? focalPoint(faces, w, h, title) : { x: focusX(rgba, w, h), y: 0.5 }
+    if (classify) remember(src, found)                      // without the detector, look again another time
+    return found
+  } catch { return CENTRE }
 }
 
 /** Share of the height taken by the black cinema bar at the top (and the same at the bottom) of one 16:9 video frame. null = the frame is all dark. */

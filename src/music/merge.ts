@@ -28,7 +28,14 @@ const entryKey = (e: Entry) => `${e.page ?? ''}|${e.title.toLowerCase()}`
 /** A soundtrack's known songs: the union, and a playable source found on either device is kept. */
 function entries(mine: Entry[], theirs: Entry[]): Entry[] {
   const out = new Map(theirs.map((e) => [entryKey(e), e]))
-  for (const e of mine) { const t = out.get(entryKey(e)); out.set(entryKey(e), t ? { ...e, ...t, ...(t.trackId ? {} : e.trackId ? { trackId: e.trackId } : {}) } : e) }
+  for (const e of mine) {
+    const t = out.get(entryKey(e))
+    if (!t) { out.set(entryKey(e), e); continue }
+    const better = t.trackId ? t : e.trackId ? e : num(e.checkedAt) > num(t.checkedAt) ? e : t
+    const next: Entry = { ...e, ...t, ...(better.trackId ? { trackId: better.trackId } : {}) }
+    for (const k of ['status', 'reason', 'checkedAt']) if (better[k] === undefined) delete next[k]; else next[k] = better[k]
+    out.set(entryKey(e), next)
+  }
   return [...out.values()]
 }
 
@@ -46,6 +53,7 @@ export function merge3(base: Rec | undefined, mine: Rec, theirs: Rec): Rec {
     else if (t === undefined && !base) v = m
     else if (k === 'trackIds' || k === 'removed' || k === 'tags' || k === 'dismissed') v = list(b as string[] | undefined, (m ?? []) as string[], (t ?? []) as string[], preferMine)
     else if (k === 'expected') v = entries((m ?? []) as Entry[], (t ?? []) as Entry[])
+    else if (k === 'art') v = (m as { provider?: string } | undefined)?.provider ? ((t as { provider?: string } | undefined)?.provider && !preferMine ? t : m) : (t ?? m)   // a found cover beats none
     else if (k === 'playCount') v = base ? num(b) + Math.max(0, num(m) - num(b)) + Math.max(0, num(t) - num(b)) : Math.max(num(m), num(t))
     else if (k === 'lastPlayedAt' || k === 'updatedAt' || k === 'discoveredAt' || k === 'artAt') v = Math.max(num(m), num(t))
     else if (k === 'createdAt' || k === 'addedAt') v = Math.min(num(m) || Infinity, num(t) || Infinity)

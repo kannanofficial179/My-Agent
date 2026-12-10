@@ -79,7 +79,9 @@ export async function moviePlaylists() {
     if ((old && !old.auto) || (!old && dismissed.includes(collectionId('movie', page)))) continue                                              // yours: left exactly as it is
     const now = Date.now()
     const base: Playlist = old ?? { id: collectionId('movie', page), name: `${entries[0].movie} – Original Soundtrack`, trackIds: [], favourite: false, createdAt: now, updatedAt: now, kind: 'movie', entity: entries[0].movie, wiki: page, auto: true, composer: entries[0].composer, sourceUrl: entries[0].url, description: [entries[0].year, entries[0].composer && `Music: ${entries[0].composer}`].filter(Boolean).join(' · ') }
-    const next = withPlayable(base, entries)
+    // keep what a fetch already found or learned for this film
+    const was = new Map((old?.expected ?? []).map((e) => [songKeyOf(e.title), e]))
+    const next = withPlayable(base, entries.map((e) => { const k = was.get(songKeyOf(e.title)); return k ? { ...e, ...(e.trackId ? {} : { trackId: k.trackId, status: k.status, reason: k.reason, checkedAt: k.checkedAt }) } : e }))
     if (old && old.trackIds.join() === next.trackIds.join() && old.expected?.length === next.expected?.length) continue
     await lib.putPlaylist({ ...next, status: entries.every((e) => e.trackId) ? 'complete' : 'partial' })
   }
@@ -95,7 +97,7 @@ export async function findPlayable(movie: string, page: string): Promise<number>
     for (const e of p.expected!.filter((x) => x.page === page && !x.trackId)) {
       const key = songKeyOf(e.title)
       if (found.has(key)) continue
-      const v = videos.find((x) => isThatSong(x, e.title, movie, p.language))
+      const v = videos.find((x) => isThatSong(x, e.title, movie, p.language, e))
       if (v) found.set(key, (await keepTrack(toTrack(v, {}), { album: movie, composer: e.composer, lyricist: e.lyricist, artist: e.singers ?? e.composer, language: p.language })).id)
     }
   }
@@ -164,7 +166,7 @@ async function run({ delay = 1500, only, pageSize = PAGE_SIZE }: RunOptions) {
     const made = (await lib.listPlaylists()).find((p) => p.auto && p.kind === 'composer' && p.entity === c.name)
     if (made) {
       await lib.putPlaylist({ ...made, status: made.expected?.every((e) => e.trackId) ? 'complete' : 'partial' })
-      if (settings.musicArtwork !== false) await withArtwork(made)
+      await withArtwork(made)
     }
   }
   await moviePlaylists()

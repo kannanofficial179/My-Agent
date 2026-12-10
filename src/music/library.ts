@@ -1,3 +1,4 @@
+import { keepCover } from './cover'
 import { getDb } from '@/db/db'
 import type { PlayEvent, Playlist, Track } from '@/db/types'
 import { newId } from '@/lib/game'
@@ -139,7 +140,7 @@ export async function clearHistory() {
 // ------------------------------------------------------------ playlists
 export async function listPlaylists(): Promise<Playlist[]> { return (await (await getDb()).getAll('playlists')).sort((a, b) => Number(b.favourite) - Number(a.favourite) || b.updatedAt - a.updatedAt) }
 export async function getPlaylist(id: string) { return (await getDb()).get('playlists', id) }
-export async function putPlaylist(p: Playlist) { await (await getDb()).put('playlists', p); changed() }
+export async function putPlaylist(p: Playlist) { const db = await getDb(); await db.put('playlists', keepCover(p, await db.get('playlists', p.id))); changed() }
 export async function createPlaylist(name: string, trackIds: string[] = []): Promise<AddResult<Playlist>> {
   const n = name.trim(); if (!n) return { ok: false, error: 'A playlist needs a name.' }
   const existing = (await listPlaylists()).find((p) => norm(p.name) === norm(n)); if (existing) return { ok: true, value: existing, duplicate: true }

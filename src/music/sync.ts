@@ -10,6 +10,7 @@ import { DEFAULT_SETTINGS, type Playlist, type Settings, type Track } from '@/db
 import { newId } from '@/lib/game'
 import { useApp } from '@/store/app'
 import { canon, resolve, type Rec } from './merge'
+import { keepCover } from './cover'
 import { notifyLibrary } from './library'
 
 export interface CloudDoc { id: string; v: number; at: number; json: string | null }
@@ -107,7 +108,7 @@ async function applyLocal(id: string, json: string | null, map: Local) {
     if (!rec) { await main.delete('playlists', pid); return }
     const p = rec as unknown as Playlist
     const here = (ref: string) => map.idOf.get(ref) ?? ref
-    await main.put('playlists', { ...p, id: pid, trackIds: (p.trackIds ?? []).map(here), ...(p.removed ? { removed: p.removed.map(here) } : {}), ...(p.expected ? { expected: p.expected.map((e) => (e.trackId ? { ...e, trackId: here(e.trackId) } : e)) } : {}) })
+    await main.put('playlists', keepCover({ ...p, id: pid, trackIds: (p.trackIds ?? []).map(here), ...(p.removed ? { removed: p.removed.map(here) } : {}), ...(p.expected ? { expected: p.expected.map((e) => (e.trackId ? { ...e, trackId: here(e.trackId) } : e)) } : {}) }, await main.get('playlists', pid)))
   }
 }
 

@@ -10,6 +10,7 @@ import { YT_HOST_ID } from '../backends'
 import { findBars } from './focus'
 import { RadioStatus, StreamStatus } from './StreamStatus'
 import { Artwork, SeekBar, TrackMeta, fmt } from './parts'
+import { posterIn, usePosters } from '../posters'
 
 /** Where the (always visible) YouTube player should sit while the full-screen player is open. */
 const useSlot = create<{ rect: { top: number; left: number; width: number; height: number } | null; set: (r: { top: number; left: number; width: number; height: number } | null) => void }>((set) => ({ rect: null, set: (rect) => set({ rect }) }))
@@ -289,6 +290,7 @@ function NowPlaying() {
   const s = usePlayer(); const cur = s.queue[s.index]; const [menu, setMenu] = useState(false); const theatre = useTheatre()
   const slotRef = useRef<HTMLDivElement>(null); const setSlot = useSlot((x) => x.set)
   const [drag, setDrag] = useState<number | null>(null)
+  const poster = usePosters((m) => posterIn(m, cur))
   const isYT = cur?.kind === 'youtube'; const showVideo = s.showVideo
   useEffect(() => {
     if (!isYT || !showVideo) { setSlot(null); return }
@@ -301,7 +303,7 @@ function NowPlaying() {
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { if (menu) setMenu(false); else s.setFullscreen(false) } }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [s, menu])
   if (!cur) return null
   const fav = async () => { const n = await toggleFavourite(cur.id); if (n) usePlayer.getState().patchTrack(n) }
-  const cover = cur.artwork ?? (cur.ytVideoId ? `https://i.ytimg.com/vi/${cur.ytVideoId}/mqdefault.jpg` : undefined)
+  const cover = poster ?? cur.artwork ?? (cur.ytVideoId ? `https://i.ytimg.com/vi/${cur.ytVideoId}/mqdefault.jpg` : undefined)
   const pos = drag ?? s.position; const frac = s.duration > 0 ? Math.min(1, pos / s.duration) : 0
   const glass = 'grid place-items-center rounded-full bg-white/20 text-white backdrop-blur-xl transition active:scale-95'
   return (
@@ -313,7 +315,7 @@ function NowPlaying() {
 
         <div className="mt-2 flex flex-1 items-center justify-center">
           {isYT && showVideo ? <div ref={slotRef} className="w-full rounded-2xl bg-black/30" style={{ aspectRatio: String(videoShape(slotBar)) }} aria-hidden />
-            : <motion.div animate={{ scale: s.status === 'playing' ? 1 : 0.96 }} transition={{ type: 'spring', stiffness: 220, damping: 22 }} className="w-full max-w-[min(100%,54dvh)] drop-shadow-[0_24px_40px_rgba(0,0,0,.35)]"><Artwork hd track={cur} className="aspect-square w-full" rounded="rounded-[14px]" /></motion.div>}
+            : <motion.div animate={{ scale: s.status === 'playing' ? 1 : 0.96 }} transition={{ type: 'spring', stiffness: 220, damping: 22 }} className="w-full max-w-[min(100%,max(9rem,calc(100dvh-24rem)))] drop-shadow-[0_24px_40px_rgba(0,0,0,.35)]"><Artwork hd track={cur} className="aspect-square w-full" rounded="rounded-[14px]" /></motion.div>}
         </div>
 
         <div className="mt-6 flex items-center justify-between gap-3">

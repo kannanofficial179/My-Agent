@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import { Play, Settings2 } from 'lucide-react'
+import { Film as Film_, Play, Settings2, UserRound } from 'lucide-react'
 import type { Playlist, Track } from '@/db/types'
 import { Button, Modal, cx } from '@/components/ui'
 import { useApp } from '@/store/app'
 import type { Settings } from '@/db/types'
+import { coverOf } from '../artwork'
+import { SmartMusicArtwork } from './SmartMusicArtwork'
 import { curate, stopCuration, useCurator } from '../curator'
+import { useMissing, whyMissing } from '../missing'
 import * as c from '../collections'
 import { recentlyAdded, recentlyPlayed } from '../library'
 import { classifyMood, modeLabel, trackLanguage } from '../mood'
@@ -14,15 +17,14 @@ import { findFilms, type Film } from '../soundtrack'
 import { Artwork } from './parts'
 import { CollectionCard, Grid, Group } from './kit'
 
-/** The saved cover if it loads, else a collage of the songs' own pictures. Always a square. */
+/** Always a square. Film and artist collections show their verified picture or a titled cover, never a song's thumbnail. */
 export function Cover({ p, list }: { p?: Playlist; list: Track[] }) {
-  const [broken, setBroken] = useState(false)
+  const art = p ? coverOf(p) : undefined
   const box = 'aspect-square w-full'
-  if (p?.art && !broken) {
-    // a song thumbnail is cut to a square around its subject; a portrait photo keeps the face
-    const video = /ytimg\.com\/vi\/([^/]+)\//.exec(p.art.url)?.[1]
-    if (video) return <Artwork track={{ title: p.name, kind: 'youtube', ytVideoId: video }} className={box} rounded="rounded-xl" />
-    return <img src={p.art.url} alt="" loading="lazy" onError={() => setBroken(true)} className={cx(box, 'rounded-xl object-cover object-[50%_20%]')} />
+  if (p?.kind) {
+    const Icon = p.kind === 'movie' ? Film_ : UserRound
+    const named = <div className={cx(box, 'flex flex-col items-center justify-center gap-2 overflow-hidden rounded-xl bg-surface-2 p-2 text-center')}><Icon size={22} className="shrink-0 text-accent" aria-hidden /><span className="line-clamp-3 break-words text-[13px] font-semibold leading-tight">{p.entity ?? p.name}</span></div>
+    return art ? <SmartMusicArtwork url={art.url} focal={art.focal} fallback={named} className={cx(box, 'rounded-xl bg-surface-2')} /> : named
   }
   const four = list.slice(0, 4)
   if (!four.length) return <Artwork track={{ title: p?.name ?? 'Playlist', kind: 'local' }} className={box} rounded="rounded-xl" />
@@ -152,27 +154,22 @@ export function Discovery() {
 }
 
 /** On a playlist's page: what the soundtrack has that you can't play yet, and where the information came from. */
-export function Details({ p, toast }: { p: Playlist; toast: (m: string) => void }) {
-  const [busy, setBusy] = useState(false); const [find_, setFind] = useState(''); const [decade, setDecade] = useState(0); const [shown, setShown] = useState(30)
+export function Details({ p }: { p: Playlist }) {
+  const job = useMissing((x) => x.jobs[p.id])
+  const [find_, setFind] = useState(''); const [decade, setDecade] = useState(0); const [shown, setShown] = useState(30)
   const all = c.missingOf(p)
   const decades = [...new Set(all.map((e) => (e.year ? Math.floor(e.year / 10) * 10 : 0)).filter(Boolean))].sort()
   const missing = all.filter((e) => (!decade || (e.year && Math.floor(e.year / 10) * 10 === decade)) && `${e.title} ${e.movie ?? ''} ${e.singers ?? ''}`.toLowerCase().includes(find_.toLowerCase()))
   const running = useCurator((x) => x.running)
-  const find = async () => {
-    setBusy(true)
-    const r = await c.addMissing(p.id)
-    setBusy(false)
-    if (r) toast(`${r.added.length ? `Added ${r.added.length}.` : 'Nothing added.'}${r.notFound.length ? ` ${r.notFound.length} not found. ${r.reason ?? ''}` : ''}`)
-  }
   return (
     <>
       {p.auto && p.kind === 'composer' && <div className="mb-3 flex items-center gap-2 text-[13px] text-muted"><span>{p.status === 'complete' ? 'Complete for this source.' : running ? 'More is being fetched.' : 'Partly discovered.'}</span><Button size="sm" disabled={running} onClick={() => void curate({ only: p.entity })}>Refresh</Button></div>}
+      {job && <p role="status" className="card mb-3 !px-3 !py-2 text-[13px] text-muted">{job.running ? `${job.message} ${job.added} found${job.failed ? `, ${job.failed} not found` : ''}, ${job.total - job.checked} to go${job.current ? ` · ${job.current}` : ''}` : job.message}</p>}
       {all.length > 0 && (
         <details className="card mb-4 !px-3 !py-1">
           <summary className="m-button flex min-h-[44px] cursor-pointer items-center justify-between gap-2">Not available yet ({all.length})<span className="m-label">Show</span></summary>
-          {!p.auto && <Button size="sm" className="mb-2" onClick={() => void find()} disabled={busy}>{busy ? 'Searching…' : 'Find and add'}</Button>}
           {all.length > 8 && <div className="mb-2 flex gap-2"><input type="search" aria-label="Filter by song, movie or singer" placeholder="Song, movie or singer" value={find_} onChange={(e) => setFind(e.target.value)} className="h-10 min-w-0 flex-1 rounded-full border border-line bg-bg px-3 text-[14px]" />{decades.length > 1 && <select aria-label="Decade" value={decade} onChange={(e) => setDecade(Number(e.target.value))} className="h-10 rounded-full border border-line bg-bg px-3 text-sm"><option value={0}>All years</option>{decades.map((d) => <option key={d} value={d}>{d}s</option>)}</select>}</div>}
-          <ul aria-label="Missing songs" className="text-[13px] text-muted">{missing.slice(0, shown).map((m) => <li key={`${m.page}${m.title}`} className="truncate py-0.5">{m.title}{m.movie ? ` · ${m.movie}` : ''}{m.singers ? ` — ${m.singers}` : ''}</li>)}</ul>
+          <ul aria-label="Missing songs" className="text-[13px] text-muted">{missing.slice(0, shown).map((m) => <li key={`${m.page}${m.title}`} className="min-w-0 py-1"><span className="block truncate text-ink">{m.title}</span><span className="m-label block truncate">{[m.movie, m.singers].filter(Boolean).join(' · ')}{m.movie || m.singers ? ' · ' : ''}{whyMissing(p, m)}</span></li>)}</ul>
           {missing.length > shown && <button onClick={() => setShown(shown + 100)} className="mt-1 text-[13px] font-medium text-accent">Show more ({missing.length - shown})</button>}
           <div className="h-2" />
         </details>
@@ -183,11 +180,12 @@ export function Details({ p, toast }: { p: Playlist; toast: (m: string) => void 
 
 /** Where a playlist's information and picture came from. */
 export function Credits({ p }: { p: Playlist }) {
-  if (!p.sourceUrl && !p.art) return null
+  const art = coverOf(p)
+  if (!p.sourceUrl && !art) return null
   return (
     <p className="m-label mt-4">
-        {p.sourceUrl && <>Track list: <a href={p.sourceUrl} target="_blank" rel="noreferrer" className="underline">Wikipedia</a> (CC BY-SA). </>}
-        {p.art && <>Cover: <a href={p.art.source} target="_blank" rel="noreferrer" className="underline">{p.art.license ? `${p.art.credit ?? 'Wikimedia Commons'}, ${p.art.license}` : 'YouTube thumbnail'}</a></>}
+        {p.sourceUrl && <>Track names: <a href={p.sourceUrl} target="_blank" rel="noreferrer" className="underline">Wikipedia</a> (CC BY-SA). Playback: YouTube. </>}
+        {art && <>Cover: <a href={art.source} target="_blank" rel="noreferrer" className="underline">{art.provider === 'tmdb' ? 'TMDB' : `${art.credit ?? 'Wikimedia Commons'}, ${art.license}`}</a>{art.provider === 'tmdb' && '. This product uses the TMDB API but is not endorsed or certified by TMDB.'}</>}
     </p>
   )
 }

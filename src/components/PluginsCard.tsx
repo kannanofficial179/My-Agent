@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Mail, Copy, Check, CloudSun, Coins, CalendarDays } from 'lucide-react'
 import { Badge, Button } from '@/components/ui'
-import { DCS, connect, disconnect, fetchUnread, isConnected, loadZoho, patchZoho, redirectUri, ZohoError, type ZohoConfig, type ZohoDc } from '@/plugins/zoho'
+import { DCS, connect, disconnect, fetchUnread, isConnected, lastingClient, loadZoho, patchZoho, redirectUri, ZohoError, type ZohoConfig, type ZohoDc } from '@/plugins/zoho'
 import { googleConnect, googleConnected, googleDisconnect, googleRedirect, loadGoogle, patchGoogle, fetchGmailUnread, GoogleError, type GoogleConfig } from '@/plugins/google'
 import { fetchWeather, loadSimple, patchSimple, PluginError } from '@/plugins/keyless'
 
@@ -30,18 +30,25 @@ function ZohoRow() {
   const [c, setC] = useState<ZohoConfig>(loadZoho()); const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false)
   const refresh = () => setC(loadZoho()); useStorageSync(refresh)
   const patch = (p: Partial<ZohoConfig>) => setC(patchZoho(p)); const connected = isConnected(c)
+  // whether this address has the Zoho keys on its server: it decides which Zoho client is used, and so what Zoho must have registered
+  const [server, setServer] = useState<string | null | undefined>(undefined)
+  useEffect(() => { let live = true; void lastingClient().then((id) => { if (live) setServer(id) }); return () => { live = false } }, [])
   const test = async () => { setBusy(true); setMsg(''); try { const r = await fetchUnread(3); setMsg(r.items.length ? `Connected${r.email ? ` as ${r.email}` : ''}. Latest unread: ${r.items.map((m) => m.subject).join(' · ')}` : `Connected${r.email ? ` as ${r.email}` : ''}. No unread mail.`); refresh() } catch (e) { setMsg(e instanceof ZohoError ? e.message : 'Could not reach Zoho Mail.') } setBusy(false) }
   return (
     <Shell icon={<Mail size={18} />} name="Zoho Mail" desc="Ask “any new mails?” — read-only." enabled={c.enabled} onToggle={(v) => patch({ enabled: v })}>
       <Badge>{connected ? `Connected${c.email ? ` · ${c.email}` : ''}` : c.token ? 'Sign-in expired' : 'Not connected'}</Badge>
       <label className="block font-medium">Zoho data centre<select value={c.dc} onChange={(e) => patch({ dc: e.target.value as ZohoDc })} className={field}>{DCS.map((d) => <option key={d.value} value={d.value}>{d.label}</option>)}</select></label>
-      <label className="block font-medium">Client ID<input value={c.clientId} onChange={(e) => patch({ clientId: e.target.value.trim() })} placeholder="1000.XXXXXXXXXXXXXXXX" autoCapitalize="off" spellCheck={false} className={field} /></label>
-      <div className="rounded-xl bg-bg p-3 text-[12.5px] text-muted"><b className="text-ink">One-time setup</b>
-        <ol className="mt-1 list-decimal space-y-0.5 pl-4"><li>Zoho API Console (api-console.zoho.{c.dc}) → <b>Add Client</b> → <b>Client-based Applications</b>.</li><li>Set the <b>Authorized Redirect URI</b> to the address below.</li><li>Paste the Client ID, tap Connect and allow read access.</li></ol><Copyable text={redirectUri()} /></div>
+      {server === null && <label className="block font-medium">Client ID<input value={c.clientId} onChange={(e) => patch({ clientId: e.target.value.trim() })} placeholder="1000.XXXXXXXXXXXXXXXX" autoCapitalize="off" spellCheck={false} className={field} /></label>}
+      <div className="rounded-xl bg-bg p-3 text-[12.5px] text-muted"><b className="text-ink">{server ? 'Long-lasting sign-in is set up here' : 'One-time setup'}</b>
+        {server
+          ? <p className="mt-1">This address uses your server’s Zoho client (ID ending <b className="text-ink">{server.slice(-6)}</b>). In api-console.zoho.{c.dc}, open that client and add the address below, exactly, to <b>Authorized Redirect URIs</b>. Zoho shows “Invalid Redirect Uri” until it is there.</p>
+          : <ol className="mt-1 list-decimal space-y-0.5 pl-4"><li>Zoho API Console (api-console.zoho.{c.dc}) → <b>Add Client</b> → <b>Client-based Applications</b>.</li><li>Set the <b>Authorized Redirect URI</b> to the address below, exactly. Zoho shows “Invalid Redirect Uri” if it differs.</li><li>Paste the Client ID, tap Connect and allow read access.</li></ol>}
+        <Copyable text={redirectUri()} />
+        <p className="mt-1">Each address you open Hobbay from (live site, localhost) needs its own entry.</p></div>
       <div className="flex flex-wrap gap-2"><Button variant="primary" onClick={async () => { setMsg('Opening Zoho sign-in…'); const r = await connect(); if (!r.ok) setMsg(r.error) }}>{connected ? 'Reconnect' : 'Connect'}</Button>
         {connected && <Button onClick={() => void test()} disabled={busy}>{busy ? 'Checking…' : 'Check new mail'}</Button>}{c.token && <Button variant="ghost" onClick={() => { disconnect(); refresh(); setMsg('Disconnected.') }}>Disconnect</Button>}</div>
       {msg && <p role="status">{msg}</p>}
-      <p className="text-[11.5px] text-muted">{c.refreshToken ? 'Read-only. This sign-in renews itself and stays until you disconnect.' : 'Read-only. Without long-lasting sign-in set up on the server (ZOHO_CLIENT_ID and ZOHO_CLIENT_SECRET in Vercel, from a “Server-based” Zoho client), Zoho ends the sign-in after about an hour.'} Tokens stay on this device.</p>
+      <p className="text-[11.5px] text-muted">{c.refreshToken || server ? 'Read-only. This sign-in renews itself and stays until you disconnect.' : 'Read-only. Long-lasting sign-in is not set up at this address (ZOHO_CLIENT_ID and ZOHO_CLIENT_SECRET from a “Server-based” Zoho client), so Zoho ends the sign-in after about an hour.'} Tokens stay on this device.</p>
     </Shell>
   )
 }

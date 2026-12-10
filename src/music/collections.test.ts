@@ -120,8 +120,8 @@ describe('composer collections', () => {
     expect((await lib.getTrack(p.trackIds[0]))?.title).toMatch(/Vaseegara/)
     await say('add more songs'); p = await playlist()
     expect(p.trackIds).toHaveLength(1); expect(await lib.listPlaylists()).toHaveLength(1)
-    // the cover falls back to the song's own picture when no free image exists
-    expect(p.art?.url).toContain('i.ytimg.com'); expect(p.art?.license).toBeUndefined()
+    // with no free portrait there is no picture: a song's thumbnail never stands in
+    expect(p.art).toBeUndefined()
   })
   it('keeps singers and composers apart for saved songs', () => {
     const t = { id: '1', kind: 'local' as const, title: 'x', artist: 'Sid Sriram', composer: 'D. Imman', addedAt: 0, favourite: false, playCount: 0 }

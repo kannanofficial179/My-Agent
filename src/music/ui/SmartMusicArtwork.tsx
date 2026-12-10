@@ -1,0 +1,32 @@
+import { useEffect, useState, type ReactNode } from 'react'
+import { cx } from '@/components/ui'
+import { imageSrc } from '../posters'
+import { findFocus, knownFocus } from './focus'
+import type { Focal } from '../faces'
+
+/** Where to place the square cut: your own setting, else what the picture shows (faces first), else the middle. */
+export function useFocal(src: string | null | undefined, own?: Focal): Focal {
+  const [found, setFound] = useState<Focal>(() => (src && knownFocus(src)) || { x: 0.5, y: 0.5 })
+  useEffect(() => {
+    if (!src || own) return
+    let live = true
+    setFound(knownFocus(src) ?? { x: 0.5, y: 0.5 })
+    void findFocus(src).then((f) => { if (live) setFound(f) })
+    return () => { live = false }
+  }, [src, own])
+  return own ?? found
+}
+export const position = (f: Focal) => `${Math.round(f.x * 100)}% ${Math.round(f.y * 100)}%`
+
+/**
+ * A saved picture filling a square space. The original is never altered: it is only positioned. If the saveable copy
+ * won't load, the plain address is tried; only then the stand-in shows, and it is tried again when back online.
+ */
+export function SmartMusicArtwork({ url, className, focal, fallback = null }: { url: string; className: string; focal?: Focal; fallback?: ReactNode }) {
+  const [step, setStep] = useState(0); const [ready, setReady] = useState(false)
+  useEffect(() => { setStep(0); setReady(false); const again = () => setStep(0); window.addEventListener('online', again); return () => window.removeEventListener('online', again) }, [url])
+  const at = useFocal(imageSrc(url), focal)
+  if (step > 1) return <>{fallback}</>
+  return <img key={step} src={step ? url : imageSrc(url)} crossOrigin={step ? undefined : 'anonymous'} alt="" width={500} height={500} loading="lazy" decoding="async" draggable={false}
+    onLoad={() => setReady(true)} onError={() => setStep(step + 1)} style={{ objectPosition: position(at) }} className={cx(className, 'aspect-square object-cover transition-opacity duration-300', ready ? 'opacity-100' : 'opacity-0')} />
+}

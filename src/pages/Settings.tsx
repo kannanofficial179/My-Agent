@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { SYNC_DB, closeSyncNotes } from '@/music/sync'
 import { useSearchParams, useNavigate, Link } from 'react-router-dom'
-import { Clapperboard, ChevronRight, ChevronLeft, Plug, Palette, Bell, UserRound, Bot, Brain, Gamepad2, Info, Download, Upload, Database, ShieldCheck, Trash2, FileText, AlertTriangle, Volume2 } from 'lucide-react'
+import { Clapperboard, ChevronRight, ChevronLeft, Plug, Palette, Bell, UserRound, Bot, Brain, Gamepad2, Info, Download, Upload, Database, ShieldCheck, Trash2, FileText, AlertTriangle, Volume2, Gauge } from 'lucide-react'
 import { GameSettings } from '@/components/GameSettings'
 import { PASettings } from '@/components/PASettings'
 import { DisplayModeSetting } from '@/components/DisplayMode'
@@ -24,6 +24,8 @@ import type { Settings as S } from '@/db/types'
 import { AssistantSettings } from '@/agent/ui/AssistantSettings'
 import { BoboSettings } from '@/voice/BoboUi'
 import { MemorySettings } from '@/components/MemorySettings'
+import { ApiUsage } from '@/components/ApiUsage'
+import { StorageUsage } from '@/components/StorageUsage'
 import { StreamingSettings } from '@/streaming/StreamingSettings'
 
 function Toggle({ label, desc, value, onChange }: { label: string; desc?: string; value: boolean; onChange: (v: boolean) => void }) {
@@ -46,7 +48,8 @@ const SECTIONS = [
   { id: 'assistant', label: 'Assistant', hint: 'Reminders, voice, replies', icon: Bot },
   { id: 'games', label: 'Games', hint: 'Show, hide, reset', icon: Gamepad2 },
   { id: 'memory', label: 'Memory', hint: 'What Bobo remembers', icon: Brain },
-  { id: 'data', label: 'Your data', hint: 'Backup, restore, delete', icon: Database },
+  { id: 'usage', label: 'API usage', hint: 'Limits and calls used today', icon: Gauge },
+  { id: 'data', label: 'Your data', hint: 'Storage, backup, restore, delete', icon: Database },
   { id: 'about', label: 'Updates & about', hint: 'Version and licences', icon: Info },
 ] as const
 
@@ -101,8 +104,10 @@ export default function Settings() {
         <Link to="/settings" replace onClick={(e) => { if (((window.history.state as { idx?: number } | null)?.idx ?? 0) > 0) { e.preventDefault(); navigate(-1) } }} className="inline-flex items-center gap-1 text-[14px] font-medium text-accent"><ChevronLeft size={17} />All settings</Link>
         {open.id === 'modules' && <StreamingSettings />}
         {open.id === 'memory' && <MemorySettings />}
+        {open.id === 'usage' && <ApiUsage />}
         {open.id === 'plugins' && <PluginCenter />}
         {open.id === 'play' && <StreamingCard />}
+        {open.id === 'data' && <StorageUsage />}
         {open.id === 'data' && <MusicDiagnostics />}
         {open.id === 'appearance' && (
         <Card className="divide-y divide-line">

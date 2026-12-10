@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { Playlist } from '@/db/types'
 import * as c from '@/music/collections'
 import * as lib from '@/music/library'
+import { fetchMissing, fetchable } from '@/music/missing'
 import { nameKey } from '@/music/catalogue'
 import { useApp } from '@/store/app'
 import { MODE_LIST, type Mode } from '@/music/mood'
@@ -28,7 +29,7 @@ async function playIds(ids: string[]) {
 
 /** After showing a soundtrack: offer to find what is missing, unless that was already turned down. */
 async function offerMissing(p: Playlist): Promise<string> {
-  const missing = c.missingOf(p)
+  const missing = fetchable(p)
   if (!missing.length || p.declined === c.declinedKey(p)) return ''
   const question = `Should I search for the remaining ${missing.length} and add ${missing.length === 1 ? 'it' : 'them'}?`
   await patchContext({ offer: { action: 'addMissingTracks', params: { id: p.id }, text: question, otherwise: { action: 'declineMissingTracks', params: { id: p.id } } } })
@@ -55,8 +56,8 @@ async function show(film: Film, play: boolean, ticket: number): Promise<ActionRe
 
 async function describe(p: Playlist, playing = ''): Promise<ActionResult> {
   // "Auto-add" is your standing yes; otherwise ask before changing the playlist
-  if (useApp.getState().settings.musicAutoAdd && c.webFetch() && c.missingOf(p).length) {
-    const r = await c.addMissing(p.id)
+  if (useApp.getState().settings.musicAutoAdd && c.webFetch() && fetchable(p).length) {
+    const r = await fetchMissing(p.id)
     if (r) p = r.playlist
     return ok(`${p.name}: ${c.summary(p)}.${playing}${r?.added.length ? ` Added ${r.added.length} automatically.` : ''}`, { card: card(p, await listing(p, 3)), data: { id: p.id } })
   }
@@ -104,15 +105,20 @@ export const createArtistPlaylist = defineAction({
 })
 
 export const addMissingTracks = defineAction({
-  name: 'addMissingTracks', group: 'music', risk: 'low', description: 'Search for a soundtrack playlist’s missing songs and add the playable ones.',
+  name: 'addMissingTracks', group: 'music', risk: 'low', description: 'Search again for a soundtrack playlist’s missing songs and add the verified, playable ones.',
   schema: z.object({ id: z.string() }),
   async run(p) {
-    const r = await c.addMissing(p.id)
+    const r = await fetchMissing(p.id)
     if (!r) return fail('That playlist has no soundtrack list to complete.')
     await remember(r.playlist.id)
-    const left = r.notFound.length ? ` I couldn’t add ${r.notFound.map((x) => `“${x}”`).join(', ')}: ${r.reason ?? 'no playable upload that matches both the song and the film.'}` : ''
-    if (!r.added.length && !r.notFound.length) return ok(`“${r.playlist.name}” is already complete.`)
-    const text = `${r.added.length ? `Added ${r.added.map((x) => `“${x}”`).join(', ')}.` : 'I added nothing.'}${left} Now ${c.summary(r.playlist)}.`
+    if (!r.total) return ok(`“${r.playlist.name}” has nothing left to fetch. Now ${c.summary(r.playlist)}.`)
+    const quote = (list: string[]) => list.map((x) => `“${x}”`).join(', ')
+    const left = r.notFound.length ? ` I couldn’t add ${r.reason ? `${quote(r.notFound.map((x) => x.title))}: ${r.reason}` : `${r.notFound.map((x) => `“${x.title}” (${x.reason})`).join(', ')}.`}` : ''
+    const text = `${r.added.length ? `Added ${quote(r.added)}.` : 'I added nothing.'}${left} Now ${c.summary(r.playlist)}.`
+    if (!c.webFetch() && r.notFound.length) {
+      await patchContext({ offer: { action: 'enableMusicFetch', params: { action: 'addMissingTracks', params: { id: p.id } }, text: 'Turn on Web Fetch?' } })
+      return ok(`${text} Turn on Web Fetch?`)
+    }
     return r.added.length ? ok(text, { card: card(r.playlist, await listing(r.playlist)) }) : fail(text)
   },
 })
@@ -124,10 +130,10 @@ export const declineMissingTracks = defineAction({
 
 export const enableMusicFetch = defineAction({
   name: 'enableMusicFetch', group: 'music', risk: 'low', description: 'Switch Web Fetch on and carry on with the music request.',
-  schema: z.object({ action: z.enum(['showSoundtrack', 'createArtistPlaylist']), params: z.record(z.string(), z.unknown()) }),
+  schema: z.object({ action: z.enum(['showSoundtrack', 'createArtistPlaylist', 'addMissingTracks']), params: z.record(z.string(), z.unknown()) }),
   async run(p) {
     await useApp.getState().patchSettings({ agentAutoFetch: true })
-    const next = p.action === 'showSoundtrack' ? showSoundtrack : createArtistPlaylist
+    const next = p.action === 'showSoundtrack' ? showSoundtrack : p.action === 'addMissingTracks' ? addMissingTracks : createArtistPlaylist
     const r = await next.run(next.schema.parse(p.params) as never)
     return { ...r, message: `Web Fetch is on. ${r.message}` }
   },

@@ -3,6 +3,7 @@ import type { Track } from '@/db/types'
 import { createLocalBackend, createYouTubeBackend, type Backend, type BackendFactory, type Handlers } from './backends'
 import { checkNetwork, useNetwork } from '@/lib/network'
 import { getTrack, logPlay } from './library'
+import { posterOf } from './posters'
 
 export type Repeat = 'off' | 'all' | 'one'
 export type Status = 'idle' | 'loading' | 'playing' | 'paused' | 'error'
@@ -367,7 +368,8 @@ export async function restoreQueue() {
 }
 
 // ------------------------------------------------------------ MediaSession (lock-screen / notification controls)
-const art = (t: Track): MediaImage[] => t.artwork ? [{ src: t.artwork, sizes: '512x512' }]
+const art = (t: Track): MediaImage[] => posterOf(t) ? [{ src: posterOf(t)!, sizes: '500x750' }]
+  : t.artwork ? [{ src: t.artwork, sizes: '512x512' }]
   : t.ytVideoId ? [{ src: `https://i.ytimg.com/vi/${t.ytVideoId}/hqdefault.jpg`, sizes: '480x360', type: 'image/jpeg' }, { src: `https://i.ytimg.com/vi/${t.ytVideoId}/mqdefault.jpg`, sizes: '320x180', type: 'image/jpeg' }]
   : [{ src: `${import.meta.env.BASE_URL}icon-512.png`, sizes: '512x512', type: 'image/png' }]
 // Keep the lock-screen card, the keep-alive track and play/pause state in step with the player.
