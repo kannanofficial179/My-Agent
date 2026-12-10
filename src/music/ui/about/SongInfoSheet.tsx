@@ -120,10 +120,11 @@ function Sheet({ t, onClose }: { t: Track; onClose: () => void }) {
   return (
     // The dimming and the glass are siblings: glass inside a blurred or fading parent can't blur the player behind it.
     <motion.div className="fixed inset-0 z-[93] flex items-end justify-center sm:items-center sm:p-6" exit={{ y: 0 }}>
-      <motion.div aria-hidden onClick={onClose} className="absolute inset-0 bg-black/25 backdrop-blur-[3px]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: still ? 0 : 0.22 }} />
+      <motion.div aria-hidden onClick={onClose} className="absolute inset-0 bg-black/20" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: still ? 0 : 0.22 }} />
       <motion.div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={heading}
         initial={still ? false : { y: '100%' }} animate={{ y: 0 }} exit={still ? { opacity: 0 } : { y: '105%' }} transition={still ? { duration: 0 } : { type: 'spring', stiffness: 300, damping: 34 }}
-        className="relative flex h-[92dvh] max-h-[calc(100dvh-env(safe-area-inset-top)-8px)] w-full max-w-[34rem] flex-col overflow-hidden rounded-t-[34px] border border-white/45 bg-[linear-gradient(180deg,color-mix(in_srgb,var(--bg)_80%,transparent),color-mix(in_srgb,var(--bg)_68%,transparent))] text-ink shadow-[0_-18px_50px_-24px_rgba(0,0,0,.4),inset_0_1px_0_rgba(255,255,255,.7)] outline-none backdrop-blur-[44px] backdrop-saturate-[1.8] [[data-theme=dark]_&]:border-white/10 supports-[not_(backdrop-filter:blur(1px))]:bg-bg sm:h-[min(84dvh,48rem)] sm:rounded-[34px]">
+        // see-through frosted glass: a light warm tint, so the picture behind stays visible as soft shapes, with white text
+        className="relative flex h-[92dvh] max-h-[calc(100dvh-env(safe-area-inset-top)-8px)] w-full max-w-[34rem] flex-col overflow-hidden rounded-t-[34px] border border-white/20 bg-[rgb(112_102_86/0.38)] text-ink shadow-[0_-18px_50px_-24px_rgba(0,0,0,.45),inset_0_1px_0_rgba(255,255,255,.28)] outline-none backdrop-blur-[26px] backdrop-saturate-[1.5] [--accent:#f0dcae] [--ink:#ffffff] [--line:rgb(255_255_255/0.16)] [--muted:rgb(255_255_255/0.74)] supports-[not_(backdrop-filter:blur(1px))]:bg-[rgb(62_56_48/0.96)] sm:h-[min(84dvh,48rem)] sm:rounded-[34px]">
         <span aria-hidden className="mx-auto mt-2.5 h-[5px] w-9 shrink-0 rounded-full bg-ink/15 sm:hidden" />
         <header className="flex items-center gap-2 px-3 py-1.5">
           {depth > 1 ? <button onClick={back} aria-label="Back" className={icon}><ChevronLeft size={21} /></button> : <span className="w-11 shrink-0" />}
