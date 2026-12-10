@@ -16,12 +16,14 @@ export const ARTISTS: Artist[] = [
   a('Devi Sri Prasad', 'composer', 'devi\\s*sri\\s*prasad|dsp'),
   a('Thaman', 'composer', 'thaman'),
   a('Vidyasagar', 'composer', 'vidya\\s*sagar'),
+  a('Deva', 'composer', 'deva'),
   a('Sid Sriram', 'singer', 'sid\\s*sri\\s*ram'),
   a('Arijit Singh', 'singer', 'ari[jy]ith?(?:\\s*singh)?'),
   a('Shreya Ghoshal', 'singer', 'shreya(?:\\s*ghoshal)?'),
   a('S.P. Balasubrahmanyam', 'singer', 's\\.?\\s*p\\.?\\s*b|s\\.?\\s*p\\.?\\s*balasubra\\w+'),
   a('K.J. Yesudas', 'singer', '(?:k\\.?\\s*j\\.?\\s*)?yesudas'),
   a('Hariharan', 'singer', 'hariharan'),
+  a('K.S. Chithra', 'singer', '(?:k\\.?\\s*s\\.?\\s*)?chith?ra'),
   a('Pradeep Kumar', 'singer', 'pradeep\\s*kumar'),
 ]
 export const findArtist = (t: string): Artist | undefined => ARTISTS.find((x) => x.re.test(t))

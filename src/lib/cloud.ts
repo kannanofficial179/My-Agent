@@ -82,6 +82,9 @@ export async function pullFromCloud(): Promise<number> {
       const p = parts[store]; if (!p || p.length < n || p.slice(0, n).some((x) => typeof x !== 'string')) throw new Error(`The cloud copy of “${store}” is incomplete. Try syncing from the other device again.`)
       data[store] = JSON.parse(p.slice(0, n).join('')) as unknown[]
     }
+    // once the account has a synced music library, that is the truth: an older backup must not bring deleted items back
+    const { query, limit } = await fs()
+    if (!(await getDocs(query(collection(db, 'users', id, 'music'), limit(1)))).empty) { delete data.tracks; delete data.playlists }
     await restoreAll(data, 'merge')
     set({ status: 'ok', message: null }); return Object.keys(data).length
   } catch (e) { set({ status: 'error', message: explain(e) }); return 0 }

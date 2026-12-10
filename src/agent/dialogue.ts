@@ -22,6 +22,7 @@ import { pluginFlow, route as pluginRoute } from './pluginFlow'
 import { followFlow } from './followFlow'
 import { followUp, recordOutcome } from './followUp'
 import { personalFlow } from './personalMemory'
+import { playlistFlow } from './playlistFlow'
 import { redact } from './mailText'
 import { parseApp, runApp } from './appControl'
 import { parseIntegration } from './integrationFlow'
@@ -318,6 +319,8 @@ async function understand(textIn: string, opts: HandleOptions): Promise<Reply> {
   { const r = await followUp(text, source, exec); if (r) return r }
   // remembered so a failure can be retried (a bare follow-up keeps the original words)
   asked = text
+  // film and composer playlists, and follow-ups about the one being discussed
+  { const r = await playlistFlow(text, source, exec); if (r) { if (ctx.frame || ctx.pickSong) await patchContext({ frame: undefined, pickSong: undefined }); return r } }
   // what you say about yourself, questions about it, and the movie chat
   { const r = await personalFlow(text, source, exec); if (r) return r }
   // several commands in one message, at least one of them app control: run each in order

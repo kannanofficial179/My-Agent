@@ -64,7 +64,7 @@ const Bubble = memo(function Bubble({ m, last, onAnswer }: { m: UiMessage; last:
   )
 })
 
-function Panel({ full }: { full: boolean }) {
+function Panel({ full, compact }: { full: boolean; compact?: boolean }) {
   const chat = useChat(); const online = typeof navigator === 'undefined' ? true : navigator.onLine
   const { settings } = useApp(); const suggestions = useSuggestions()
   const [text, setText] = useState(''); const [listening, setListening] = useState(false); const [voiceMsg, setVoiceMsg] = useState('')
@@ -94,7 +94,7 @@ function Panel({ full }: { full: boolean }) {
   }
   const last = chat.messages.length - 1
   return (
-    <div className={cx('glass glass-strong flex flex-col overflow-hidden', full ? 'h-full w-full rounded-none' : 'h-[min(620px,78dvh)] w-[min(400px,calc(100vw-24px))] rounded-[26px] shadow-2xl')} role="dialog" aria-label="Hobbay Assistant">
+    <div className={cx('glass glass-strong flex flex-col overflow-hidden', full ? 'h-full w-full rounded-none' : compact ? 'h-[min(380px,46dvh)] w-[min(380px,calc(100vw-24px))] rounded-[26px] shadow-2xl' : 'h-[min(620px,78dvh)] w-[min(400px,calc(100vw-24px))] rounded-[26px] shadow-2xl')} role="dialog" aria-label="Hobbay Assistant">
       <header className="flex items-center gap-2 border-b border-line px-3.5 pb-2.5 pt-[max(10px,env(safe-area-inset-top))] sm:pt-2.5">
         <div className="grid h-8 w-8 place-items-center rounded-xl bg-ink text-bg"><Sparkles size={15} /></div>
         <div className="min-w-0 flex-1 leading-tight"><div className="text-[14.5px] font-semibold">Assistant</div>
@@ -136,6 +136,7 @@ export function Assistant() {
   const music = usePlayer((s) => !!s.queue[s.index]); const video = useVideo((s) => !!s.video)
   const hasTrack = music || video                              // either mini player: sit above it
   const hidden = /^\/(welcome)$/.test(loc.pathname)
+  const inMusic = loc.pathname.startsWith('/music')                  // browsing stays usable beside the chat
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && useChat.getState().view !== 'closed') setView('closed') }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [setView])
   useEffect(() => { const h = () => setView('panel'); window.addEventListener('open-assistant', h); return () => window.removeEventListener('open-assistant', h) }, [setView])
   if (hidden) return null
@@ -150,9 +151,9 @@ export function Assistant() {
       <AnimatePresence>
         {view === 'panel' && (
           <>
-            <motion.div key="scrim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[58] bg-black/20 sm:hidden" onClick={() => setView('closed')} />
+            {!inMusic && <motion.div key="scrim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[58] bg-black/20 sm:hidden" onClick={() => setView('closed')} />}
             <motion.div key="panel" initial={{ opacity: 0, y: 24, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 24, scale: 0.97 }} transition={{ type: 'spring', stiffness: 380, damping: 36 }}
-              className="fixed inset-x-3 bottom-[calc(12px+env(safe-area-inset-bottom))] z-[59] flex justify-center sm:inset-x-auto sm:bottom-6 sm:right-6"><Panel full={false} /></motion.div>
+              className="fixed inset-x-3 bottom-[calc(12px+env(safe-area-inset-bottom))] z-[59] flex justify-center sm:inset-x-auto sm:bottom-6 sm:right-6"><Panel full={false} compact={inMusic} /></motion.div>
           </>
         )}
         {view === 'full' && <motion.div key="full" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[70] bg-bg"><Panel full /></motion.div>}

@@ -33,7 +33,7 @@ export function SearchPanel({ collections, onPlay, target, initial }: { collecti
   // only the newest search may show its answer; the same one is never sent twice at once
   const latest = useRef(0); const pendingKey = useRef('')
 
-  // A search runs only when asked (each one uses daily quota), never while typing.
+  // Runs by itself once typing pauses (below); Enter runs it at once.
   const run = async (query: string, o: { channelId?: string; pageToken?: string } = {}) => {
     const topic = TOPIC[type as keyof typeof TOPIC]
     const words = topic && !o.channelId ? `${query} ${topic}` : query
@@ -55,6 +55,17 @@ export function SearchPanel({ collections, onPlay, target, initial }: { collecti
     const done = await enqueue((await save(r)).id)
     setNote(done === 'added' ? `Added “${r.title}” to the queue.` : done === 'opened' ? `“${r.title}” is ready in the player.` : `“${r.title}” is already in the queue.`)
   }
+  // each search uses daily quota, so wait for a pause and at least three letters
+  const asked = useRef(initial)
+  useEffect(() => {
+    const words = q.trim()
+    if (q === asked.current) return                                   // the assistant's search is already running
+    asked.current = undefined
+    if (!words) { cancel(); setItems(null); setNext(undefined); setError(''); return }
+    if (words.length < 3 || !api.getSearchKey()) return
+    const t = setTimeout(() => void run(words), 900)
+    return () => clearTimeout(t)
+  }, [q, type, order, length, language, embeddable])   // eslint-disable-line react-hooks/exhaustive-deps
   // a search the assistant asked for
   useEffect(() => {
     if (!initial || !api.getSearchKey()) return
@@ -89,7 +100,6 @@ export function SearchPanel({ collections, onPlay, target, initial }: { collecti
           <input type="search" enterKeyHint="search" aria-label="Search YouTube videos" list="gm-recent" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search videos" className="h-11 w-full rounded-full border border-line bg-bg pl-10 pr-3 text-[16px]" />
         </div>
         <datalist id="gm-recent">{api.recentSearches().map((s) => <option key={s} value={s} />)}</datalist>
-        <Button variant="primary" type="submit" disabled={!q.trim()}>Search</Button>
       </form>
       <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-[12rem_auto] sm:justify-start">
         <select aria-label="Result type" value={type} onChange={(e) => setType(e.target.value as Pick_)} disabled={embeddable} className={field}><option value="all">Everything</option><option value="video">Videos</option><option value="playlist">Playlists</option><option value="channel">Channels</option><option value="movie">Movies</option><option value="comedy">Comedy</option><option value="music">Music videos</option><option value="serial">Serials</option></select>

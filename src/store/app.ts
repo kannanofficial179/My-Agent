@@ -63,7 +63,8 @@ export const useApp = create<AppState>((set, get) => ({
 
   async init() {
     const [profile, raw, ach] = await Promise.all([getProfile(), getSettingsRaw(), listAchievements()])
-    const settings = { ...DEFAULT_SETTINGS, ...(raw as Partial<Settings>) }
+    const { musicCuration: _c, musicDismissed: _d, musicSyncEpoch: _e, ...saved } = raw   // records kept by Music, not settings
+    const settings = { ...DEFAULT_SETTINGS, ...(saved as Partial<Settings>) }
     applyTheme(settings)
     // one-time palette migration from the previous neon accent colours
     const LEGACY: Record<string, string> = { '#7c6cf0': '#8a6d3b', '#e8c46a': '#a1676a', '#4ade80': '#5b8667', '#38bdf8': '#6b7f99', '#f472b6': '#7c6f8f', '#fb923c': '#3a3b3f' }

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { SYNC_DB, closeSyncNotes } from '@/music/sync'
 import { useSearchParams, useNavigate, Link } from 'react-router-dom'
 import { Clapperboard, ChevronRight, ChevronLeft, Plug, Palette, Bell, UserRound, Bot, Brain, Gamepad2, Info, Download, Upload, Database, ShieldCheck, Trash2, FileText, AlertTriangle, Volume2 } from 'lucide-react'
 import { GameSettings } from '@/components/GameSettings'
@@ -172,7 +173,7 @@ export default function Settings() {
       </Modal>
       <Modal open={wipe} onClose={() => setWipe(false)} title="Delete all data?">
         <p className="text-sm text-muted">This permanently removes your profile, games, analysis, puzzle progress and achievements from this device. It cannot be undone — export a backup first.</p>
-        <div className="mt-4 flex justify-end gap-2"><Button onClick={() => setWipe(false)}>Cancel</Button><Button variant="danger" onClick={async () => { await wipeAll(); await forgetAll(); localStorage.clear(); location.hash = '#/'; location.reload() }}>Delete everything</Button></div>
+        <div className="mt-4 flex justify-end gap-2"><Button onClick={() => setWipe(false)}>Cancel</Button><Button variant="danger" onClick={async () => { await wipeAll(); await forgetAll(); await closeSyncNotes(); indexedDB.deleteDatabase(SYNC_DB); localStorage.clear(); location.hash = '#/'; location.reload() }}>Delete everything</Button></div>
       </Modal>
     </div>
   )

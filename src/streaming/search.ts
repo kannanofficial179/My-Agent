@@ -79,7 +79,7 @@ export async function search(q: string, o: { type: Kind | 'all'; embeddable?: bo
   const page: Page = { items, next: r.nextPageToken, cached: false }
   const kept = Object.entries(cache).filter(([, v]) => Date.now() - v.at < TTL).slice(-20)
   write(CACHE, { ...Object.fromEntries(kept), [cacheKey]: { at: Date.now(), page } })
-  if (query && !o.pageToken) write(RECENT, [query, ...recentSearches().filter((x) => x !== query)].slice(0, 8))
+  if (query && !o.pageToken) write(RECENT, [query, ...recentSearches().filter((x) => x !== query && !query.startsWith(x))].slice(0, 8))
   return page
 }
 

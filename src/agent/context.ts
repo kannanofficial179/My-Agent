@@ -34,6 +34,10 @@ export interface AgentContext {
   lastMail?: import('./mailText').LastMail
   mailThanglish?: boolean
   pending?: Pending
+  /** The playlist being talked about ("add the remaining two"). */
+  musicList?: { playlistId: string; at: number }
+  /** "Which film did you mean?" */
+  musicChoice?: { options: { page: string; title: string; year?: number; description: string }[]; play: boolean; at: number }
   /** The movie chat: what is known so far. */
   watch?: { genre?: string; language?: string; at: number }
   lastDone?: { action: string; request: string; at: number; link?: string }

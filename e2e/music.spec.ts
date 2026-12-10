@@ -91,5 +91,5 @@ test('create a playlist with a custom name and add several songs at once', async
   await page.getByRole('button', { name: /Evening Tone/ }).click(); await page.getByRole('button', { name: /Rain Loop/ }).click()
   await page.getByRole('button', { name: 'Add 2', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Night Drive', exact: true })).toBeVisible(); await expect(page.getByText('2 tracks')).toBeVisible()
-  await page.getByRole('button', { name: 'Add songs' }).click(); await expect(page.getByText('Calm Piano').last()).toBeVisible(); await expect(page.getByRole('dialog').getByText('Evening Tone')).toHaveCount(0)   // already added songs are not offered again
+  await page.getByRole('button', { name: 'Playlist options' }).click(); await page.getByRole('button', { name: 'Add songs' }).click(); await expect(page.getByText('Calm Piano').last()).toBeVisible(); await expect(page.getByRole('dialog').getByText('Evening Tone')).toHaveCount(0)   // already added songs are not offered again
 })

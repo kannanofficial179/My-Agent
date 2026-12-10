@@ -14,6 +14,8 @@ const norm = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p
 const bus = new EventTarget()
 export const onLibraryChange = (cb: () => void) => { const h = () => cb(); bus.addEventListener('change', h); return () => bus.removeEventListener('change', h) }
 const changed = () => bus.dispatchEvent(new Event('change'))
+/** For writes that go straight to the database (sync, account switch). */
+export const notifyLibrary = changed
 
 // ------------------------------------------------------------ tracks
 export async function listTracks(): Promise<Track[]> { return (await (await getDb()).getAll('tracks')).sort((a, b) => b.addedAt - a.addedAt) }
@@ -60,7 +62,12 @@ export async function importLocalFile(file: File, opts: { probe?: boolean } = {}
   if (est && est.quota && est.usage !== undefined && est.quota - est.usage < file.size * 1.2) return { ok: false, error: 'There isn’t enough free storage on this device for that file.' }
   const all = await listTracks()
   const dup = all.find((t) => t.kind === 'local' && t.fileName === file.name && t.size === file.size)
-  if (dup) return { ok: true, value: dup, duplicate: true }
+  if (dup && (await hasAudio(dup))) return { ok: true, value: dup, duplicate: true }
+  if (dup) {
+    const fileId = dup.fileId ?? newId(); const t = { ...dup, fileId, mime: file.type || 'audio/mpeg' }
+    const db = await getDb(); await db.put('musicFiles', { id: fileId, blob: file, name: file.name, addedAt: Date.now() }); await db.put('tracks', t); changed()
+    return { ok: true, value: t }
+  }
   const tags: Tags = await readTags(file).catch(() => ({}))
   const duration = opts.probe === false ? undefined : await probeDuration(file)
   const id = newId(); const fileId = newId()
@@ -132,6 +139,7 @@ export async function clearHistory() {
 // ------------------------------------------------------------ playlists
 export async function listPlaylists(): Promise<Playlist[]> { return (await (await getDb()).getAll('playlists')).sort((a, b) => Number(b.favourite) - Number(a.favourite) || b.updatedAt - a.updatedAt) }
 export async function getPlaylist(id: string) { return (await getDb()).get('playlists', id) }
+export async function putPlaylist(p: Playlist) { await (await getDb()).put('playlists', p); changed() }
 export async function createPlaylist(name: string, trackIds: string[] = []): Promise<AddResult<Playlist>> {
   const n = name.trim(); if (!n) return { ok: false, error: 'A playlist needs a name.' }
   const existing = (await listPlaylists()).find((p) => norm(p.name) === norm(n)); if (existing) return { ok: true, value: existing, duplicate: true }
@@ -141,9 +149,16 @@ export async function createPlaylist(name: string, trackIds: string[] = []): Pro
 async function mutate(id: string, fn: (p: Playlist) => Playlist | null) { const p = await getPlaylist(id); if (!p) return null; const n = fn(p); if (!n) return null; const out = { ...n, updatedAt: Date.now() }; await (await getDb()).put('playlists', out); changed(); return out }
 export const renamePlaylist = (id: string, name: string) => (name.trim() ? mutate(id, (p) => ({ ...p, name: name.trim().slice(0, 80) })) : Promise.resolve(null))
 export const togglePlaylistFavourite = (id: string) => mutate(id, (p) => ({ ...p, favourite: !p.favourite }))
-export const deletePlaylist = async (id: string) => { const p = await getPlaylist(id); if (!p) return false; await (await getDb()).delete('playlists', id); changed(); return true }
+export const deletePlaylist = async (id: string) => {
+  const p = await getPlaylist(id); if (!p) return false
+  const db = await getDb(); await db.delete('playlists', id)
+  if (p.auto) await db.put('settings', [...new Set([...(await dismissedLists()), id])], 'musicDismissed')   // don't build it again
+  changed(); return true
+}
+/** Automatic collections you deleted. */
+export const dismissedLists = async () => ((await (await getDb()).get('settings', 'musicDismissed')) as string[] | undefined) ?? []
 export const addToPlaylist = (id: string, trackIds: string[]) => mutate(id, (p) => ({ ...p, trackIds: [...new Set([...p.trackIds, ...trackIds])] }))
-export const removeFromPlaylist = (id: string, trackId: string) => mutate(id, (p) => ({ ...p, trackIds: p.trackIds.filter((t) => t !== trackId) }))
+export const removeFromPlaylist = (id: string, trackId: string) => mutate(id, (p) => ({ ...p, trackIds: p.trackIds.filter((t) => t !== trackId), removed: [...new Set([...(p.removed ?? []), trackId])] }))
 export const reorderPlaylist = (id: string, from: number, to: number) => mutate(id, (p) => {
   if (from < 0 || from >= p.trackIds.length || to < 0 || to >= p.trackIds.length) return null
   const ids = [...p.trackIds]; const [x] = ids.splice(from, 1); ids.splice(to, 0, x); return { ...p, trackIds: ids }

@@ -8,6 +8,10 @@ import { startAuth, useAuth } from './lib/auth'
 import { firebaseConfigured } from './lib/firebase'
 import { startAutoSync, syncOnSignIn } from './lib/cloud'
 import { restoreKeys } from './lib/cloudKeys'
+import { claimDevice } from './music/sync'
+import { startMusicSync } from './music/syncCloud'
+import { usePlayer } from './music/player'
+import { stopCuration } from './music/curator'
 
 const Login = lazy(() => import('./pages/Login'))
 const Welcome = lazy(() => import('./pages/Welcome'))
@@ -47,10 +51,16 @@ export default function App() {
   // before the "create profile" screen), then keep the cloud copy fresh.
   useEffect(() => {
     void startAuth(async (u) => {
-      try { if (navigator.onLine) await Promise.race([syncOnSignIn(), new Promise((r) => setTimeout(r, 20_000))]); await useApp.getState().reload(); void restoreKeys() } finally { setRestoredFor(u.uid) }
+      try {
+        // before anything is merged or uploaded: another account's music on this device is set aside
+        let previous = ''; try { previous = localStorage.getItem('gm-cloud-uid') ?? '' } catch { /* storage unavailable */ }
+        await useApp.getState().init()
+        if (await claimDevice(u.uid, previous || undefined)) { stopCuration(); usePlayer.getState().stop(); try { localStorage.removeItem('gm-music-queue') } catch { /* */ } }
+        if (navigator.onLine) await Promise.race([syncOnSignIn(), new Promise((r) => setTimeout(r, 20_000))]); await useApp.getState().reload(); void restoreKeys() } finally { setRestoredFor(u.uid) }
     })
   }, [])
   useEffect(() => (auth.user ? startAutoSync() : undefined), [auth.user])
+  useEffect(() => (auth.user && restoredFor === auth.user.uid ? startMusicSync() : undefined), [auth.user, restoredFor])
 
   if (!ready || (firebaseConfigured && !auth.ready)) return <div className="grid h-full place-items-center"><Spinner label="Opening your library…" /></div>
   if (firebaseConfigured && !auth.user) return <Suspense fallback={null}><Login /></Suspense>

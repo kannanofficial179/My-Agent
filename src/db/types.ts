@@ -46,7 +46,10 @@ export interface Settings {
   displayMode: 'standard' | 'fullscreen'
   agentHistory: boolean          // keep chat history on this device
   agentWebSearch: boolean        // consent: allow the assistant to look things up online
-  agentAutoFetch: boolean        // consent: fetch missing songs from YouTube without asking each time
+  agentAutoFetch: boolean        // consent: fetch missing songs from YouTube without asking each time ("Web Fetch")
+  // music discovery (only ever runs while Web Fetch is on)
+  musicAutoCurate: boolean; musicAutoRefresh: boolean; musicAutoAdd: boolean; musicArtwork: boolean; musicWifiOnly: boolean
+  musicLanguage: 'tamil' | 'hindi' | 'telugu' | 'malayalam' | 'english'
   agentOnlineEnabled: boolean    // consent: use an optional online AI provider
   agentOnlineUrl: string
   agentOnlineModel: string
@@ -80,7 +83,7 @@ export const DEFAULT_SETTINGS: Settings = {
   confirmResign: true, defaultLevel: 3, defaultPersonality: 'coach', analysisDepth: 12, reducedMotion: false,
   defaultGame: 'dashboard', favorites: ['chess'], hiddenGames: [], gameSound: true, gameDifficulty: 'medium', timed: true, hints: true,
   dailyGoalMinutes: 15, preferredCategories: [], reminders: false, language: 'en',
-  agentHistory: true, agentWebSearch: false, agentAutoFetch: false, agentOnlineEnabled: false, agentOnlineUrl: 'https://api.openai.com/v1', agentOnlineModel: 'gpt-4o-mini', agentShareData: false, agentSpeak: false, agentLang: 'en-US',
+  agentHistory: true, agentWebSearch: false, agentAutoFetch: false, musicAutoCurate: true, musicAutoRefresh: false, musicAutoAdd: false, musicArtwork: true, musicWifiOnly: false, musicLanguage: 'tamil', agentOnlineEnabled: false, agentOnlineUrl: 'https://api.openai.com/v1', agentOnlineModel: 'gpt-4o-mini', agentShareData: false, agentSpeak: false, agentLang: 'en-US',
   displayMode: 'fullscreen', homeGame: 'chess', alarmSound: true, systemNotifications: false, focusMinutes: 25,
   replyLang: 'auto', replyStyle: 'friendly', learnPrefs: true, timezone: 'Asia/Kolkata', nightModeTime: '19:00', morningModeTime: '07:00', morningReminderTime: '', afternoonReminderTime: '', eveningReminderTime: '',
   streamingEnabled: false, watchHistoryOn: true, continueWatchingOn: true, savePositionOn: true,
@@ -212,6 +215,8 @@ export interface Track {
   url?: string; ytVideoId?: string; ytListId?: string; ytStart?: number
   /** Local audio: key into `musicFiles`. */
   fileId?: string; mime?: string; size?: number; fileName?: string
+  /** Who wrote the music, when known (a singer is not a composer). */
+  composer?: string; lyricist?: string
   /** Small data: URL (<= ~60 KB) taken from the file's embedded cover art. */
   artwork?: string
   /** Optional descriptive metadata the user (or a file's tags) supplied. Used for mood matching when present. */
@@ -223,7 +228,22 @@ export interface Track {
   /** Found by a music search; it joins the library the first time it is played. */
   discovered?: boolean
 }
-export interface Playlist { id: string; name: string; trackIds: string[]; favourite: boolean; createdAt: number; updatedAt: number; description?: string }
+/** A song a soundtrack is known to contain; `trackId` only when Hobbay has something that plays it. */
+export interface SoundtrackEntry { title: string; singers?: string; lyricist?: string; composer?: string; durationMs?: number; trackId?: string; movie?: string; page?: string; year?: number; language?: string; url?: string }
+export interface Playlist {
+  id: string; name: string; trackIds: string[]; favourite: boolean; createdAt: number; updatedAt: number; description?: string
+  kind?: 'movie' | 'composer' | 'singer'
+  /** The film or person it is about. */ entity?: string
+  /** Wikipedia article and the page the track list was read from. */ wiki?: string; sourceUrl?: string
+  composer?: string
+  expected?: SoundtrackEntry[]
+  /** Cover, with where it came from and its licence. */ art?: { url: string; source: string; license?: string; credit?: string }
+  /** The missing songs you said no to, so you aren't asked again. */ declined?: string
+  /** Made and maintained by Hobbay, not by you. */ auto?: boolean
+  language?: string; status?: 'fetching' | 'partial' | 'complete'; discoveredAt?: number
+  /** When a free picture was last looked for. */ artAt?: number
+  /** Songs you took out: never put back automatically. */ removed?: string[]
+}
 export interface PlayEvent { id: string; trackId: string; at: number; title: string; kind: 'youtube' | 'local' }
 export interface MusicFile { id: string; blob: Blob; name: string; addedAt: number }
 

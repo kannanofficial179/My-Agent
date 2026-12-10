@@ -147,7 +147,7 @@ test('streaming: switch on, add, play, resume after reload, collections, assista
   await expect(page.getByText('Search needs your own YouTube Data API key')).toBeVisible()
   await page.evaluate(() => localStorage.setItem('gm-yt-key', JSON.stringify('test-key'))); await page.reload()
   await page.getByRole('button', { name: 'Go to search' }).click()
-  await page.getByLabel('Search YouTube videos').fill('தமிழ் movie'); await page.getByRole('button', { name: 'Search', exact: true }).click()
+  await page.getByLabel('Search YouTube videos').fill('தமிழ் movie'); await page.getByLabel('Search YouTube videos').press('Enter')
   const results = page.getByRole('list', { name: 'Search results' })
   await expect(results).toContainText('Found Movie'); await expect(results).toContainText('1:02:03')
   await page.getByLabel('Add Found Movie to').selectOption('movie')
@@ -192,7 +192,7 @@ test('streaming layout: one player, collapse keeps playing, nothing overflows at
   await page.getByRole('button', { name: 'Open Episode One' }).click()
   await expect(page.getByRole('button', { name: 'Pause video' })).toBeVisible()
   await page.getByRole('button', { name: 'Go to search' }).click()
-  await page.getByLabel('Search YouTube videos').fill('movie'); await page.getByRole('button', { name: 'Search', exact: true }).click()
+  await page.getByLabel('Search YouTube videos').fill('movie'); await page.getByLabel('Search YouTube videos').press('Enter')
   await expect(page.getByRole('list', { name: 'Search results' })).toContainText('1:02:03')
   await page.getByRole('button', { name: /^Filters/ }).click()
   const shots = process.env.SHOTS

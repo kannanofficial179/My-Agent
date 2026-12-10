@@ -9,7 +9,7 @@ import { useApp } from '@/store/app'
 type Flag = { [K in keyof Settings]: Settings[K] extends boolean ? K : never }[keyof Settings]
 type Target = Flag | 'bobo' | 'shareData'
 const FLAGS: [Target, string, string][] = [
-  ['agentAutoFetch', 'Auto-fetch songs', 'auto[ -]?fetch(?: songs?)?(?: from youtube)?|auto(?:nomous|matic)?[ -]?(?:song |youtube )?se?a?rch|auto(?:matic)? song fetch(?:ing)?'],
+  ['agentAutoFetch', 'Auto-fetch songs', 'web ?fetch|auto[ -]?fetch(?: songs?)?(?: from youtube)?|auto(?:nomous|matic)?[ -]?(?:song |youtube )?se?a?rch|auto(?:matic)? song fetch(?:ing)?'],
   ['agentWebSearch', 'Web search', 'web ?search|online search'],
   ['shareData', 'Sharing notes and tasks with the provider', '(?:note|data|task) sharing|shar(?:e|ing) (?:my )?(?:data|notes?|tasks)(?: and tasks)?'],
   ['agentOnlineEnabled', 'Online AI provider', 'online ai(?: provider)?|ai provider|open ?ai'],

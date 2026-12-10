@@ -64,8 +64,8 @@ export function toTrack(v: MusicVideo, w: Wanted): Track {
 }
 
 export const radioName = (w: Wanted) => [w.artist, w.language && w.language[0].toUpperCase() + w.language.slice(1), w.mode && w.mode !== 'surprise' ? modeLabel(w.mode) : '', w.genre].filter(Boolean).join(' ')
-const queries = (w: Wanted) => {
-  const q = [w.artist, w.language, w.mode && w.mode !== 'surprise' ? modeLabel(w.mode) : '', w.genre].filter(Boolean).join(' ')
+const queries = (w: Wanted & { era?: 'old' | 'latest' }) => {
+  const q = [w.era, w.artist, w.language, w.mode && w.mode !== 'surprise' ? modeLabel(w.mode) : '', w.genre].filter(Boolean).join(' ')
   return [`${q} songs`, `${q} video song`, `${q} lyrical song`]
 }
 const songKey = (title: string) => title.split(/[|\-–(:[]/)[0].toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '') || title.toLowerCase()
@@ -79,7 +79,7 @@ export interface Radio { name: string; found: number; prepared: number; target: 
 export const useRadio = create<{ radio: Radio | null }>(() => ({ radio: null }))
 
 /** One batch of verified songs, skipping those already queued, blocked, or (when there is enough else) just heard. */
-export async function findBatch(w: Wanted & { role?: Role }, round: number, have: Track[], o: { avoidHeard?: boolean } = {}): Promise<{ tracks: Track[]; found: number }> {
+export async function findBatch(w: Wanted & { role?: Role; era?: 'old' | 'latest' }, round: number, have: Track[], o: { avoidHeard?: boolean } = {}): Promise<{ tracks: Track[]; found: number }> {
   const videos = await musicVideos(queries(w)[round])
   const all = await lib.listTracks()
   const heard = new Set((await lib.listHistory(200)).map((h) => h.trackId))
