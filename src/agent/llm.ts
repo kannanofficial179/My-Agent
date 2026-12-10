@@ -59,7 +59,11 @@ async function chat(system: string, user: string, f: typeof fetch): Promise<{ te
       // OpenAI's newer models reject `max_tokens` and a custom temperature; other compatible servers expect the older fields.
       body: JSON.stringify({ model, ...(openai ? { max_completion_tokens: 2000 } : { temperature: 0.3, max_tokens: 700 }), messages: [{ role: 'system', content: system }, { role: 'user', content: user.slice(0, 1500) }] }),
     })
-  } catch (e) { return { error: `The AI provider could not be reached (${e instanceof Error ? e.message : 'no response'}). Check the connection, the provider URL, and any ad blocker or VPN.`, unreachable: true } }
+  } catch (e) {
+    // OpenAI's refusal of a bad key often arrives without permission for the page to read it, which looks like no connection
+    const likely = openai && (typeof navigator === 'undefined' || navigator.onLine !== false) ? ' This usually means the API key was rejected: paste a new one in Settings → Assistant.' : ''
+    return { error: `The AI provider could not be reached (${e instanceof Error ? e.message : 'no response'}).${likely} Otherwise check the connection, the provider URL, and any ad blocker or VPN.`, unreachable: true }
+  }
   type Body = { choices?: { message?: { content?: string } }[]; error?: { code?: string; type?: string; message?: string } }
   const j = (await res.json().catch(() => ({}))) as Body
   if (!res.ok) return { error: explainFailure(res.status, j.error?.code ?? j.error?.type ?? '', j.error?.message ?? '', model) }

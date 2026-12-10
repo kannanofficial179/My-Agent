@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { cx } from '@/components/ui'
-import { imageSrc } from '../posters'
+import { imageSrc, knownCopy, savedCopy } from '../posters'
 import { findFocus, knownFocus } from './focus'
 import type { Focal } from '../faces'
 
@@ -26,7 +26,13 @@ export function SmartMusicArtwork({ url, className, focal, fallback = null }: { 
   const [step, setStep] = useState(0); const [ready, setReady] = useState(false)
   useEffect(() => { setStep(0); setReady(false); const again = () => setStep(0); window.addEventListener('online', again); return () => window.removeEventListener('online', again) }, [url])
   const at = useFocal(imageSrc(url), focal)
+  // the picture saved on this device comes first; the network only when there is none
+  const [copy, setCopy] = useState(() => ({ url, src: knownCopy(imageSrc(url)) }))
+  useEffect(() => { let live = true; void savedCopy(imageSrc(url)).then((src) => { if (live) setCopy({ url, src }) }); return () => { live = false } }, [url])
+  const mine = copy.url === url ? copy.src : knownCopy(imageSrc(url))
   if (step > 1) return <>{fallback}</>
-  return <img key={step} src={step ? url : imageSrc(url)} crossOrigin={step ? undefined : 'anonymous'} alt="" width={500} height={500} loading="lazy" decoding="async" draggable={false}
+  if (mine === undefined) return <span aria-hidden className={cx(className, 'aspect-square')} />
+  const saved = step ? null : mine
+  return <img key={step} src={saved ?? (step ? url : imageSrc(url))} crossOrigin={step || saved ? undefined : 'anonymous'} alt="" width={500} height={500} loading="lazy" decoding="async" draggable={false}
     onLoad={() => setReady(true)} onError={() => setStep(step + 1)} style={{ objectPosition: position(at) }} className={cx(className, 'aspect-square object-cover transition-opacity duration-300', ready ? 'opacity-100' : 'opacity-0')} />
 }

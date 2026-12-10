@@ -14,7 +14,7 @@ export default async function handler(req, res) {
   if (!byId && !(typeof query === 'string' && query.length > 0 && query.length <= 120)) return send(400, { error: 'bad request' })
   const url = `https://api.themoviedb.org/3/${byId ? `movie/${id}` : 'search/movie'}?${new URLSearchParams({ api_key: key, ...(byId ? {} : { query }) })}`
   try {
-    const r = await fetch(url)
+    const r = await fetch(url).catch(() => new Promise((done) => setTimeout(done, 600)).then(() => fetch(url)))
     if (!r.ok) return send(r.status === 404 ? 404 : 502, { error: 'TMDB did not answer' })
     const d = await r.json()
     send(200, byId ? slim(d) : { results: (d.results || []).slice(0, 20).map(slim) }, 'public, s-maxage=2592000')

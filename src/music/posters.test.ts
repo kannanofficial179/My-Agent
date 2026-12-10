@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { Playlist } from '@/db/types'
-import { posterIn, posterMap } from './posters'
+import * as lib from './library'
+import { posterIn, posterMap, postersSaved, savePosters, savedCopy } from './posters'
 
 const film = (name: string, url: string | undefined, songs: string[], extra: Partial<Playlist> = {}): Playlist => ({ id: name + url, name, kind: 'movie', entity: name, trackIds: songs, favourite: false, createdAt: 1, updatedAt: 1, expected: songs.map((id) => ({ title: id, trackId: id })), ...(url ? { art: { url, source: 's', license: 'TMDB', provider: 'tmdb' as const } } : {}), ...extra })
 
@@ -29,5 +30,23 @@ describe('song posters', () => {
     expect(posterIn(m, { id: 'a' })).toBe('/new.jpg')
     expect(posterIn(m, { id: 'z', album: 'Puli' })).toBeUndefined()
     expect(posterIn(posterMap([film('Gypsy', undefined, ['g'])]), { id: 'g', album: 'Gypsy' })).toBeUndefined()
+  })
+})
+
+describe('saved poster pictures', () => {
+  it('saves each cover once without an offline worker, and reads it back', async () => {
+    const box = new Map<string, Response>()
+    vi.stubGlobal('caches', { open: async () => ({ match: async (u: string) => box.get(u)?.clone(), put: async (u: string, r: Response) => { box.set(u, r) } }) })
+    const net = vi.fn(async () => new Response('picture', { headers: { 'content-type': 'image/jpeg' } }))
+    vi.stubGlobal('fetch', net)
+    URL.createObjectURL = vi.fn(() => 'blob:saved')
+    await lib.putPlaylist(film('Kaththi', 'https://upload.wikimedia.org/k.jpg', ['k']))
+
+    await savePosters()
+    expect(await postersSaved()).toEqual({ saved: 1, total: 1 })
+    await savePosters()
+    expect(net).toHaveBeenCalledTimes(1)
+    expect(await savedCopy('https://upload.wikimedia.org/k.jpg')).toBe('blob:saved')
+    vi.unstubAllGlobals()
   })
 })

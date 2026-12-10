@@ -41,9 +41,13 @@ interface PlayerState {
   toggleShuffle: () => void
   cycleRepeat: () => void
   enqueue: (t: Track, playNext?: boolean) => void
+  /** A song you pick: it plays before the rest of the list, after any you picked earlier. */
+  addToQueue: (t: Track) => void
+  /** You cleared the queue, so nothing is added to it until you play something else. */
+  cleared: boolean
   removeFromQueue: (i: number) => void
   moveInQueue: (from: number, to: number) => void
-  clearQueue: () => void
+  clearQueue: (rebuilding?: boolean) => void
   setFullscreen: (v: boolean) => void
   setShowVideo: (v: boolean) => void
   captions: boolean
@@ -121,6 +125,11 @@ const STALL_MS = 3000
 /** After this long without internet the music no longer restarts by itself (nobody wants a surprise hours later). */
 const RESUME_WITHIN_MS = 30 * 60_000
 let lastState: string | null = null
+
+/** Songs you put in the queue yourself, and songs you took out of it. */
+const picked = new Set<string>()
+export const dropped = new Set<string>()
+const pickedAhead = (queue: Track[], index: number) => { let n = 0; while (queue[index + 1 + n] && picked.has(queue[index + 1 + n].id)) n++; return n }
 
 export const usePlayer = create<PlayerState>((set, get) => {
   const handlers: Handlers = {
@@ -267,6 +276,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
   }
 
   return {
+    cleared: false,
     queue: [], queueId: 0, index: -1, status: 'idle', position: 0, duration: 0, volume: readVolume(), shuffle: false, repeat: 'off', error: null, notice: null, fullscreen: false, showVideo: false, queueOpen: false,
     current: () => get().queue[get().index] ?? null,
     waiting: false, lastStop: null,
@@ -276,7 +286,8 @@ export const usePlayer = create<PlayerState>((set, get) => {
       if (!tracks.length) return
       const useShuffle = o.shuffle ?? get().shuffle
       originalOrder = tracks.map((t) => t.id)
-      set((s) => ({ queueId: s.queueId + 1 }))
+      picked.clear(); dropped.clear()
+      set((s) => ({ queueId: s.queueId + 1, cleared: false }))
       if (useShuffle) { const first = tracks[start] ?? tracks[0]; const rest = shuffled(tracks.filter((t) => t.id !== first.id)); set({ queue: [first, ...rest], shuffle: true }); await startAt(0) }
       else { set({ queue: [...tracks], shuffle: false }); await startAt(Math.min(start, tracks.length - 1)) }
     },
@@ -315,17 +326,28 @@ export const usePlayer = create<PlayerState>((set, get) => {
     setVolume(v) { const x = Math.min(1, Math.max(0, v)); active?.setVolume(x * gain); try { localStorage.setItem(VOL_KEY, String(x)) } catch { /* */ } set({ volume: x }) },
     toggleShuffle() {
       const { shuffle, queue, index } = get(); const cur = queue[index]
-      if (!shuffle) { originalOrder = queue.map((t) => t.id); const rest = shuffled(queue.filter((_, i) => i !== index)); set({ shuffle: true, queue: cur ? [cur, ...rest] : rest, index: cur ? 0 : -1 }) }
-      else { const byId = new Map(queue.map((t) => [t.id, t])); const restored = originalOrder.map((id) => byId.get(id)).filter(Boolean) as Track[]; for (const t of queue) if (!restored.includes(t)) restored.push(t); set({ shuffle: false, queue: restored, index: cur ? restored.findIndex((t) => t.id === cur.id) : -1 }) }
+      if (!shuffle) { originalOrder = queue.map((t) => t.id); const mine = queue.slice(index + 1, index + 1 + pickedAhead(queue, index)); const rest = shuffled(queue.filter((t, i) => i !== index && !mine.includes(t))); set({ shuffle: true, queue: cur ? [cur, ...mine, ...rest] : rest, index: cur ? 0 : -1 }) }
+      else { const byId = new Map(queue.map((t) => [t.id, t])); const restored = originalOrder.map((id) => byId.get(id)).filter(Boolean) as Track[]; for (const t of queue) if (!restored.includes(t)) restored.push(t)
+        // the songs you queued stay next in line
+        const mine = queue.slice(index + 1, index + 1 + pickedAhead(queue, index))
+        for (const t of mine) restored.splice(restored.indexOf(t), 1)
+        restored.splice(cur ? restored.indexOf(cur) + 1 : 0, 0, ...mine); set({ shuffle: false, queue: restored, index: cur ? restored.findIndex((t) => t.id === cur.id) : -1 }) }
     },
     cycleRepeat() { set((s) => ({ repeat: s.repeat === 'off' ? 'all' : s.repeat === 'all' ? 'one' : 'off' })) },
     enqueue(t, playNext = false) {
       const { queue, index } = get()
+      if (playNext) picked.add(t.id)
       if (!queue.length) { set({ queue: [t] }); return }
       const q = [...queue]; q.splice(playNext ? index + 1 : q.length, 0, t); set({ queue: q }); originalOrder.push(t.id)
     },
+    addToQueue(t) {
+      const { queue, index } = get(); const at = queue.length ? index + 1 + pickedAhead(queue, index) : 0
+      picked.add(t.id); dropped.delete(t.id)
+      const q = [...queue]; q.splice(at, 0, t); set({ queue: q }); originalOrder.push(t.id)
+    },
     removeFromQueue(i) {
       const { queue, index } = get(); if (i < 0 || i >= queue.length || i === index) return
+      dropped.add(queue[i].id)
       const q = queue.filter((_, k) => k !== i); set({ queue: q, index: i < index ? index - 1 : index })
     },
     moveInQueue(from, to) {
@@ -334,7 +356,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
       let idx = index; if (from === index) idx = to; else if (from < index && to >= index) idx = index - 1; else if (from > index && to <= index) idx = index + 1
       set({ queue: q, index: idx })
     },
-    clearQueue() { const cur = get().current(); set({ queue: cur ? [cur] : [], index: cur ? 0 : -1 }) },
+    clearQueue(rebuilding) { const cur = get().current(); picked.clear(); set({ queue: cur ? [cur] : [], index: cur ? 0 : -1, cleared: !rebuilding }) },
     setFullscreen: (v) => set({ fullscreen: v }),
     setShowVideo: (v) => set({ showVideo: v }),
     captions: false, videoLive: false, needsTap: false,
@@ -353,7 +375,7 @@ usePlayer.subscribe((s, prev) => {
   savedAt = Date.now()
   try {
     if (!s.queue.length) localStorage.removeItem(QUEUE_KEY)
-    else localStorage.setItem(QUEUE_KEY, JSON.stringify({ queue: s.queue.slice(0, 200).map(({ artwork: _a, ...t }) => t), index: s.index, position: s.position }))
+    else { const from = Math.max(0, s.index - 50); localStorage.setItem(QUEUE_KEY, JSON.stringify({ queue: s.queue.slice(from, from + 200).map(({ artwork: _a, ...t }) => t), index: s.index - from, position: s.position })) }
   } catch { /* storage full or unavailable */ }
 })
 export async function restoreQueue() {

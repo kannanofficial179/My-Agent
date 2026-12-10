@@ -25,15 +25,34 @@ const quotaDay = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los
 export const searchesToday = () => { const c = read<{ day: string; n: number }>(COUNT, { day: '', n: 0 }); return c.day === quotaDay() ? c.n : 0 }
 
 export class SearchError extends Error { constructor(message: string, readonly kind: 'quota' | 'network' | 'refused' = 'refused') { super(message) } }
-async function api<T>(path: string, params: Record<string, string>): Promise<T> {
+const REST = 'gm-yt-rest'
+const PAUSE = 10 * 60_000
+const SPENT = 'Today’s YouTube search quota is used up. It resets at midnight Pacific time.'
+const BUSY = 'YouTube asked Hobbay to slow down. Searching starts again in a few minutes.'
+/** Which key a refusal was for, without keeping the key itself. */
+const mark = (key: string) => `${key.length}.${key.slice(-4)}`
+/** After YouTube refuses for quota or speed, automatic searches stop until that can have changed (or you change the key). A search you ask for again is still tried. */
+function resting(path: string, key: string): string | null {
+  const r = read<Record<string, { key: string; day: string; until: number }>>(REST, {})[path]
+  if (!r || r.key !== mark(key)) return null
+  if (r.day) return r.day === quotaDay() ? SPENT : null
+  return Date.now() < r.until ? BUSY : null
+}
+async function api<T>(path: string, params: Record<string, string>, asked = false): Promise<T> {
   const key = getSearchKey()
   if (!key) throw new SearchError('Add your YouTube Data API key in Settings → Modules to search.')
+  const wait = asked ? null : resting(path, key)
+  if (wait) throw new SearchError(wait, 'quota')
   let res: Response
   try { res = await fetch(`https://www.googleapis.com/youtube/v3/${path}?${new URLSearchParams({ ...params, key })}`) } catch { throw new SearchError('Search couldn’t reach Google. Check your internet connection.', 'network') }
   const body = (await res.json().catch(() => ({}))) as T & { error?: { message?: string; errors?: { reason?: string }[] } }
   if (!res.ok) {
     const reason = body.error?.errors?.[0]?.reason ?? ''
-    if (/quota|rateLimit/i.test(reason)) throw new SearchError('Today’s YouTube search quota is used up. It resets at midnight Pacific time.', 'quota')
+    if (res.status === 429 || /quota|rateLimit/i.test(reason)) {
+      const daily = /quota/i.test(reason)
+      write(REST, { ...read<object>(REST, {}), [path]: { key: mark(key), day: daily ? quotaDay() : '', until: daily ? 0 : Date.now() + PAUSE } })
+      throw new SearchError(daily ? SPENT : BUSY, 'quota')
+    }
     throw new SearchError(`Google refused the request (${res.status}). ${body.error?.message ?? 'Check the key and that YouTube Data API v3 is enabled.'}`, res.status >= 500 ? 'network' : 'refused')
   }
   return body
@@ -125,7 +144,7 @@ export async function musicVideos(q: string, o: { fresh?: boolean; any?: boolean
   const hit = o.fresh ? undefined : cache[id]
   if (hit && Date.now() - hit.at < TTL) return hit.items
   write(COUNT, { day: quotaDay(), n: searchesToday() + 1 })
-  const r = await api<{ items: { id: { videoId?: string } }[] }>('search', { part: 'id', q, type: 'video', ...(o.any ? {} : { videoCategoryId: '10', videoEmbeddable: 'true' }), maxResults: '50' })
+  const r = await api<{ items: { id: { videoId?: string } }[] }>('search', { part: 'id', q, type: 'video', ...(o.any ? {} : { videoCategoryId: '10', videoEmbeddable: 'true' }), maxResults: '50' }, o.fresh)
   const ids = r.items.map((i) => i.id.videoId).filter(Boolean)
   if (!ids.length) return []
   const d = await api<{ items: { id: string; snippet: Snippet & { tags?: string[]; defaultAudioLanguage?: string }; contentDetails: { duration: string }; status: { embeddable: boolean } }[] }>('videos', { part: 'snippet,contentDetails,status', id: ids.join(',') })

@@ -2,13 +2,28 @@ import { useCallback, useEffect, useState } from 'react'
 import { HardDrive } from 'lucide-react'
 import { Button, Card } from '@/components/ui'
 import { breakdown, bytes, storageUsage, type Usage } from '@/lib/storageUsage'
+import { postersSaved, savePosters } from '@/music/posters'
 
 const percent = (x: number) => (x > 0 && x < 0.001 ? '<0.1%' : `${(x * 100).toFixed(1)}%`)
 
 /** Settings → Your data: how much space is used, how much is left, and by what. Every figure is read from this device. */
 export function StorageUsage() {
   const [usage, setUsage] = useState<Usage | null>(null); const [error, setError] = useState('')
-  const load = useCallback(() => { setUsage(null); setError(''); storageUsage().then(setUsage).catch((e: unknown) => setError(e instanceof Error ? e.message : 'Storage could not be read.')) }, [])
+  const [covers, setCovers] = useState<{ saved: number; total: number; saving: boolean } | null>(null)
+  const load = useCallback(() => {
+    setUsage(null); setError('')
+    const measure = () => storageUsage().then(setUsage)
+    void (async () => {
+      await measure()
+      const before = await postersSaved()
+      setCovers({ ...before, saving: before.saved < before.total })
+      // opening this screen finishes saving any covers still missing, then measures again
+      await savePosters()
+      const after = await postersSaved()
+      setCovers({ ...after, saving: false })
+      if (after.saved !== before.saved) await measure()
+    })().catch((e: unknown) => setError(e instanceof Error ? e.message : 'Storage could not be read.'))
+  }, [])
   useEffect(load, [load])
   const b = usage && breakdown(usage)
   return (
@@ -30,7 +45,7 @@ export function StorageUsage() {
             </li>
           ))}
         </ul>
-        {!usage.parts.some((p) => p.name === 'Movie posters') && <p className="text-[12.5px] text-muted">No poster pictures are saved on this device yet.</p>}
+        {covers && <p role="status" className="text-[12.5px] text-muted">{!covers.total ? 'No playlist has a poster yet. Posters are found when Music opens with Web Fetch on.' : `${covers.saved} of ${covers.total} poster pictures are saved on this device${covers.saving ? ' · saving the rest…' : covers.saved < covers.total ? '. The rest couldn’t be downloaded just now.' : '.'}`}</p>}
         <p className="text-[12.5px] text-muted">“Allowed” is the limit this browser gives the app, not your device’s free disk space. Sizes are measured from what is stored; the disk may pack it a little differently.</p>
         <Button size="sm" onClick={load}>Measure again</Button>
       </>}

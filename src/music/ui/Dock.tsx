@@ -1,16 +1,17 @@
 import { useVideo } from '@/streaming/player'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { AnimatePresence, animate, motion, useMotionValue, type MotionValue } from 'framer-motion'
-import { ListMusic, Video, VideoOff, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume1, Volume2, VolumeX, X, ExternalLink, Loader2, Maximize, Minimize, Captions, ListVideo, Star, MoreHorizontal, Menu } from 'lucide-react'
+import { ListMusic, Video, VideoOff, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume1, Volume2, VolumeX, X, ExternalLink, Loader2, Maximize, Minimize, Captions, ListVideo, Star, MoreHorizontal, Menu, Info } from 'lucide-react'
 import { create } from 'zustand'
 import { cx } from '@/components/ui'
 import { toggleFavourite } from '../library'
 import { installMediaSession, restoreQueue, updatePositionState, usePlayer } from '../player'
 import { YT_HOST_ID } from '../backends'
 import { findBars } from './focus'
-import { RadioStatus, StreamStatus } from './StreamStatus'
 import { Artwork, SeekBar, TrackMeta, fmt } from './parts'
 import { posterIn, usePosters } from '../posters'
+import { installAutoplay } from '../autoplay'
+import { SongInfoSheet, useAbout } from './about/SongInfoSheet'
 
 /** Where the (always visible) YouTube player should sit while the full-screen player is open. */
 const useSlot = create<{ rect: { top: number; left: number; width: number; height: number } | null; set: (r: { top: number; left: number; width: number; height: number } | null) => void }>((set) => ({ rect: null, set: (rect) => set({ rect }) }))
@@ -56,13 +57,13 @@ function TheatreControls() {
   useEffect(() => { poke(); return () => clearTimeout(timer.current) }, [])
   const playing = status === 'playing'; const videoLive = usePlayer((x) => x.videoLive); const live = playing && videoLive
   const captions = usePlayer((x) => x.captions); const queue = usePlayer((x) => x.queue); const index = usePlayer((x) => x.index); const [upNext, setUpNext] = useState(false)
-  const coming = queue.map((t, i) => ({ t, i })).filter((x) => x.i !== index && x.t.kind === 'youtube').sort((a, b) => ((a.i - index + queue.length) % queue.length) - ((b.i - index + queue.length) % queue.length)).slice(0, 12)
+  const coming = queue.map((t, i) => ({ t, i })).filter((x) => x.i !== index && x.t.kind === 'youtube').sort((a, b) => ((a.i - index + queue.length) % queue.length) - ((b.i - index + queue.length) % queue.length)).slice(0, 50)
   const stop = (fn: () => void) => (e: { stopPropagation: () => void }) => { e.stopPropagation(); fn(); poke() }
   const round = 'grid place-items-center rounded-full transition active:scale-95'
   const glass = 'bg-white/15 text-white backdrop-blur hover:bg-white/25'
   return (
     <div className="absolute inset-0 z-[2]" onClick={() => (show ? setShow(false) : poke())} role="group" aria-label="Video controls">
-      {!live && <div className="absolute inset-0 grid place-items-center bg-black">{status === 'loading' || status === 'playing' ? <Loader2 className="animate-spin text-white/70" size={30} /> : null}</div>}
+      {!live && <div className="absolute inset-0 grid place-items-center bg-black"><Still id={cur?.ytVideoId} fit="object-contain" />{status === 'loading' || status === 'playing' ? <Loader2 className="relative animate-spin text-white/70" size={30} /> : null}</div>}
       <div className={cx('absolute inset-0 flex flex-col justify-between bg-gradient-to-b from-black/60 via-transparent to-black/70 px-[max(20px,env(safe-area-inset-left))] py-[max(14px,env(safe-area-inset-top))] transition-opacity duration-300', show ? 'opacity-100' : 'pointer-events-none opacity-0')}>
         <div className="flex items-center gap-3">
           <span onClick={(e) => { e.stopPropagation(); poke() }}><FsToggle dark size={18} className="h-10 w-10" /></span>
@@ -96,6 +97,15 @@ function TheatreControls() {
   )
 }
 
+/** The video's own picture, shown while it isn't playing so YouTube's pause screen stays hidden. */
+function Still({ id, fit = 'object-cover' }: { id?: string; fit?: string }) {
+  const [small, setSmall] = useState(false)
+  useEffect(() => setSmall(false), [id])
+  if (!id) return null
+  return <img src={`https://i.ytimg.com/vi/${id}/${small ? 'hqdefault' : 'maxresdefault'}.jpg`} alt="" draggable={false} className={cx('absolute inset-0 h-full w-full', fit)}
+    onError={() => setSmall(true)} onLoad={(e) => { if (!small && e.currentTarget.naturalWidth <= 120) setSmall(true) }} />
+}
+
 /** The shape of the picture itself once the cinema bars are cut away. */
 const videoShape = (bar: number) => 16 / 9 / (1 - 2 * bar)
 function useBars(videoId?: string) {
@@ -113,6 +123,10 @@ function VideoHost() {
   const bar = useBars(cur?.kind === 'youtube' ? cur.ytVideoId : undefined)
   const big = theatre && showVideo && cur?.kind === 'youtube'
   useEffect(() => { if ((!showVideo || cur?.kind !== 'youtube') && theatre) setTheatre(false) }, [showVideo, cur?.kind, theatre, setTheatre])
+  // the full screen button stays out of the picture: a tap brings it up for two seconds
+  const [tapped, setTapped] = useState(0)
+  useEffect(() => { if (!tapped) return; const t = setTimeout(() => setTapped(0), 2000); return () => clearTimeout(t) }, [tapped])
+  useEffect(() => setTapped(0), [cur?.id, showVideo, theatre])
   useEffect(() => {
     if (!big) return
     const el = box.current
@@ -124,7 +138,7 @@ function VideoHost() {
     return () => { try { screen.orientation.unlock() } catch { /* not locked */ } document.removeEventListener('fullscreenchange', left); window.removeEventListener('keydown', key); if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}) }
   }, [big, setTheatre])
   if (cur?.kind !== 'youtube') return null
-  const inSlot = showVideo && fullscreen && rect && !big
+  const inSlot = !!(showVideo && fullscreen && rect && !big)
   const floating = showVideo && !inSlot && !big
   return (
     <div className={cx('fixed overflow-hidden bg-black', needsTap ? '[&_iframe]:!pointer-events-auto' : '[&_iframe]:!pointer-events-none',
@@ -137,9 +151,10 @@ function VideoHost() {
       ref={box} style={{ '--yt-h': `calc(${100 / (1 - 2 * bar)}% + 120px)`, ...(inSlot ? { top: rect.top, left: rect.left, width: rect.width, height: rect.height } : floating ? { height: 220 / videoShape(bar) } : {}) } as CSSProperties & Record<'--yt-h', string>} role="region" aria-label="Video" aria-hidden={!showVideo}>
       <div id={YT_HOST_ID} className="pointer-events-none h-full w-full" />
       {needsTap ? null : big ? <TheatreControls />
-        : showVideo && <button onClick={() => void usePlayer.getState().toggle()} aria-label="Play or pause" className="absolute inset-0 z-[1] grid cursor-pointer place-items-center">
-          {!playingNow && <span className="absolute inset-0 bg-black" />}{!playingNow && <span className="relative grid h-12 w-12 place-items-center rounded-full bg-white/90 text-black">{loadingNow ? <Loader2 size={22} className="animate-spin" /> : <Play size={22} fill="currentColor" />}</span>}
+        : showVideo && <button onClick={() => { if (inSlot) setTapped(Date.now()); if (!inSlot || !playingNow) void usePlayer.getState().toggle() }} aria-label={inSlot && playingNow ? 'Show video controls' : 'Play or pause'} className="absolute inset-0 z-[1] grid cursor-pointer place-items-center">
+          {!playingNow && <span className="absolute inset-0 bg-black"><Still id={cur.ytVideoId} /></span>}{!playingNow && <span className="relative grid h-12 w-12 place-items-center rounded-full bg-white/90 text-black">{loadingNow ? <Loader2 size={22} className="animate-spin" /> : <Play size={22} fill="currentColor" />}</span>}
         </button>}
+      {inSlot && !needsTap && !!tapped && <button onClick={() => setTheatre(true)} aria-label="Full screen video" className="absolute right-2 top-2 z-[2] grid h-9 w-9 place-items-center rounded-full bg-black/55 text-white"><Maximize size={16} /></button>}
       {floating && <button onClick={() => setShowVideo(false)} aria-label="Hide video" className="absolute right-1.5 top-1.5 z-[2] grid h-6 w-6 place-items-center rounded-full bg-black/60 text-white"><X size={13} /></button>}
     </div>
   )
@@ -287,18 +302,23 @@ function Slim({ value, onChange, onCommit, label, disabled, tall }: { value: num
 
 function NowPlaying() {
   const slotBar = useBars(usePlayer((p) => p.queue[p.index]?.ytVideoId))
-  const s = usePlayer(); const cur = s.queue[s.index]; const [menu, setMenu] = useState(false); const theatre = useTheatre()
+  const s = usePlayer(); const cur = s.queue[s.index]; const [menu, setMenu] = useState(false)
   const slotRef = useRef<HTMLDivElement>(null); const setSlot = useSlot((x) => x.set)
   const [drag, setDrag] = useState<number | null>(null)
   const poster = usePosters((m) => posterIn(m, cur))
   const isYT = cur?.kind === 'youtube'; const showVideo = s.showVideo
+  // the video is laid over this space, so it is followed every frame: the player slides in, and notices push it around
   useEffect(() => {
     if (!isYT || !showVideo) { setSlot(null); return }
-    const el = slotRef.current; if (!el) return
-    const measure = () => { const r = el.getBoundingClientRect(); setSlot({ top: r.top, left: r.left, width: r.width, height: r.height }) }
-    measure(); const ro = new ResizeObserver(measure); ro.observe(el); window.addEventListener('resize', measure); window.addEventListener('scroll', measure, true)
-    const t = setTimeout(measure, 350)
-    return () => { ro.disconnect(); window.removeEventListener('resize', measure); window.removeEventListener('scroll', measure, true); clearTimeout(t); setSlot(null) }
+    let frame = 0; let last = ''
+    const follow = () => {
+      const r = slotRef.current?.getBoundingClientRect()
+      const now = r ? `${r.top}|${r.left}|${r.width}|${r.height}` : ''
+      if (r && now !== last) { last = now; setSlot({ top: r.top, left: r.left, width: r.width, height: r.height }) }
+      frame = requestAnimationFrame(follow)
+    }
+    follow()
+    return () => { cancelAnimationFrame(frame); setSlot(null) }
   }, [isYT, showVideo, setSlot, cur?.id])
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { if (menu) setMenu(false); else s.setFullscreen(false) } }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [s, menu])
   if (!cur) return null
@@ -314,7 +334,7 @@ function NowPlaying() {
         <button onClick={() => s.setFullscreen(false)} aria-label="Minimise player" className="mx-auto grid h-7 w-24 place-items-center"><span className="h-[5px] w-10 rounded-full bg-white/45" /></button>
 
         <div className="mt-2 flex flex-1 items-center justify-center">
-          {isYT && showVideo ? <div ref={slotRef} className="w-full rounded-2xl bg-black/30" style={{ aspectRatio: String(videoShape(slotBar)) }} aria-hidden />
+          {isYT && showVideo ? <div ref={slotRef} className="w-full rounded-2xl" style={{ aspectRatio: String(videoShape(slotBar)) }} aria-hidden />
             : <motion.div animate={{ scale: s.status === 'playing' ? 1 : 0.96 }} transition={{ type: 'spring', stiffness: 220, damping: 22 }} className="w-full max-w-[min(100%,max(9rem,calc(100dvh-24rem)))] drop-shadow-[0_24px_40px_rgba(0,0,0,.35)]"><Artwork hd track={cur} className="aspect-square w-full" rounded="rounded-[14px]" /></motion.div>}
         </div>
 
@@ -326,17 +346,13 @@ function NowPlaying() {
             {menu && (
               <div role="menu" className="absolute bottom-11 right-0 z-10 w-52 overflow-hidden rounded-2xl bg-[#20282c]/90 py-1.5 text-[14px] shadow-2xl ring-1 ring-white/15 backdrop-blur-2xl">
                 {isYT && <button role="menuitem" onClick={() => { s.setShowVideo(!showVideo); setMenu(false) }} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-white/10">{showVideo ? <VideoOff size={16} /> : <Video size={16} />}{showVideo ? 'Hide video' : 'Watch video'}</button>}
-                {isYT && showVideo && <button role="menuitem" onClick={() => { theatre.set(true); setMenu(false) }} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-white/10"><Maximize size={16} />Full screen video</button>}
-                <button role="menuitem" onClick={() => { s.setQueueOpen(true); setMenu(false) }} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-white/10"><ListMusic size={16} />Queue</button>
+                <button role="menuitem" onClick={() => { useAbout.getState().open(cur); setMenu(false) }} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-white/10"><Info size={16} />About this song</button>
               </div>
             )}
           </div>
         </div>
 
         {s.error && <div role="alert" className="mt-3 rounded-2xl bg-black/30 px-3.5 py-2.5 text-[13px] ring-1 ring-white/20">{s.error}{isYT && cur.url && /does not allow|removed|private/.test(s.error) && <a href={cur.url} target="_blank" rel="noreferrer" className="ml-1 inline-flex items-center gap-1 underline">Open on YouTube <ExternalLink size={12} /></a>}</div>}
-        {!s.error && s.notice && <div role="status" className="mt-3 rounded-2xl bg-black/25 px-3.5 py-2 text-[12.5px] text-white/80">{s.notice}</div>}
-        {isYT && <StreamStatus />}
-        <RadioStatus />
 
         <div className="mt-5">
           <Slim label="Seek" value={frac} disabled={!s.duration} onChange={(v) => setDrag(v * s.duration)} onCommit={(v) => { s.seek(v * s.duration); setDrag(null) }} />
@@ -388,7 +404,7 @@ function QueueDrawer() {
             className="fixed inset-x-0 bottom-0 z-[91] mx-auto flex max-h-[78dvh] w-full max-w-lg flex-col rounded-t-[28px] border-t border-white/25 bg-[#1c2428]/45 pb-[max(12px,env(safe-area-inset-bottom))] text-white shadow-[0_-20px_50px_-20px_rgba(0,0,0,.45)] backdrop-blur-2xl backdrop-saturate-150 [&_.text-muted]:text-white/65">
             <div className="flex items-center justify-between px-5 pb-2 pt-4">
               <div><h2 className="text-lg font-semibold">Up next</h2><p className="text-[12px] text-muted">{s.queue.length} track{s.queue.length === 1 ? '' : 's'}{s.shuffle ? ' · shuffled' : ''}</p></div>
-              <div className="flex gap-1"><button onClick={s.clearQueue} className="rounded-full px-3 py-1.5 text-[13px] text-muted hover:bg-white/15">Clear</button><button onClick={() => s.setQueueOpen(false)} aria-label="Close queue" className={cx(btn, 'h-9 w-9 text-muted hover:bg-white/15')}><X size={18} /></button></div>
+              <div className="flex gap-1"><button onClick={() => s.clearQueue()} className="rounded-full px-3 py-1.5 text-[13px] text-muted hover:bg-white/15">Clear</button><button onClick={() => s.setQueueOpen(false)} aria-label="Close queue" className={cx(btn, 'h-9 w-9 text-muted hover:bg-white/15')}><X size={18} /></button></div>
             </div>
             <ul ref={list} className="flex-1 overflow-y-auto px-2 pb-2">
               {s.queue.map((t, i) => (
@@ -414,6 +430,7 @@ export function MusicDock() {
   // one player at a time: an open video used more recently than the music takes this place
   const covered = useVideo((s) => !!s.video && s.front)
   useEffect(() => { setReady(installMediaSession()); void restoreQueue() }, [])
+  useEffect(() => installAutoplay(), [])
   useEffect(() => { if (ready && status === 'playing') updatePositionState() }, [ready, status, Math.floor(position / 5000)])  // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
@@ -421,6 +438,7 @@ export function MusicDock() {
       <AnimatePresence>{hasTrack && !fullscreen && !covered && <MiniPlayer key="mini" />}</AnimatePresence>
       <AnimatePresence>{hasTrack && fullscreen && <NowPlaying key="full" />}</AnimatePresence>
       <QueueDrawer />
+      <SongInfoSheet />
       <VerticalVolume />
     </>
   )

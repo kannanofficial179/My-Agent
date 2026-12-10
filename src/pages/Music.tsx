@@ -14,7 +14,7 @@ import { extractLinks, fetchLinkMeta, parseYouTubeUrl, videoRef, type YouTubeRef
 import { expandPlaylist } from '@/music/backends'
 import { Artwork, TrackMeta, fmt, useLibrary, useOnline } from '@/music/ui/parts'
 import { useEffect } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { SongDetails } from '@/music/ui/SongDetails'
 import { Cover, Credits, Details, Discovery, Finder, Mixes, TYPE_LABEL } from '@/music/ui/Collections'
 import { CollectionCard, Grid, Group, SyncLine, Tabs } from '@/music/ui/kit'
@@ -209,7 +209,7 @@ function TrackSheet({ t, onClose, onPlaylist, onRename, onToast, inPlaylist }: {
     <Modal open onClose={onClose} title={t.title.length > 34 ? `${t.title.slice(0, 33)}…` : t.title}>
       <ul>
         {item(<ListStart size={18} />, 'Play next', () => { p.enqueue(t, true); if (!p.queue.length) void p.playTracks([t]); onToast('Will play next.'); onClose() })}
-        {item(<ListEnd size={18} />, 'Add to queue', () => { p.enqueue(t); if (!p.queue.length) void p.playTracks([t]); onToast('Added to the queue.'); onClose() })}
+        {item(<ListEnd size={18} />, 'Add to queue', () => { p.addToQueue(t); if (!p.queue.length) void p.playTracks([t]); onToast('Added to the queue.'); onClose() })}
         {item(<ListPlus size={18} />, 'Add to playlist…', () => { onPlaylist(t); onClose() })}
         {inPlaylist && item(<X size={18} />, `Remove from “${inPlaylist.name}”`, async () => { await lib.removeFromPlaylist(inPlaylist.id, t.id); onToast('Removed from the playlist.'); onClose() })}
         {item(<Pencil size={18} />, 'Edit details & moods', () => { onRename(t); onClose() })}
@@ -288,7 +288,7 @@ function PlaylistDetail({ p, tracks, onBack, onMenu, toast }: { p: Playlist; tra
       <Modal open={sheet} onClose={() => setSheet(false)} title="Playlist options">
         <ul>
           {action(<Heart size={18} fill={p.favourite ? 'currentColor' : 'none'} />, p.favourite ? 'Remove from favourites' : 'Add to favourites', () => void lib.togglePlaylistFavourite(p.id))}
-          {action(<ListEnd size={18} />, 'Add to queue', () => { list.forEach((t) => usePlayer.getState().enqueue(t)); toast(`Added ${list.length} to the queue.`) }, { disabled: !list.length })}
+          {action(<ListEnd size={18} />, 'Add to queue', () => { list.forEach((t) => usePlayer.getState().addToQueue(t)); toast(`Added ${list.length} to the queue.`) }, { disabled: !list.length })}
           {action(<Plus size={18} />, 'Add songs', () => setAdding(true))}
           {(missing > 0 || job?.running) && action(<RefreshCw size={18} />, job?.running ? 'Fetching missing songs…' : `Fetch missing songs (${missing})`, fetchNow)}
           {action(<ListMusic size={18} />, 'Edit description', () => setDescribe(true))}
@@ -330,7 +330,8 @@ export default function Music() {
   const todo = params.get('do')
   // a playlist the assistant linked to
   const linked = params.get('open')
-  useEffect(() => { if (linked) { setTab('playlists'); setOpenPl(linked) } }, [linked, wanted])
+  const visit = useLocation().key
+  useEffect(() => { if (linked) { setTab('playlists'); setOpenPl(linked) } }, [linked, wanted, visit])
   // "Create & add" sends you back here with the matching box already open.
   useEffect(() => {
     if (todo !== 'link' && todo !== 'playlist') return

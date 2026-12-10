@@ -117,7 +117,7 @@ export const generateMusicQueue = defineAction({
     if (!p.play) return ok(`Prepared ${q.matched} ${modeLabel(p.mode)} songs (not started).`, { data: { count: q.matched, ids: q.tracks.map((t) => t.id) }, card: card(`${modeLabel(p.mode)} queue`, q.tracks.slice(0, 6).map(line), 'info') })
     const playing = s.status === 'playing' && !!s.current()
     if (p.keepCurrent && playing) {                                              // change the mood without restarting the current song
-      const cur = s.current()!; s.clearQueue(); q.tracks.filter((t) => t.id !== cur.id).forEach((t) => P().enqueue(t))
+      const cur = s.current()!; s.clearQueue(true); q.tracks.filter((t) => t.id !== cur.id).forEach((t) => P().enqueue(t))
     } else await s.playTracks(q.tracks, 0, { shuffle: false })
     const st = P(); if (st.status === 'error') return fail(st.error ?? 'I couldn’t start playback.')
     setDj({ ...wanted, boost: p.boost, startedAt: Date.now(), lastIds: q.tracks.map((t) => t.id) })
@@ -165,7 +165,7 @@ export const addToQueue = defineAction({
     const t = lib.searchTracks(await lib.listTracks(), p.query)[0]; if (!t) return fail(`I couldn’t find “${p.query}” in your library.`)
     if (P().queue.some((x) => x.id === t.id)) return fail(`“${cut(t.title, 40)}” is already in the queue.`)
     if (t.kind === 'youtube' && !online()) return fail('That song needs internet and you’re offline.')
-    P().enqueue(t, p.next); return ok(`${p.next ? 'Playing next' : 'Added to the queue'}: ${cut(t.title, 40)}.`, { data: { id: t.id } })
+    if (p.next) P().enqueue(t, true); else P().addToQueue(t); return ok(`${p.next ? 'Playing next' : 'Added to the queue'}: ${cut(t.title, 40)}.`, { data: { id: t.id } })
   },
   verify: (_p, r) => P().queue.some((t) => t.id === (r.data as { id: string }).id),
 })

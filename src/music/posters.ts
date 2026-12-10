@@ -52,7 +52,7 @@ export const posterIn = (m: Posters, t: Partial<Pick<Track, 'id' | 'album' | 'ar
 
 export const usePosters = create<Posters>(() => ({ songs: new Map(), albums: new Map() }))
 let watching = false
-const load = () => lib.listPlaylists().then((p) => { usePosters.setState(posterMap(p)); void savePosters(p) }).catch(() => {})
+const load = () => lib.listPlaylists().then((p) => { usePosters.setState(posterMap(p)); void savePosters() }).catch(() => {})
 export function watchPosters() {
   if (watching) return
   watching = true
@@ -62,21 +62,66 @@ export function watchPosters() {
 export const posterOf = (t: Parameters<typeof posterIn>[1]) => { watchPosters(); return posterIn(usePosters.getState(), t) }
 
 /**
- * Keeps every poster's picture on this device: the service worker stores what is fetched here (see vite.config), so it
- * is downloaded once and shows offline. One at a time, in the background.
+ * Keeps every cover's picture on this device, in the app's own picture store. The app writes and reads it itself, so it
+ * works with or without the offline worker (a local dev server and a first visit have none). Each picture is downloaded
+ * once, shows offline, and is fetched afresh after six months, which is as long as TMDB allows keeping one.
  */
-let saving = false
-const saved = new Set<string>()
-async function savePosters(playlists: Playlist[]) {
-  if (saving || typeof caches === 'undefined' || !navigator.serviceWorker?.controller || !navigator.onLine) return
-  saving = true
+const BOX = 'hobbay-posters'
+const KEEP = 180 * 86400_000
+const STAMP = 'x-saved'
+const covers = (playlists: Playlist[]) => [...new Set(playlists.flatMap((p) => { const url = coverOf(p)?.url; return url ? [imageSrc(url)] : [] }))]
+const current = (res: Response | undefined) => !!res && Date.now() - (Number(res.headers.get(STAMP)) || Date.now()) < KEEP
+
+let job: Promise<void> | null = null
+let again = false
+/** Saves whatever isn't saved yet, one at a time in the background. */
+export function savePosters(): Promise<void> {
+  if (typeof caches === 'undefined') return Promise.resolve()
+  again = true
+  return (job ??= (async () => {
+    try {
+      while (again) {
+        again = false
+        const box = await caches.open(BOX)
+        for (const url of covers(await lib.listPlaylists())) {
+          const hit = await box.match(url)
+          // a copy the offline worker made carries no date: it is stamped now, without downloading it again
+          if (hit?.headers.get(STAMP) && current(hit)) continue
+          if (!hit && !navigator.onLine) continue
+          try {
+            const res = hit && !hit.headers.get(STAMP) ? hit : await fetch(url, { mode: 'cors', cache: 'reload' })
+            if (res.status !== 200) continue
+            const picture = await res.blob()
+            await box.put(url, new Response(picture, { headers: { 'content-type': picture.type || 'image/jpeg', [STAMP]: String(Date.now()) } }))
+          } catch { /* this one next time */ }
+        }
+      }
+    } catch { /* storage is full or switched off: pictures come from the network */ }
+  })().finally(() => { job = null }))
+}
+
+/** How many of the covers are on this device. */
+export async function postersSaved(): Promise<{ saved: number; total: number }> {
+  const urls = covers(await lib.listPlaylists())
+  if (typeof caches === 'undefined') return { saved: 0, total: urls.length }
+  const box = await caches.open(BOX)
+  let saved = 0
+  for (const url of urls) if (await box.match(url)) saved++
+  return { saved, total: urls.length }
+}
+
+const local = new Map<string, string>()
+/** What can be shown right away: the saved copy's address, `null` when there is no store, `undefined` until looked up. */
+export const knownCopy = (url: string): string | null | undefined => local.get(url) ?? (typeof caches === 'undefined' ? null : undefined)
+/** An address for the picture saved on this device, or null when it isn't saved. */
+export async function savedCopy(url: string): Promise<string | null> {
+  const known = knownCopy(url)
+  if (known !== undefined) return known
   try {
-    for (const p of playlists) {
-      const art = coverOf(p)?.url
-      const url = art && imageSrc(art)
-      if (!url || saved.has(url)) continue
-      if (!(await caches.match(url))) await fetch(url, { mode: 'cors' })
-      saved.add(url)
-    }
-  } catch { /* offline: next time */ } finally { saving = false }
+    const hit = await (await caches.open(BOX)).match(url)
+    if (!hit || !current(hit)) return null
+    const address = local.get(url) ?? URL.createObjectURL(await hit.blob())
+    local.set(url, address)
+    return address
+  } catch { return null }
 }

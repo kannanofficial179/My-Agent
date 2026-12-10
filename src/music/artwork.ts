@@ -63,13 +63,13 @@ async function wikidata(page: string): Promise<Claims> {
   return records.get(page) ?? {}
 }
 
-/** A poster Commons itself says is free to use. */
-async function commonsPoster(file: string): Promise<Art | null> {
+/** A picture Commons itself says is free to use. */
+export async function commonsPoster(file: string, minWidth = 300): Promise<Art | null> {
   const r = await json<{ query?: { pages?: { imageinfo?: { thumburl?: string; descriptionurl?: string; width?: number; extmetadata?: Record<string, { value?: string }> }[] }[] } }>(`https://commons.wikimedia.org/w/api.php?${new URLSearchParams({ action: 'query', format: 'json', formatversion: '2', origin: '*', titles: `File:${file}`, prop: 'imageinfo', iiprop: 'url|size|extmetadata', iiurlwidth: '600' })}`)
   const i = r.query?.pages?.[0]?.imageinfo?.[0]
   const m = i?.extmetadata
   const license = m?.LicenseShortName?.value
-  if (!i?.thumburl || !license || m?.NonFree?.value || /fair use|non-?free/i.test(license) || (i.width ?? 0) < 300) return null
+  if (!i?.thumburl || !license || m?.NonFree?.value || /fair use|non-?free/i.test(license) || (i.width ?? 0) < minWidth) return null
   return { url: i.thumburl, source: i.descriptionurl ?? 'https://commons.wikimedia.org', license, credit: (m?.Artist?.value ?? '').replace(/<[^>]+>/g, '').trim().slice(0, 80) || undefined, provider: 'commons' }
 }
 
@@ -100,6 +100,13 @@ async function find(p: Playlist): Promise<Art | null> {
   }
   const art = p.entity ? await freeImage(p.wiki ?? p.entity) : null              // the person's free portrait
   return art ? { ...art, provider: 'commons' } : null
+}
+
+/** The poster for a film that may have no playlist, from the same sources and under the same settings. */
+export async function filmArt(film: { page: string; title: string; year?: number; language?: string }): Promise<Art | null> {
+  if (!allowed()) return null
+  await checkPosters()
+  return find({ kind: 'movie', wiki: film.page, entity: film.title, language: film.language, description: film.year ? String(film.year) : undefined } as Playlist)
 }
 
 const allowed = () => { const s = useApp.getState().settings; return !!s.agentAutoFetch && s.musicArtwork !== false }
