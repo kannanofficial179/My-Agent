@@ -34,6 +34,8 @@ export interface AgentContext {
   lastMail?: import('./mailText').LastMail
   mailThanglish?: boolean
   pending?: Pending
+  /** The app checklist is being talked about ("fix the first one"). */
+  audit?: { at: number; task?: string }
   /** The playlist being talked about ("add the remaining two"). */
   musicList?: { playlistId: string; at: number }
   /** "Which film did you mean?" */

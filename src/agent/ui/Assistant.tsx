@@ -11,6 +11,7 @@ import { usePlayer } from '@/music/player'
 import { dateKey } from '@/pa/logic'
 import { getActiveGame } from '@/db/db'
 import { useChat, type UiMessage } from './chatStore'
+import { AuditCard } from './AuditCard'
 import { isListening, speak, startListening, stopListening, stopSpeaking, sttSupported } from '../voice'
 
 const ICON: Record<string, string> = { note: '📝', task: '✅', tasks: '✅', reminder: '⏰', reminders: '⏰', alarm: '⏰', event: '📅', focus: '🎯', game: '🎮', progress: '📊', navigation: '↗', search: '🔎', music: '🎵', workflow: '⚙️', knowledge: '💡', web: '🌐' }
@@ -48,7 +49,7 @@ const Bubble = memo(function Bubble({ m, last, onAnswer }: { m: UiMessage; last:
         {m.text.slice(0, shown)}{shown < m.text.length && <span className="ml-0.5 inline-block h-3.5 w-[2px] animate-pulse bg-current align-middle" />}
       </div>
       {!mine && m.source && m.source !== 'local' && <div className="px-1 text-[10.5px] text-muted">{m.source === 'online' ? 'From the web (you allowed this)' : m.source === 'knowledge' ? 'Offline knowledge' : 'Done in the app'}</div>}
-      {m.cards?.map((c, i) => (
+      {m.cards?.map((c, i) => (c.auditId ? <AuditCard key={i} id={c.auditId} /> :
         <div key={i} className={cx('w-full max-w-[88%] rounded-2xl border p-3', c.tone === 'warn' ? 'border-[#c4808f]/40 bg-[#c4808f]/8' : 'border-line bg-surface-1')}>
           <div className="flex items-center gap-2 text-[13px] font-semibold"><span aria-hidden>{ICON[c.kind] ?? '•'}</span><span className="truncate">{c.title}</span>{c.tone === 'ok' && <Check size={13} className="ml-auto text-[#4f8a6a]" />}</div>
           {c.lines?.length ? <ul className="mt-1.5 space-y-0.5 text-[12.5px] text-muted">{c.lines.slice(0, 6).map((l, j) => <li key={j} className="truncate">{l}</li>)}</ul> : null}

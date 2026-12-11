@@ -5,7 +5,9 @@ import './index.css'
 import App from './App'
 import { applyCachedTheme } from './store/app'
 import { countApiCalls } from './lib/apiUsage'
+import { watchErrors } from './audit/errors'
 
+watchErrors()
 applyCachedTheme()
 countApiCalls()
 createRoot(document.getElementById('root')!).render(

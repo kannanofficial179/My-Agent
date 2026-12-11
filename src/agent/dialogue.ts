@@ -22,6 +22,7 @@ import { pluginFlow, route as pluginRoute } from './pluginFlow'
 import { followFlow } from './followFlow'
 import { followUp, recordOutcome } from './followUp'
 import { personalFlow } from './personalMemory'
+import { auditFlow } from './auditFlow'
 import { playlistFlow } from './playlistFlow'
 import { redact } from './mailText'
 import { parseApp, runApp } from './appControl'
@@ -175,6 +176,7 @@ const HELP = [
   '• Progress summaries and settings (“switch to dark mode”)',
   '• Small talk too — say hi, ask for a joke, the time or the date',
   '• Automations (“Every morning at 8 show my tasks”)',
+  '• App health: “optimize now” checks the app and lists what it can fix',
 ].join('\n')
 
 
@@ -315,6 +317,8 @@ async function understand(textIn: string, opts: HandleOptions): Promise<Reply> {
     if (rec.intent === 'no' && o.otherwise) return exec(o.otherwise.action, o.otherwise.params, { source })
     if (rec.intent === 'no') return say(o.action === 'enableWebSearch' ? 'No problem — I will stay offline.' : 'Okay — I did not do that.')
   }
+  // "optimize now", "fix the first one": the app audit and its checklist
+  if (ctx.frame?.asking !== 'title') { const r = await auditFlow(text); if (r) { if (ctx.frame || ctx.pickSong) await patchContext({ frame: undefined, pickSong: undefined }); return r } }
   // "try again", "continue", "open it", "add this to my notes": about what came before
   { const r = await followUp(text, source, exec); if (r) return r }
   // remembered so a failure can be retried (a bare follow-up keeps the original words)

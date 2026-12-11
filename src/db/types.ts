@@ -182,7 +182,7 @@ export interface FocusSession { id: string; startedAt: number; plannedMs: number
 
 // ---------- Agent (assistant + workflows) ----------
 export interface Conversation { id: string; title: string; createdAt: number; updatedAt: number }
-export interface ChatCard { kind: string; title: string; lines?: string[]; link?: string; tone?: 'ok' | 'warn' | 'info'; /** Files that can be downloaded from the card (mail attachments). `ref` is opaque to the card. */ attachments?: { name: string; size?: number; ref: string }[] }
+export interface ChatCard { kind: string; title: string; lines?: string[]; link?: string; tone?: 'ok' | 'warn' | 'info'; /** An app audit: the card shows its live checklist. */ auditId?: string; /** Files that can be downloaded from the card (mail attachments). `ref` is opaque to the card. */ attachments?: { name: string; size?: number; ref: string }[] }
 export interface ChatMessage { id: string; conversationId: string; role: 'user' | 'assistant'; text: string; at: number; cards?: ChatCard[]; source?: 'local' | 'app' | 'online' | 'knowledge'; pendingConfirm?: boolean }
 export interface AgentActionLog { id: string; at: number; action: string; risk: 'low' | 'normal' | 'high'; ok: boolean; params?: string; message: string; source: 'chat' | 'workflow' | 'voice' }
 export interface AgentContextRow { key: string; value: unknown; updatedAt: number }

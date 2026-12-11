@@ -40,18 +40,22 @@ function fold(keep: Playlist, extra: Playlist): Playlist {
   }
 }
 
+/** Collections that are copies of each other, the one to keep first. */
+export async function duplicateGroups(): Promise<Playlist[][]> {
+  const groups: Playlist[][] = []
+  for (const p of (await lib.listPlaylists()).filter((x) => x.kind).sort(rank)) {
+    const group = groups.find((g) => same(g[0], p))
+    if (group) group.push(p); else groups.push([p])
+  }
+  return groups.filter((g) => g.length > 1)
+}
+
 let job: Promise<number> | null = null
 /** Folds duplicate collections together and returns how many copies went. Your own plain playlists are never touched. */
 export function mergeDuplicates(): Promise<number> {
   return (job ??= (async () => {
-    const groups: Playlist[][] = []
-    for (const p of (await lib.listPlaylists()).filter((x) => x.kind).sort(rank)) {
-      const group = groups.find((g) => same(g[0], p))
-      if (group) group.push(p); else groups.push([p])
-    }
     let gone = 0
-    for (const [keep, ...rest] of groups) {
-      if (!rest.length) continue
+    for (const [keep, ...rest] of await duplicateGroups()) {
       const db = await getDb()
       await db.put('playlists', rest.reduce(fold, keep))
       for (const p of rest) { await db.delete('playlists', p.id); gone++ }          // not "deleted by you": the film stays collected
