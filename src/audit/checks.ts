@@ -14,7 +14,7 @@ import { firebaseConfigured } from '@/lib/firebase'
 import { allUsage } from '@/lib/apiUsage'
 import { bytes } from '@/lib/storageUsage'
 import { sysNotifyState } from '@/lib/sysNotify'
-import { checkForUpdate } from '@/lib/update'
+import { fetchPublished, isNewer, running } from '@/update/build'
 import { useApp } from '@/store/app'
 import { missingOf } from '@/music/collections'
 import { coverOf } from '@/music/cover'
@@ -546,8 +546,8 @@ const pwa: Check = {
     const findings: Found[] = []
     if (!(await navigator.serviceWorker.getRegistration())) findings.push({ id: 'pwa.worker', title: 'The offline copy isn’t installed', explanation: 'No service worker is registered, so the app won’t open without internet.', module: 'PWA', priority: 'high', kind: 'bug', improvement: 'The app opens offline.', complexity: 'small', execution: 'user', link: '/settings?s=about', changes: ['Reload the app while online.'] })
     if (isOnline()) {
-      const u = await within(checkForUpdate()).catch(() => null)
-      if (u?.state === 'available') findings.push({ id: 'pwa.update', title: 'A newer version of the app is available', explanation: u.message || 'The published code is newer than your copy.', module: 'PWA', priority: 'optional', kind: 'suggestion', improvement: 'You get the latest fixes.', complexity: 'small', execution: 'user', link: '/settings?s=about', changes: ['Updating reloads the app, so you start it yourself.'] })
+      const published = await within(fetchPublished()).catch(() => null)
+      if (published && isNewer(published, running)) findings.push({ id: 'pwa.update', title: 'A newer version of the app is available', explanation: 'The published version is newer than your copy.', module: 'PWA', priority: 'optional', kind: 'suggestion', improvement: 'You get the latest fixes.', complexity: 'small', execution: 'user', link: '/settings?s=about', changes: ['Updating reloads the app, so you start it yourself.'] })
     }
     return result('Offline worker and version checked.', findings)
   },

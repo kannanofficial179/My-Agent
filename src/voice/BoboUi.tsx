@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { Mic, MicOff, X } from 'lucide-react'
-import { Button, Card, cx } from '@/components/ui'
+import { cx } from '@/components/ui'
+import { ErrorState, Section, Select, Status, Toggle } from '@/settings/kit'
 import { sttSupported } from '@/agent/voice'
 import { setPrefs, startBobo, stopBobo, useBobo, type Phase } from './bobo'
 
@@ -45,29 +46,21 @@ export function BoboIndicator() {
   )
 }
 
-function Check({ label, desc, checked, onChange }: { label: string; desc?: string; checked: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <label className="flex cursor-pointer items-center justify-between gap-4 py-2.5">
-      <span><span className="text-sm">{label}</span>{desc && <span className="block text-xs text-muted">{desc}</span>}</span>
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="h-5 w-5 shrink-0 accent-[var(--accent)]" />
-    </label>
-  )
-}
-
 export function BoboSettings() {
   const { prefs, phase, error } = useBobo()
-  const select = 'rounded-xl border border-line bg-bg px-3 py-2 text-sm'
   return (
-    <Card className="divide-y divide-line">
-      <h2 className="pb-3 text-xl font-semibold">Bobo — hands-free voice</h2>
-      <Check label="Listen for “Bobo”" desc="Off by default. The first time, a 36 MB speech model is downloaded. Your browser will ask for the microphone." checked={prefs.enabled} onChange={(enabled) => setPrefs({ enabled })} />
-      <p className="py-2.5 text-xs text-muted">The wake word is detected on this device; speech not addressed to Bobo is thrown away. It works only while Hobbay is open on screen, not with the screen locked or in another app, and it uses extra battery. Loud music can drown out your voice.</p>
-      {prefs.enabled && <p role="status" className="py-2.5 text-sm">{error || `Status: ${LABEL[phase]}`}{phase === 'error' && <Button className="ml-3" onClick={() => void startBobo()}>Try again</Button>}</p>}
-      <div className="flex flex-wrap items-center justify-between gap-3 py-2.5"><span className="text-sm">Understand commands with<span className="block text-xs text-muted">{prefs.engine === 'device' ? 'Private, English only.' : 'Say “Bobo”, wait for the sound, then speak. That command goes to your browser’s speech service in your voice language.'}</span></span>
-        <select aria-label="Understand commands with" value={prefs.engine} onChange={(e) => setPrefs({ engine: e.target.value as 'device' | 'browser' })} className={select}><option value="device">This device</option>{sttSupported() && <option value="browser">Browser (Tamil, Thanglish)</option>}</select></div>
-      <Check label="Speak the answer" checked={prefs.speak} onChange={(v) => setPrefs({ speak: v })} />
-      <Check label="Continuous conversation" desc="Keep listening for a follow-up without saying “Bobo” again." checked={prefs.conversation} onChange={(v) => setPrefs({ conversation: v })} />
-      <div className="flex items-center justify-between gap-3 py-2.5"><span className="text-sm">Listening timeout</span><select aria-label="Listening timeout" value={prefs.timeoutSec} onChange={(e) => setPrefs({ timeoutSec: Number(e.target.value) })} className={select}>{[5, 8, 15, 30].map((n) => <option key={n} value={n}>{n} seconds</option>)}</select></div>
-    </Card>
+    <Section title="Bobo — hands-free voice" icon={Mic}
+      footer="The wake word is detected on this device; speech not addressed to Bobo is thrown away. It works only while Hobbay is open on screen, not with the screen locked or in another app, and it uses extra battery. Loud music can drown out your voice.">
+      <Toggle label="Listen for “Bobo”" desc="Off by default. The first time, a 36 MB speech model is downloaded. Your browser will ask for the microphone." checked={prefs.enabled} onChange={(enabled) => setPrefs({ enabled })} />
+      {prefs.enabled && (error || phase === 'error'
+        ? <ErrorState message={error || LABEL[phase]} onRetry={() => void startBobo()} />
+        : <div role="status" className="py-3"><Status tone={phase === 'loading' ? 'warn' : phase === 'hidden' ? 'muted' : 'good'}>{LABEL[phase]}</Status></div>)}
+      <Select label="Understand commands with" value={prefs.engine} onChange={(engine) => setPrefs({ engine })}
+        desc={prefs.engine === 'device' ? 'Private, English only.' : 'Say “Bobo”, wait for the sound, then speak. That command goes to your browser’s speech service in your voice language.'}
+        options={[{ value: 'device', label: 'This device' }, ...(sttSupported() ? [{ value: 'browser' as const, label: 'Browser (Tamil, Thanglish)' }] : [])]} />
+      <Toggle label="Speak the answer" checked={prefs.speak} onChange={(speak) => setPrefs({ speak })} />
+      <Toggle label="Continuous conversation" desc="Keep listening for a follow-up without saying “Bobo” again." checked={prefs.conversation} onChange={(conversation) => setPrefs({ conversation })} />
+      <Select label="Listening timeout" value={prefs.timeoutSec} onChange={(timeoutSec) => setPrefs({ timeoutSec })} options={[5, 8, 15, 30].map((n) => ({ value: n, label: `${n} seconds` }))} />
+    </Section>
   )
 }

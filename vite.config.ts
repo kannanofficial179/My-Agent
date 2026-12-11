@@ -6,11 +6,23 @@ import { VitePWA } from 'vite-plugin-pwa'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { execSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 
-// Baked into the build so the app can tell whether GitHub has newer code than the copy you are running.
+// Baked into the build, and published as version.json, so a running copy can tell whether the website now serves a newer one.
 const git = (cmd: string, fallback = '') => { try { return execSync(`git ${cmd}`, { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() } catch { return fallback } }
 const commit = process.env.VERCEL_GIT_COMMIT_SHA || process.env.GITHUB_SHA || git('rev-parse HEAD')
-const repo = process.env.GITHUB_REPOSITORY || git('remote get-url origin').match(/github\.com[:/]([^/]+\/[^/.]+)/)?.[1] || process.env.VITE_APP_REPO || 'kannanofficial179/My-Agent'
+const build = {
+  version: (JSON.parse(readFileSync(path.resolve(import.meta.dirname, 'package.json'), 'utf8')) as { version: string }).version,
+  commit,
+  builtAt: new Date().toISOString(),
+  deployment: process.env.VERCEL_DEPLOYMENT_ID || process.env.GITHUB_RUN_ID || '',
+}
+
+const versionFile = (): Plugin => ({
+  name: 'version-file',
+  apply: 'build',
+  generateBundle() { this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify(build) }) },
+})
 
 /** `vite dev` has no server functions: run the ones in /api here, with their keys from .env (never part of the app's code). */
 const devApi = (): Plugin => ({
@@ -43,18 +55,20 @@ export default defineConfig({
   base: process.env.VITE_BASE ?? '/',
   define: {
     __APP_COMMIT__: JSON.stringify(commit),
-    __APP_BUILT__: JSON.stringify(new Date().toISOString()),
-    __APP_REPO__: JSON.stringify(repo),
-    // Hosts (Vercel, GitHub Actions) check out a detached or default-named branch, so trust their ref variable, not `git branch`.
-    __APP_BRANCH__: JSON.stringify(process.env.VERCEL_GIT_COMMIT_REF || process.env.GITHUB_REF_NAME || 'main'),
+    __APP_BUILT__: JSON.stringify(build.builtAt),
+    __APP_VERSION__: JSON.stringify(build.version),
+    __APP_DEPLOYMENT__: JSON.stringify(build.deployment),
   },
   resolve: { alias: { '@': path.resolve(import.meta.dirname, 'src') } },
   plugins: [
     react(),
     tailwindcss(),
     devApi(),
+    versionFile(),
     VitePWA({
-      registerType: 'autoUpdate',
+      // A new version waits until the person presses "Update now"; src/update/updater.ts registers the worker.
+      registerType: 'prompt',
+      injectRegister: false,
       includeAssets: ['favicon.ico', 'favicon-32.png', 'apple-touch-icon.png', 'splash-logo.png', 'bobo.gif', 'engine/*', 'faces/*'],
       manifest: {
         name: 'Hobbay',
@@ -79,9 +93,11 @@ export default defineConfig({
         navigateFallback: 'index.html',
         navigateFallbackDenylist: [/zoho-callback\.html/, /\/api\//],
         cleanupOutdatedCaches: true,
+        clientsClaim: true,
         importScripts: ['sw-extra.js'],
         // The speech engine and its model are large and only needed if Bobo is switched on: cache them on first use, not on install.
-        globIgnores: ['**/vosk-*.js'],
+        // version.json must always come from the website, so it is never saved on the device.
+        globIgnores: ['**/vosk-*.js', 'version.json'],
         runtimeCaching: [{ urlPattern: /\/(voice\/model-[\w-]+\.tar\.gz|assets\/vosk-[\w-]+\.js)$/, handler: 'CacheFirst', options: { cacheName: 'bobo-voice' } },
           // posters are saved on the device the first time; TMDB allows keeping them for up to six months
           { urlPattern: /^https:\/\/(image\.tmdb\.org|upload\.wikimedia\.org|thumb\.wikimedia\.org)\//, handler: 'CacheFirst', options: { cacheName: 'hobbay-posters', cacheableResponse: { statuses: [200] }, expiration: { maxEntries: 1500, maxAgeSeconds: 180 * 86400, purgeOnQuotaError: true } } },

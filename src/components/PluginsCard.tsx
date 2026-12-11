@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Mail, Copy, Check, CloudSun, Coins, CalendarDays } from 'lucide-react'
 import { Badge, Button } from '@/components/ui'
+import { Action, Confirm, Switch } from '@/settings/kit'
 import { DCS, connect, disconnect, fetchUnread, isConnected, lastingClient, loadZoho, patchZoho, redirectUri, ZohoError, type ZohoConfig, type ZohoDc } from '@/plugins/zoho'
 import { googleConnect, googleConnected, googleDisconnect, googleRedirect, loadGoogle, patchGoogle, fetchGmailUnread, GoogleError, type GoogleConfig } from '@/plugins/google'
 import { fetchWeather, loadSimple, patchSimple, PluginError } from '@/plugins/keyless'
@@ -12,8 +13,7 @@ function Shell({ icon, name, desc, enabled, onToggle, children }: { icon: ReactN
       <div className="flex items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2.5"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-accent/10 text-accent">{icon}</span>
           <div className="min-w-0"><div className="text-[15px] font-semibold">{name}</div><div className="text-[12.5px] text-muted">{desc}</div></div></div>
-        <label className="relative inline-flex shrink-0 cursor-pointer items-center"><input type="checkbox" role="switch" aria-label={`${name} plugin`} checked={enabled} onChange={(e) => onToggle(e.target.checked)} className="peer sr-only" />
-          <span className="h-6 w-11 rounded-full bg-line transition peer-checked:bg-accent after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:transition peer-checked:after:translate-x-5" /></label>
+        <Switch label={`${name} plugin`} checked={enabled} onChange={onToggle} />
       </div>
       {enabled && children && <div className="mt-3 space-y-3 text-[13px]">{children}</div>}
     </div>
@@ -25,6 +25,14 @@ const Copyable = ({ text }: { text: string }) => {
     <button aria-label="Copy redirect address" onClick={() => { void navigator.clipboard?.writeText(text); setDone(true); setTimeout(() => setDone(false), 1500) }} className="grid h-8 w-8 place-items-center rounded-lg bg-surface-2">{done ? <Check size={14} /> : <Copy size={14} />}</button></div>
 }
 const useStorageSync = (refresh: () => void) => useEffect(() => { window.addEventListener('storage', refresh); window.addEventListener('focus', refresh); return () => { window.removeEventListener('storage', refresh); window.removeEventListener('focus', refresh) } }, [refresh])
+
+function Disconnect({ name, run }: { name: string; run: () => void }) {
+  const [open, setOpen] = useState(false)
+  return <>
+    <Button variant="ghost" onClick={() => setOpen(true)}>Disconnect</Button>
+    <Confirm open={open} title={`Disconnect ${name}?`} confirmLabel="Disconnect" onConfirm={run} onClose={() => setOpen(false)}>The saved sign-in is removed from this device. You can connect again at any time.</Confirm>
+  </>
+}
 
 function ZohoRow() {
   const [c, setC] = useState<ZohoConfig>(loadZoho()); const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false)
@@ -46,7 +54,7 @@ function ZohoRow() {
         <Copyable text={redirectUri()} />
         <p className="mt-1">Each address you open Hobbay from (live site, localhost) needs its own entry.</p></div>
       <div className="flex flex-wrap gap-2"><Button variant="primary" onClick={async () => { setMsg('Opening Zoho sign-in…'); const r = await connect(); if (!r.ok) setMsg(r.error) }}>{connected ? 'Reconnect' : 'Connect'}</Button>
-        {connected && <Button onClick={() => void test()} disabled={busy}>{busy ? 'Checking…' : 'Check new mail'}</Button>}{c.token && <Button variant="ghost" onClick={() => { disconnect(); refresh(); setMsg('Disconnected.') }}>Disconnect</Button>}</div>
+        {connected && <Button onClick={() => void test()} disabled={busy}>{busy ? 'Checking…' : 'Check new mail'}</Button>}{c.token && <Disconnect name="Zoho Mail" run={() => { disconnect(); refresh(); setMsg('Disconnected.') }} />}</div>
       {msg && <p role="status">{msg}</p>}
       <p className="text-[11.5px] text-muted">{c.refreshToken || server ? 'Read-only. This sign-in renews itself and stays until you disconnect.' : 'Read-only. Long-lasting sign-in is not set up at this address (ZOHO_CLIENT_ID and ZOHO_CLIENT_SECRET from a “Server-based” Zoho client), so Zoho ends the sign-in after about an hour.'} Tokens stay on this device.</p>
     </Shell>
@@ -65,7 +73,7 @@ function GoogleRow() {
       <div className="rounded-xl bg-bg p-3 text-[12.5px] text-muted"><b className="text-ink">One-time setup</b>
         <ol className="mt-1 list-decimal space-y-0.5 pl-4"><li>Google Cloud Console → enable the <b>Gmail API</b> and <b>Google Calendar API</b>.</li><li>Create an <b>OAuth client ID</b> (type <b>Web application</b>) and add the address below as an <b>Authorized redirect URI</b>.</li><li>Paste the Client ID, tap Connect and allow read-only access.</li></ol><Copyable text={googleRedirect()} /></div>
       <div className="flex flex-wrap gap-2"><Button variant="primary" onClick={() => { const r = googleConnect(); setMsg(r.ok ? 'Opening Google sign-in…' : r.error) }}>{connected ? 'Reconnect' : 'Connect'}</Button>
-        {connected && <Button onClick={() => void test()} disabled={busy}>{busy ? 'Checking…' : 'Check Gmail'}</Button>}{c.token && <Button variant="ghost" onClick={() => { googleDisconnect(); refresh(); setMsg('Disconnected.') }}>Disconnect</Button>}</div>
+        {connected && <Button onClick={() => void test()} disabled={busy}>{busy ? 'Checking…' : 'Check Gmail'}</Button>}{c.token && <Disconnect name="Google" run={() => { googleDisconnect(); refresh(); setMsg('Disconnected.') }} />}</div>
       {msg && <p role="status">{msg}</p>}
       <p className="text-[11.5px] text-muted">Read-only. Google sign-ins from this method last about an hour. The token stays on this device.</p>
     </Shell>
@@ -78,7 +86,7 @@ function WeatherRow() {
   return (
     <Shell icon={<CloudSun size={18} />} name="Weather" desc="Ask “weather in Chennai” or “mazhai varuma?”. No account needed." enabled={c.enabled} onToggle={(v) => patch({ enabled: v })}>
       <label className="block font-medium">Your city<input value={c.city ?? ''} onChange={(e) => patch({ city: e.target.value, lat: undefined, lon: undefined, place: undefined })} placeholder="Chennai" className={field} /></label>
-      <Button onClick={async () => { setMsg(''); try { const w = await fetchWeather(); setMsg(`${w.place}: ${w.now.temp}°C, ${w.now.text}.`); setC(loadSimple('weather')) } catch (e) { setMsg(e instanceof PluginError ? e.message : 'Could not get the weather.') } }}>Test</Button>
+      <Action busyLabel="Testing…" onRun={async () => { setMsg(''); try { const w = await fetchWeather(); setMsg(`${w.place}: ${w.now.temp}°C, ${w.now.text}.`); setC(loadSimple('weather')) } catch (e) { setMsg(e instanceof PluginError ? e.message : 'Could not get the weather.') } }}>Test</Action>
       {msg && <p role="status">{msg}</p>}<p className="text-[11.5px] text-muted">Uses Open-Meteo (free). Only your city name is sent.</p>
     </Shell>
   )

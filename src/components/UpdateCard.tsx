@@ -1,39 +1,75 @@
-import { useState } from 'react'
-import { CheckCircle2, Download, Loader2, RefreshCw } from 'lucide-react'
-import { Button, Card } from './ui'
-import { appInfo, checkForUpdate, installUpdate, shortSha, type UpdateCheck } from '@/lib/update'
+import { useStore } from 'zustand'
+import { AlertTriangle, ArrowUpCircle, CheckCircle2, Download, PackageCheck, RefreshCw, RotateCw, WifiOff, type LucideIcon } from 'lucide-react'
+import { Button, Card, cx } from './ui'
+import { buildNumber, running, shortSha, type Build } from '@/update/build'
+import { updater, type Phase, type UpdateState } from '@/update/updater'
 
-/** Settings card: shows the running version, checks GitHub for newer code, and installs it. */
-export function UpdateCard() {
-  const [res, setRes] = useState<UpdateCheck | null>(null); const [busy, setBusy] = useState<'check' | 'install' | null>(null)
-  const check = async () => { setBusy('check'); setRes(await checkForUpdate()); setBusy(null) }
-  const [prog, setProg] = useState<{ pct: number; label: string } | null>(null)
-  const install = async () => {
-    setBusy('install'); setProg({ pct: 1, label: 'Starting' })
-    try { await installUpdate((pct, label) => setProg((p) => ({ pct: Math.max(p?.pct ?? 0, pct), label }))) }
-    catch (e) { setProg(null); setBusy(null); setRes({ state: 'error', message: e instanceof Error ? e.message : 'The update could not be installed. Check your connection and try again.' }) }
+type Tone = 'plain' | 'accent' | 'good' | 'bad'
+const TONES: Record<Tone, string> = { plain: 'bg-surface-2 text-muted', accent: 'bg-accent/10 text-accent', good: 'bg-good/12 text-good', bad: 'bg-bad/10 text-bad' }
+const WORKING: Phase[] = ['checking', 'downloading', 'installing', 'restarting']
+
+function describe({ phase, error }: UpdateState, dev: boolean): { icon: LucideIcon; tone: Tone; title: string; text: string } {
+  if (dev) return { icon: PackageCheck, tone: 'plain', title: 'Development copy', text: 'Updates apply to the published app only.' }
+  switch (phase) {
+    case 'idle': return { icon: PackageCheck, tone: 'plain', title: 'Ready to check', text: 'See whether a newer version has been published.' }
+    case 'checking': return { icon: RefreshCw, tone: 'accent', title: 'Checking for updates…', text: 'Asking the website for its latest version.' }
+    case 'up-to-date': return { icon: CheckCircle2, tone: 'good', title: 'You’re up to date', text: 'This is the latest published version.' }
+    case 'available': return { icon: ArrowUpCircle, tone: 'accent', title: 'Update available', text: 'Update app downloads it while you keep using this one. Nothing restarts until you say so.' }
+    case 'downloading': return { icon: Download, tone: 'accent', title: 'Downloading the update…', text: 'You can keep using the app. This can take a while on a slow connection.' }
+    case 'ready': return { icon: PackageCheck, tone: 'accent', title: 'Ready to install', text: 'Update now restarts the app. Finish anything you’re typing first.' }
+    case 'installing': return { icon: RotateCw, tone: 'accent', title: 'Installing…', text: 'Switching to the new version.' }
+    case 'restarting': return { icon: RotateCw, tone: 'good', title: 'Restarting…', text: 'The app will reopen in a moment.' }
+    case 'offline': return { icon: WifiOff, tone: 'plain', title: 'You’re offline', text: 'The app keeps working. Updates need an internet connection.' }
+    case 'error': return { icon: AlertTriangle, tone: 'bad', title: 'Something went wrong', text: error ?? 'Try again.' }
   }
+}
+
+const when = (t: number | string) => new Date(t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short', hour12: true })
+const label = (b: Build) => [b.version && `v${b.version}`, b.commit && shortSha(b.commit)].filter(Boolean).join(' · ') || 'Unknown'
+
+function Row({ name, value, title }: { name: string; value: string; title?: string }) {
+  return <div className="flex items-baseline justify-between gap-4 py-2.5" title={title}><dt className="shrink-0 text-muted">{name}</dt><dd className="min-w-0 break-words text-right font-medium tabular-nums">{value}</dd></div>
+}
+
+/** Settings card: the installed version, whether a newer one is published, and installing it. */
+export function UpdateCard({ source = updater, dev = !import.meta.env.PROD }: { source?: typeof updater; dev?: boolean }) {
+  const s = useStore(source.store)
+  const { phase, available } = s
+  const { icon: Icon, tone, title, text } = describe(s, dev)
+  const working = WORKING.includes(phase)
+  const canCheck = !dev && ['idle', 'up-to-date', 'available', 'error'].includes(phase)
+  const canUpdate = !dev && (phase === 'available' || phase === 'ready')
+  const updateText = phase === 'ready' ? 'Update now' : phase === 'downloading' ? 'Downloading…' : phase === 'installing' || phase === 'restarting' ? 'Updating…' : 'Update app'
+
   return (
-    <Card className="space-y-3">
-      {prog && (
-        <div role="dialog" aria-modal="true" aria-label="Updating" className="fixed inset-0 z-[120] grid place-items-center bg-bg/95 p-6 backdrop-blur">
-          <div className="w-full max-w-xs text-center">
-            <div className="text-[64px] font-semibold leading-none tracking-tight tabular-nums">{prog.pct}<span className="text-[28px] text-muted">%</span></div>
-            <div className="mt-5 h-2 overflow-hidden rounded-full bg-ink/10" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={prog.pct}><div className="h-full rounded-full bg-accent transition-[width] duration-300 ease-out" style={{ width: `${prog.pct}%` }} /></div>
-            <p className="mt-4 text-sm text-muted" role="status">{prog.label}…</p>
-          </div>
-        </div>
-      )}
-      <div className="flex items-center gap-2"><RefreshCw size={20} className="text-accent" /><h2 className="text-xl font-semibold">App updates</h2></div>
-      <p className="text-sm text-muted">Version {appInfo.commit ? shortSha(appInfo.commit) : 'development'}{appInfo.built ? ` · built ${new Date(appInfo.built).toLocaleString([], { hour12: true })}` : ''}. Your data stays on this device during an update.</p>
-      {res?.state === 'latest' && <p role="status" className="flex items-center gap-2 text-sm text-good"><CheckCircle2 size={16} />You’re on the latest version{res.message ? ` — “${res.message}”` : ''}.</p>}
-      {res?.state === 'available' && <p role="status" className="rounded-xl bg-accent/10 p-3 text-sm">A newer version is on GitHub: <b>{res.message || shortSha(res.sha)}</b>{res.date ? ` (${new Date(res.date).toLocaleString([], { hour12: true })})` : ''}.</p>}
-      {res?.state === 'error' && <p role="alert" className="rounded-xl bg-bad/10 p-3 text-sm text-bad">{res.message}</p>}
-      <div className="flex flex-wrap gap-2">
-        <Button onClick={() => void check()} disabled={!!busy} icon={busy === 'check' ? <Loader2 size={16} className="animate-spin" /> : <RefreshCw size={16} />}>Check for updates</Button>
-        <Button variant="primary" onClick={() => void install()} disabled={!!busy} icon={busy === 'install' ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}>Update app</Button>
+    <Card className="upd-in space-y-4 overflow-hidden">
+      <div className="flex items-center gap-3">
+        <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-accent/10 text-accent"><ArrowUpCircle size={20} /></span>
+        <div className="min-w-0"><h2 className="text-xl font-semibold leading-tight">App updates</h2><p className="text-xs text-muted">Your data stays on this device during an update.</p></div>
       </div>
-      <p className="text-xs text-muted">“Update app” downloads the newest published copy of the website and reloads. New GitHub code appears here once your site has been rebuilt from it (the included GitHub Actions workflow does that automatically on every push).</p>
+
+      <div className="rounded-2xl border border-line p-4">
+        <div role={phase === 'error' ? 'alert' : 'status'} aria-live="polite" key={phase} className="upd-in flex items-start gap-3">
+          <span className={cx('upd-pop grid size-9 shrink-0 place-items-center rounded-full', TONES[tone])}><Icon size={18} className={cx((phase === 'checking' || phase === 'installing' || phase === 'restarting') && 'animate-spin motion-reduce:animate-none')} /></span>
+          <div className="min-w-0"><p className="font-semibold">{title}</p><p className="mt-0.5 text-sm text-muted">{text}</p></div>
+        </div>
+        {working && <div className="mt-3 h-1 overflow-hidden rounded-full bg-ink/8" role="progressbar" aria-label={title}><div className="upd-bar h-full w-2/5 rounded-full bg-accent" /></div>}
+      </div>
+
+      <dl className="divide-y divide-line text-sm">
+        <Row name="Installed" value={label(running)} title={[running.commit, running.deployment].filter(Boolean).join(' · ')} />
+        {available && <Row name="Available" value={`${label(available)} · ${when(available.builtAt)}`} />}
+        {buildNumber(running) && <Row name="Build" value={buildNumber(running)} />}
+        {running.builtAt && <Row name="Built" value={when(running.builtAt)} />}
+        <Row name="Last checked" value={s.lastChecked ? when(s.lastChecked) : 'Not yet'} />
+      </dl>
+
+      <div className="grid gap-2 sm:grid-cols-2">
+        <Button size="lg" variant={canUpdate ? 'primary' : 'soft'} className={cx(!canUpdate && !working && 'disabled:opacity-60')} disabled={!canUpdate} icon={<Download size={16} />}
+          onClick={() => void (phase === 'ready' ? source.install() : source.download())}>{updateText}</Button>
+        <Button size="lg" variant="ghost" className="border border-line" disabled={!canCheck} icon={<RefreshCw size={16} className={cx(phase === 'checking' && 'animate-spin motion-reduce:animate-none')} />}
+          onClick={() => void source.check()}>{phase === 'checking' ? 'Checking…' : phase === 'offline' ? 'Retry when online' : phase === 'error' ? 'Try again' : 'Check for updates'}</Button>
+      </div>
     </Card>
   )
 }

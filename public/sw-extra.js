@@ -8,3 +8,13 @@ self.addEventListener('notificationclick', (event) => {
     await self.clients.openWindow(self.registration.scope + '#' + to)
   })())
 })
+
+// New versions wait for "Update now". The one exception: taking over from the older worker that updated by itself,
+// whose open pages have no button to let this one in. The marker cache records that the hand-over has happened.
+self.addEventListener('install', (event) => {
+  event.waitUntil((async () => {
+    if (await caches.has('hobbay-update-v2')) return
+    await caches.open('hobbay-update-v2')
+    await self.skipWaiting()
+  })())
+})

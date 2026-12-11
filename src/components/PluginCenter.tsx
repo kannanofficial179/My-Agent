@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ChevronLeft, ChevronRight, Search, Mail, CloudSun, Coins, GitBranch, CheckSquare, KanbanSquare, FileText, Cloud, Send, MessagesSquare, MapPin, Music2, Webhook, Newspaper, Plug, type LucideIcon } from 'lucide-react'
 import { Badge, Button, Card, cx } from '@/components/ui'
 import { BUILTIN_PANELS } from './PluginsCard'
+import { Confirm } from '@/settings/kit'
 import { CATEGORIES, PLUGINS, pluginById, type Category, type PluginDef } from '@/plugins/center/catalog'
 import { activity, connect, disconnect, stateOf, status, testConnection, type Status } from '@/plugins/center/manager'
 
@@ -25,9 +26,15 @@ function Row({ p, onOpen }: { p: PluginDef; onOpen: () => void }) {
 }
 
 function Detail({ p, refresh }: { p: PluginDef; refresh: () => void }) {
-  const [form, setForm] = useState<Record<string, string>>({}); const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null); const [busy, setBusy] = useState(false)
+  const [form, setForm] = useState<Record<string, string>>({}); const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null); const [busy, setBusy] = useState(false); const [leaving, setLeaving] = useState(false)
   const s = status(p.id); const st = stateOf(p.id); const Builtin = p.kind === 'builtin' ? BUILTIN_PANELS[p.id as keyof typeof BUILTIN_PANELS] : null
-  const done = (r: { ok: boolean; account?: string; error?: string }) => { setMsg({ ok: r.ok, text: r.ok ? `Verified: ${r.account}` : r.error ?? 'It didn’t work.' }); setBusy(false); if (r.ok) setForm({}); refresh() }
+  const done = (r: { ok: boolean; account?: string; error?: string }) => { setMsg({ ok: r.ok, text: r.ok ? `Verified: ${r.account}` : r.error ?? 'It didn’t work.' }); if (r.ok) setForm({}) }
+  /** Whatever happens, the buttons come back: saving the token can fail too. */
+  const attempt = (work: () => Promise<{ ok: boolean; account?: string; error?: string }>) => {
+    if (busy) return
+    setBusy(true); setMsg(null)
+    void work().then(done, () => setMsg({ ok: false, text: 'That didn’t finish. Nothing was changed.' })).finally(() => { setBusy(false); refresh() })
+  }
   return (
     <div className="space-y-3">
       <Card className="space-y-3">
@@ -41,15 +48,19 @@ function Detail({ p, refresh }: { p: PluginDef; refresh: () => void }) {
       {p.kind === 'token' && (
         <Card className="space-y-3">
           {!!p.setup && <ol className="list-decimal space-y-0.5 pl-5 text-[12.5px] text-muted">{p.setup.map((x) => <li key={x}>{x}</li>)}</ol>}
-          <form onSubmit={(e) => { e.preventDefault(); setBusy(true); setMsg(null); void connect(p.id, form).then(done) }} className="space-y-3">
+          <form onSubmit={(e) => { e.preventDefault(); attempt(() => connect(p.id, form)) }} className="space-y-3">
             {p.fields!.map((f) => <label key={f.id} className="block text-[13px] font-medium">{f.label}<input type={f.secret ? 'password' : 'text'} autoComplete="off" spellCheck={false} value={form[f.id] ?? ''} onChange={(e) => setForm({ ...form, [f.id]: e.target.value })} placeholder={st.connectedAt ? 'Saved — type to replace' : ''} className="mt-1 w-full rounded-xl border border-line bg-bg px-3 py-2.5 text-[14px]" /></label>)}
             <div className="flex flex-wrap gap-2">
               <Button variant="primary" type="submit" disabled={busy}>{busy ? 'Checking…' : st.connectedAt ? 'Reconnect' : 'Connect'}</Button>
-              {st.connectedAt && <Button type="button" disabled={busy} onClick={() => { setBusy(true); setMsg(null); void testConnection(p.id).then(done) }}>Test connection</Button>}
-              {st.connectedAt && <Button type="button" variant="ghost" onClick={() => void disconnect(p.id).then(() => { setMsg({ ok: true, text: 'Disconnected. To revoke the token itself, delete it on the provider’s site.' }); refresh() })}>Disconnect</Button>}
+              {st.connectedAt && <Button type="button" disabled={busy} onClick={() => attempt(() => testConnection(p.id))}>Test connection</Button>}
+              {st.connectedAt && <Button type="button" variant="ghost" disabled={busy} onClick={() => setLeaving(true)}>Disconnect</Button>}
             </div>
           </form>
           {msg && <p role="status" className={cx('text-[13px]', msg.ok ? 'text-good' : 'text-bad')}>{msg.text}</p>}
+          <Confirm open={leaving} title={`Disconnect ${p.name}?`} confirmLabel="Disconnect" onClose={() => setLeaving(false)}
+            onConfirm={async () => { await disconnect(p.id); setMsg({ ok: true, text: 'Disconnected. To revoke the token itself, delete it on the provider’s site.' }); refresh() }}>
+            The saved token is deleted from this device. To use {p.name} again you’ll need to enter it again.
+          </Confirm>
           <p className="text-[11.5px] text-muted">Encrypted and kept on this device; never in backups or cloud sync. Data goes straight to {p.name} when you ask for it.</p>
         </Card>
       )}
@@ -65,7 +76,7 @@ export function PluginCenter() {
   const open = pluginById(params.get('p') ?? '')
   const go = (id: string) => navigate(`?s=plugins&p=${id}`)
   if (open) return (
-    <div className="space-y-3" data-testid="plugins-card">
+    <div className="set-in space-y-3" data-testid="plugins-card">
       <button onClick={() => (((window.history.state as { idx?: number } | null)?.idx ?? 0) > 0 ? navigate(-1) : navigate('?s=plugins', { replace: true }))} className="inline-flex items-center gap-1 text-[14px] font-medium text-accent"><ChevronLeft size={17} />All plugins</button>
       <Detail key={open.id} p={open} refresh={refresh} />
     </div>
@@ -77,10 +88,10 @@ export function PluginCenter() {
   const group = (title: string, items: PluginDef[]) => !!items.length && <section><h3 className="mb-1 px-1 text-[12px] font-semibold uppercase tracking-wider text-muted">{title}</h3>{rows(items)}</section>
   const log = tab === 'Activity' ? activity() : []
   return (
-    <div className="space-y-3" data-testid="plugins-card">
-      <div role="tablist" aria-label="Plugin views" className="glass flex gap-0.5 overflow-x-auto rounded-full p-1">{TABS.map((x) => <button key={x} role="tab" aria-selected={tab === x} onClick={() => setTab(x)} className={cx('h-9 min-w-0 grow rounded-full px-1 text-[11px] font-medium tracking-tight transition sm:px-3 sm:text-[13px]', tab === x ? 'bg-ink text-bg' : 'text-muted')}>{x}</button>)}</div>
+    <div className="set-in space-y-3" data-testid="plugins-card">
+      <div role="tablist" aria-label="Plugin views" className="glass flex gap-0.5 overflow-x-auto rounded-2xl p-1">{TABS.map((x) => <button key={x} role="tab" aria-selected={tab === x} onClick={() => setTab(x)} className={cx('h-9 min-w-0 grow rounded-xl px-1 text-[11px] font-medium tracking-tight transition sm:px-3 sm:text-[13px]', tab === x ? 'bg-ink text-bg' : 'text-muted')}>{x}</button>)}</div>
       {tab !== 'Activity' && <>
-        <div className="relative"><Search size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" /><input type="search" aria-label="Search plugins" placeholder="Search by name or what it does" value={q} onChange={(e) => setQ(e.target.value)} className="w-full rounded-2xl border border-line bg-surface-1 py-2.5 pl-10 pr-3 text-[14px]" /></div>
+        <div className="relative"><Search size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" /><input type="search" aria-label="Search plugins" placeholder="Search by name or what it does" value={q} onChange={(e) => setQ(e.target.value)} className="w-full rounded-2xl border border-line bg-surface py-2.5 pl-10 pr-3 text-[14px]" /></div>
         <div className="flex gap-1.5 overflow-x-auto pb-1" role="group" aria-label="Categories">{(['All', ...CATEGORIES] as const).map((c) => <button key={c} aria-pressed={cat === c} onClick={() => setCat(c)} className={cx('h-8 shrink-0 rounded-full px-3 text-[12.5px] font-medium', cat === c ? 'bg-accent/15 text-accent' : 'bg-surface-2 text-muted')}>{c}</button>)}</div>
       </>}
       {tab === 'Activity' ? (

@@ -99,10 +99,20 @@ export const useApp = create<AppState>((set, get) => ({
   },
 
   async patchSettings(s) {
-    const next = { ...get().settings, ...s }
+    const before = get().settings
+    const next = { ...before, ...s }
     applyTheme(next)
     set({ settings: next })
-    await saveSettingsRaw(next as unknown as Record<string, unknown>)
+    try {
+      await saveSettingsRaw(next as unknown as Record<string, unknown>)
+    } catch (e) {
+      // Nothing was stored, so put the changed values back (unless something newer has replaced them) and let the caller report it.
+      const now = get().settings
+      const back = { ...now, ...Object.fromEntries((Object.keys(s) as (keyof Settings)[]).filter((k) => now[k] === next[k]).map((k) => [k, before[k]])) } as Settings
+      applyTheme(back)
+      set({ settings: back })
+      throw e
+    }
   },
 
   async award(xp, why, practiceMs = 0) {

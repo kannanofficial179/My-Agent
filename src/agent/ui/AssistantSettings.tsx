@@ -1,52 +1,65 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
-import { Bot, Trash2, Zap } from 'lucide-react'
-import { Button, Card } from '@/components/ui'
+import { Bot, Globe, Trash2, Volume2, Zap } from 'lucide-react'
 import { useApp } from '@/store/app'
 import { SaveKey } from '@/components/SaveKey'
+import { Action, Actions, Confirm, Input, NavRow, Section, Select, Status, Toggle, fieldClass } from '@/settings/kit'
+import { saveSettings } from '@/settings/save'
 import { testProvider } from '../llm'
 import { getApiKey, setApiKey } from '../online'
 import { sttSupported, ttsSupported } from '../voice'
 import { useChat } from './chatStore'
 
-function Row({ label, desc, checked, onChange }: { label: string; desc?: string; checked: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <label className="flex cursor-pointer items-center justify-between gap-4 py-2.5">
-      <span><span className="text-sm">{label}</span>{desc && <span className="block text-xs text-muted">{desc}</span>}</span>
-      <input type="checkbox" role="switch" checked={checked} onChange={(e) => onChange(e.target.checked)} className="peer sr-only" />
-      <span className="relative h-6 w-11 shrink-0 rounded-full bg-surface-3 transition peer-checked:bg-accent peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-accent after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow after:transition peer-checked:after:translate-x-5" />
-    </label>
-  )
+const VOICES = [['en-US', 'English (US)'], ['en-GB', 'English (UK)'], ['fr-FR', 'Français'], ['de-DE', 'Deutsch'], ['es-ES', 'Español'], ['hi-IN', 'हिन्दी'], ['ta-IN', 'தமிழ்']].map(([value, label]) => ({ value, label }))
+
+/** The provider receives your key, so the address has to be a real web address. */
+export const urlProblem = (v: string) => {
+  try { const u = new URL(v); return u.protocol === 'https:' || u.protocol === 'http:' ? '' : 'Start the address with https://.' } catch { return 'Enter a full address, such as https://api.openai.com/v1.' }
 }
 
 export function AssistantSettings() {
-  const { settings: s, patchSettings, notify } = useApp(); const clear = useChat((c) => c.clearHistory)
+  const s = useApp((x) => x.settings); const notify = useApp((x) => x.notify); const clear = useChat((c) => c.clearHistory)
   const [key, setKey] = useState(getApiKey()); const [confirm, setConfirm] = useState(false)
-  const [test, setTest] = useState<{ ok: boolean; message: string } | 'busy' | null>(null)
+  const [test, setTest] = useState<{ ok: boolean; message: string } | null>(null)
+  const speak = ttsSupported()
   return (
-    <Card className="divide-y divide-line">
-      <div className="flex items-center gap-2 pb-3"><Bot size={20} className="text-accent" /><h2 className="text-xl font-semibold">Assistant &amp; automations</h2></div>
-      <p className="py-3 text-sm text-muted">The assistant understands you with rules on this device, so it works fully offline. Online features below are off until you allow them, and your notes and tasks are never sent anywhere unless you explicitly allow that.</p>
-      <Row label="Keep conversation history" desc="Saved only on this device. Turn off to chat without saving." checked={s.agentHistory} onChange={(v) => void patchSettings({ agentHistory: v })} />
-      <div className="py-3"><div className="flex flex-wrap items-center gap-2">
-        {!confirm ? <Button variant="danger" onClick={() => setConfirm(true)} icon={<Trash2 size={15} />}>Delete assistant history…</Button> : <><span className="text-sm">Delete all conversations and what I remember?</span><Button variant="danger" onClick={async () => { await clear(); setConfirm(false); notify({ title: 'Assistant history deleted', kind: 'success' }) }}>Yes, delete</Button><Button onClick={() => setConfirm(false)}>Keep</Button></>}
-        <Link to="/workflows" className="ml-auto"><Button icon={<Zap size={15} />}>Open automations</Button></Link></div></div>
-      <Row label="Allow web search" desc="Lets the assistant look things up on Wikipedia when you ask. Only your search words are sent — never notes, tasks or reminders." checked={s.agentWebSearch} onChange={(v) => void patchSettings({ agentWebSearch: v })} />
-      <Row label="Auto-fetch songs from YouTube" desc="When a song or playlist isn’t saved, the assistant searches YouTube and plays it without asking. Off: it asks you first. Needs your YouTube API key (Settings → Modules) and uses its daily quota." checked={!!s.agentAutoFetch} onChange={(v) => void patchSettings({ agentAutoFetch: v })} />
-      <Row label="Use an online AI provider" desc="Optional, OpenAI-compatible. Off by default. The assistant never needs it." checked={s.agentOnlineEnabled} onChange={(v) => void patchSettings({ agentOnlineEnabled: v })} />
-      {s.agentOnlineEnabled && (
-        <div className="space-y-3 py-3">
-          <label className="block text-sm">Provider URL<input value={s.agentOnlineUrl} onChange={(e) => void patchSettings({ agentOnlineUrl: e.target.value })} className="mt-1 w-full rounded-xl border border-line bg-bg px-3 py-2 text-sm" /></label>
-          <label className="block text-sm">Model<input value={s.agentOnlineModel} onChange={(e) => void patchSettings({ agentOnlineModel: e.target.value })} className="mt-1 w-full rounded-xl border border-line bg-bg px-3 py-2 text-sm" /></label>
-          <label className="block text-sm">API key<input type="password" autoComplete="off" value={key} onChange={(e) => { setKey(e.target.value); setApiKey(e.target.value); setTest(null) }} className="mt-1 w-full rounded-xl border border-line bg-bg px-3 py-2 text-sm" /><span className="mt-1 block text-xs text-muted">Kept on this device; Save also stores it in your Google account. Never in backup files.</span></label>
-          <SaveKey name="openai" />
-          <div className="flex flex-wrap items-center gap-3"><Button disabled={test === 'busy'} onClick={async () => { setTest('busy'); setTest(await testProvider()) }}>{test === 'busy' ? 'Testing…' : 'Test connection'}</Button>{test && test !== 'busy' && <span role="status" className={test.ok ? 'text-sm text-accent' : 'text-sm text-[#c4808f]'}>{test.message}</span>}</div>
-          <Row label="Let the provider see my notes and tasks" desc="Off by default. Even when on, nothing is sent unless you ask a question that needs it." checked={s.agentShareData} onChange={(v) => void patchSettings({ agentShareData: v })} />
-        </div>
-      )}
-      <Row label="Speak replies aloud" desc={ttsSupported() ? 'Uses your device’s voice.' : 'Not supported in this browser.'} checked={s.agentSpeak && ttsSupported()} onChange={(v) => void patchSettings({ agentSpeak: v })} />
-      <div className="flex flex-wrap items-center justify-between gap-3 py-3"><span className="text-sm">Voice language<span className="block text-xs text-muted">{sttSupported() ? 'The microphone is used only while you hold it on. Your browser’s speech service may process the audio.' : 'Voice input isn’t supported in this browser.'}</span></span>
-        <select value={s.agentLang} onChange={(e) => void patchSettings({ agentLang: e.target.value })} aria-label="Voice language" className="rounded-xl border border-line bg-bg px-3 py-2 text-sm">{[['en-US', 'English (US)'], ['en-GB', 'English (UK)'], ['fr-FR', 'Français'], ['de-DE', 'Deutsch'], ['es-ES', 'Español'], ['hi-IN', 'हिन्दी'], ['ta-IN', 'தமிழ்']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>
-    </Card>
+    <>
+      <Section title="Conversation" icon={Bot} description="The assistant understands you with rules on this device, so it works fully offline.">
+        <Toggle label="Keep conversation history" desc="Saved only on this device. Turn off to chat without saving." checked={s.agentHistory} onChange={(agentHistory) => void saveSettings({ agentHistory })} />
+        <NavRow to="/workflows" icon={Zap} label="Automations" desc="Things Bobo does on a schedule" />
+        <Actions><Action variant="danger" icon={<Trash2 size={15} />} onRun={() => setConfirm(true)}>Delete assistant history…</Action></Actions>
+      </Section>
+
+      <Section title="Online features" icon={Globe} description="Off until you allow them. Your notes and tasks are never sent unless you allow that separately.">
+        <Toggle label="Allow web search" desc="Lets the assistant look things up on Wikipedia when you ask. Only your search words are sent." checked={s.agentWebSearch} onChange={(agentWebSearch) => void saveSettings({ agentWebSearch })} />
+        <Toggle label="Auto-fetch songs from YouTube" desc="Search YouTube and play without asking when a song isn’t saved. Needs your YouTube API key (Settings → Modules) and uses its daily quota." checked={!!s.agentAutoFetch} onChange={(agentAutoFetch) => void saveSettings({ agentAutoFetch })} />
+        <Toggle label="Use an online AI provider" desc="Optional, OpenAI-compatible. The assistant never needs it." checked={s.agentOnlineEnabled} onChange={(agentOnlineEnabled) => void saveSettings({ agentOnlineEnabled })} />
+        {s.agentOnlineEnabled && (
+          <div className="set-in divide-y divide-line">
+            <Input label="Provider URL" type="url" value={s.agentOnlineUrl} validate={urlProblem} onCommit={(agentOnlineUrl) => { setTest(null); void saveSettings({ agentOnlineUrl }) }} />
+            <Input label="Model" value={s.agentOnlineModel} validate={(v) => (v ? '' : 'Name the model to use.')} onCommit={(agentOnlineModel) => { setTest(null); void saveSettings({ agentOnlineModel }) }} />
+            <div className="space-y-3 py-3">
+              <label className="block text-[14px] font-medium">API key<input type="password" autoComplete="off" value={key} onChange={(e) => { setKey(e.target.value); setApiKey(e.target.value); setTest(null) }} className={`${fieldClass} mt-1.5 font-normal`} /><span className="mt-1.5 block text-[12.5px] font-normal text-muted">Kept on this device; Save also stores it in your Google account. Never in backup files.</span></label>
+              <SaveKey name="openai" />
+              <div className="flex flex-wrap items-center gap-3">
+                <Action busyLabel="Testing…" onRun={async () => { setTest(null); setTest(await testProvider()) }}>Test connection</Action>
+                {test && <span role="status"><Status tone={test.ok ? 'good' : 'bad'}>{test.message}</Status></span>}
+              </div>
+            </div>
+            <Toggle label="Let the provider see my notes and tasks" desc="Even when on, nothing is sent unless you ask a question that needs it." checked={s.agentShareData} onChange={(agentShareData) => void saveSettings({ agentShareData })} />
+          </div>
+        )}
+      </Section>
+
+      <Section title="Voice replies" icon={Volume2}>
+        <Toggle label="Speak replies aloud" desc={speak ? 'Uses your device’s voice.' : 'Not supported in this browser.'} disabled={!speak} checked={s.agentSpeak && speak} onChange={(agentSpeak) => void saveSettings({ agentSpeak })} />
+        <Select label="Voice language" value={s.agentLang} options={VOICES} onChange={(agentLang) => void saveSettings({ agentLang })}
+          desc={sttSupported() ? 'The microphone is used only while you hold it on. Your browser’s speech service may process the audio.' : 'Voice input isn’t supported in this browser.'} />
+      </Section>
+
+      <Confirm open={confirm} title="Delete assistant history?" confirmLabel="Delete history" onClose={() => setConfirm(false)}
+        onConfirm={async () => { await clear(); notify({ title: 'Assistant history deleted', kind: 'success' }) }}>
+        Every saved conversation with the assistant is deleted from this device. This can’t be undone. What Bobo remembers about you (Settings → Memory), your notes and your tasks are kept.
+      </Confirm>
+    </>
   )
 }

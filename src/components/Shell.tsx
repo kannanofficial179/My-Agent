@@ -3,7 +3,7 @@ import { useVideo } from '@/streaming/player'
 import { VideoMini } from '@/streaming/VideoMini'
 import { useEffect, useState, type ReactNode } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
-import { useRegisterSW } from 'virtual:pwa-register/react'
+import { updater } from '@/update/updater'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   LayoutDashboard, StickyNote, Swords, Users, Puzzle, Library, GraduationCap, Bot, History, ListTodo, Timer, Activity, Dices,
@@ -152,7 +152,11 @@ export function Shell({ children }: { children: ReactNode }) {
   useEffect(() => { setNavigator((to, o) => navigate(to, o)); return () => setNavigator(null) }, [navigate])
   useEffect(() => { void startAgent() }, [])
   useEffect(() => startHealthMonitor(), [])
-  useRegisterSW({ onOfflineReady() { notify({ title: 'Ready for offline use', body: 'Everything is cached on this device, including the chess engine.', kind: 'success' }) } })
+  useEffect(() => updater.start(({ kind }) => {
+    if (kind === 'offline-ready') notify({ title: 'Ready for offline use', body: 'Everything is cached on this device, including the chess engine.', kind: 'success' })
+    else if (kind === 'updated') notify({ title: 'App updated', body: 'You’re now on the new version.', kind: 'success' })
+    else notify({ title: 'Update available', body: 'A newer version is published. Install it whenever it suits you.', kind: 'info', to: '/settings?s=about' })
+  }), [notify])
   useEffect(() => { window.scrollTo(0, 0) }, [loc.pathname])
   useEffect(() => {   // tapping a phone notification asks the open app to go to its page
     const h = (e: MessageEvent) => { if (e.data?.type === 'hobbay-open' && typeof e.data.to === 'string') navigate(e.data.to) }

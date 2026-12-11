@@ -16,7 +16,7 @@ test('saying “Bobo, open notes” opens Notes, and switching Bobo off releases
   // ready for the next command, not stuck on the last one
   await expect(page.getByRole('status', { name: 'Bobo voice' })).toContainText('Say “Bobo”')
   await page.goto('/#/settings?s=assistant')
-  await page.getByRole('checkbox', { name: /Listen for/ }).uncheck()
+  await page.getByRole('switch', { name: /Listen for/ }).uncheck()
   await expect(page.getByRole('status', { name: 'Bobo voice' })).toHaveCount(0)
   await browser.close()
 })
