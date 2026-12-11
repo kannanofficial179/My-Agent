@@ -130,7 +130,8 @@ export async function fill(w: Wanted & { role?: Role }, o: { ticket: number; tar
 
 /** The closest real upload of one named song, or null. The title must match; a similar-sounding collection is not offered. */
 export async function findSong(query: string): Promise<Track | null> {
-  const videos = (await musicVideos(`${query} song`)).filter(isSong)
+  // you asked for this song by name: a pause started by automatic searches must not block it
+  const videos = (await musicVideos(`${query} song`, { asked: true })).filter(isSong)
   const tracks = videos.map((v) => toTrack(v, {}))
   const best = findSongs(tracks, query)[0]
   if (!best) return null

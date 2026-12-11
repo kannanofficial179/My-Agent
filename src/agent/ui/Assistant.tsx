@@ -12,6 +12,7 @@ import { dateKey } from '@/pa/logic'
 import { getActiveGame } from '@/db/db'
 import { useChat, type UiMessage } from './chatStore'
 import { AuditCard } from './AuditCard'
+import { useWorkingWith } from '../page/context'
 import { isListening, speak, startListening, stopListening, stopSpeaking, sttSupported } from '../voice'
 
 const ICON: Record<string, string> = { note: '📝', task: '✅', tasks: '✅', reminder: '⏰', reminders: '⏰', alarm: '⏰', event: '📅', focus: '🎯', game: '🎮', progress: '📊', navigation: '↗', search: '🔎', music: '🎵', workflow: '⚙️', knowledge: '💡', web: '🌐' }
@@ -67,7 +68,7 @@ const Bubble = memo(function Bubble({ m, last, onAnswer }: { m: UiMessage; last:
 
 function Panel({ full, compact }: { full: boolean; compact?: boolean }) {
   const chat = useChat(); const online = typeof navigator === 'undefined' ? true : navigator.onLine
-  const { settings } = useApp(); const suggestions = useSuggestions()
+  const { settings } = useApp(); const suggestions = useSuggestions(); const workingWith = useWorkingWith()
   const [text, setText] = useState(''); const [listening, setListening] = useState(false); const [voiceMsg, setVoiceMsg] = useState('')
   const endRef = useRef<HTMLDivElement>(null); const inputRef = useRef<HTMLInputElement>(null)
   useEffect(() => { void chat.open() }, [])   // eslint-disable-line react-hooks/exhaustive-deps
@@ -99,6 +100,7 @@ function Panel({ full, compact }: { full: boolean; compact?: boolean }) {
       <header className="flex items-center gap-2 border-b border-line px-3.5 pb-2.5 pt-[max(10px,env(safe-area-inset-top))] sm:pt-2.5">
         <div className="grid h-8 w-8 place-items-center rounded-xl bg-ink text-bg"><Sparkles size={15} /></div>
         <div className="min-w-0 flex-1 leading-tight"><div className="text-[14.5px] font-semibold">Assistant</div>
+          {workingWith && <div className="truncate text-[11px] text-muted" data-testid="working-with">Working with: {workingWith}</div>}
           {!online && <div className="flex items-center gap-1 text-[11px] text-[#b8913f]" role="status"><WifiOff size={11} />Offline — everything local still works</div>}</div>
         <button onClick={() => void chat.newChat()} aria-label="New conversation" className="rounded-full p-2 text-muted hover:bg-surface-2 hover:text-ink"><Plus size={17} /></button>
         <button onClick={() => chat.setHistoryOpen(!chat.historyOpen)} aria-label="Conversation history" aria-pressed={chat.historyOpen} className={cx('rounded-full p-2 hover:bg-surface-2', chat.historyOpen ? 'text-ink' : 'text-muted')}><History size={17} /></button>

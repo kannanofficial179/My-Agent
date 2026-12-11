@@ -24,6 +24,8 @@ import { followUp, recordOutcome } from './followUp'
 import { personalFlow } from './personalMemory'
 import { auditFlow } from './auditFlow'
 import { playlistFlow } from './playlistFlow'
+import { pageContext, type PageContext } from './page/context'
+import { pageFlow } from './page/flow'
 import { redact } from './mailText'
 import { parseApp, runApp } from './appControl'
 import { parseIntegration } from './integrationFlow'
@@ -287,7 +289,11 @@ async function understand(textIn: string, opts: HandleOptions): Promise<Reply> {
   const source = opts.source ?? 'chat'
   const text = textIn.trim()
   if (!text) return say('Say something and I will help.')
+  // what was on screen when this was said (typed or spoken); moving on while it runs must not change its target
+  const page = pageContext()
   const ctx = await loadContext()
+  // an open playlist is "the playlist" for every playlist follow-up, whatever was talked about before
+  if (page.entity?.type === 'playlist' && ctx.musicList?.playlistId !== page.entity.id && /\b(this|here|it|more|remaining|missing|rest|inga|indha|intha)\b/i.test(text)) Object.assign(ctx, await patchContext({ musicList: { playlistId: page.entity.id, at: Date.now() } }))
   // Thanglish / Tamil / mixed messages: answers to pending questions are understood as their English meaning, and a brand-new request drops a half-finished one.
   const lang = detectLang(text)
   let said = text
@@ -308,7 +314,8 @@ async function understand(textIn: string, opts: HandleOptions): Promise<Reply> {
   // 2. pending offer ("Turn on web search?")
   if (ctx.offer) {
     const o = ctx.offer
-    if (rec.intent === 'yes') {
+    // "seri add pannu", "do it", "add them" agree to what was just offered
+    if (rec.intent === 'yes' || /^(?:(?:yes|ok|okay|sure|seri|sari|aama|haan)[, ]*)?(?:(?:add|do) (?:it|them|that)|(?:add )?pannu(?:nga)?)[.!]?$|^(?:seri|sari|aama)[.!]?$/i.test(text)) {
       await patchContext({ offer: undefined })
       if (o.action === 'enableWebSearch') { await useApp.getState().patchSettings({ agentWebSearch: true }); return doSearch((o.params as { query: string }).query) }
       return exec(o.action, o.params, { source })
@@ -323,6 +330,8 @@ async function understand(textIn: string, opts: HandleOptions): Promise<Reply> {
   { const r = await followUp(text, source, exec); if (r) return r }
   // remembered so a failure can be retried (a bare follow-up keeps the original words)
   asked = text
+  // "add APT to this playlist", "mark this as completed": about what is on screen
+  { const r = await pageFlow(text, page, source, exec); if (r) { if (ctx.frame || ctx.pickSong) await patchContext({ frame: undefined, pickSong: undefined }); return r } }
   // film and composer playlists, and follow-ups about the one being discussed
   { const r = await playlistFlow(text, source, exec); if (r) { if (ctx.frame || ctx.pickSong) await patchContext({ frame: undefined, pickSong: undefined }); return r } }
   // what you say about yourself, questions about it, and the movie chat
@@ -472,10 +481,13 @@ async function knowledgeReply(k: { title: string; text: string; follow?: string[
   return { text: k.text, source: 'knowledge', ok: true, chips: k.follow, cards: [{ kind: 'knowledge', title: k.title, lines: ['Offline knowledge'] }] }
 }
 
+/** The page, for the AI provider: names of your own things only when you allow it to see your data. Never ids. */
+const pageForProvider = (p: PageContext) => `${currentPath()}${p.entityType ? ` (viewing a ${p.entityType}${useApp.getState().settings.agentShareData && p.entityName ? ` called “${p.entityName.slice(0, 60)}”` : ''})` : ''}`
+
 /** Optional AI provider: answers in words and may request tools — each one still validated, run and verified by the app. */
 async function tryLlm(text: string, now: Date, source: 'chat' | 'voice'): Promise<Reply | null> {
   if (!llmEnabled()) return null
-  const r = await llmAssist(text, now, currentPath())
+  const r = await llmAssist(text, now, pageForProvider(pageContext()))
   // A configured provider that fails is reported, not hidden; being offline falls back to the on-device answers.
   if (r.kind === 'unavailable') return r.failed ? { text: r.message, source: 'online', ok: false, chips: chipsFor('Open settings') } : null
   if (r.confirm) await patchContext({ confirm: { action: r.confirm.action, params: r.confirm.params, text: r.confirm.text } })

@@ -15,6 +15,7 @@ import { expandPlaylist } from '@/music/backends'
 import { Artwork, TrackMeta, fmt, useLibrary, useOnline } from '@/music/ui/parts'
 import { useEffect } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
+import { rememberOpen, reopen, usePagePublish } from '@/agent/page/context'
 import { SongDetails } from '@/music/ui/SongDetails'
 import { Cover, Credits, Details, Discovery, Finder, Mixes, TYPE_LABEL } from '@/music/ui/Collections'
 import { CollectionCard, Grid, Group, SyncLine, Tabs } from '@/music/ui/kit'
@@ -323,6 +324,10 @@ export default function Music() {
   const [addYT, setAddYT] = useState(false); const [menu, setMenu] = useState<{ t: Track; pl?: Playlist } | null>(null); const [pick, setPick] = useState<Track | null>(null); const [renameT, setRenameT] = useState<Track | null>(null)
   const [openPl, setOpenPl] = useState<string | null>(null); const [newPl, setNewPl] = useState(false); const [pickPl, setPickPl] = useState<Playlist | null>(null)
   useEffect(() => { setTab(wanted === 'playlists' || wanted === 'favourites' || wanted === 'search' ? wanted : 'library'); setOpenPl(null) }, [wanted])
+  // the playlist that was open before a refresh is opened again
+  useEffect(() => { const id = reopen('playlist'); if (id) { setTab('playlists'); setOpenPl(id) } }, [])
+  const [touched, setTouched] = useState<Track | null>(null)                   // the song whose menu was last opened: "this song"
+  useEffect(() => setTouched(null), [openPl, tab])
   const [all, setAll] = useState(() => new Set<string>())
   // collections organise themselves: when Music opens, and the moment Web Fetch is switched on
   const fetchOn = useApp((s) => s.settings.agentAutoFetch && s.settings.musicAutoCurate); const language = useApp((s) => s.settings.musicLanguage)
@@ -342,6 +347,10 @@ export default function Music() {
   const recentP = useMemo(() => lib.recentlyPlayed(tracks, 10), [tracks]); const recentA = useMemo(() => lib.recentlyAdded(tracks, 10), [tracks])
   const favs = useMemo(() => tracks.filter((t) => t.favourite), [tracks]); const results = useMemo(() => lib.searchTracks(tracks, query, filter), [tracks, query, filter])
   const openedPl = playlists.find((p) => p.id === openPl) ?? null
+  const shownPl = tab === 'playlists' ? openedPl : null
+  const picked = touched && (!shownPl || shownPl.trackIds.includes(touched.id)) ? touched : null
+  usePagePublish('music', shownPl || picked ? { entity: shownPl ? { type: 'playlist', id: shownPl.id, name: shownPl.name } : undefined, selected: picked ? { type: 'song', id: picked.id, name: picked.title } : undefined, workflow: shownPl ? 'playlist-management' : undefined } : null)
+  useEffect(() => { if (loaded) rememberOpen('playlist', shownPl?.id ?? null) }, [loaded, shownPl?.id])
   // collections are listed apart from songs: a film is not a song
   const foundLists = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -375,7 +384,7 @@ export default function Music() {
         )
       )}
 
-      {loaded && tab === 'playlists' && (openedPl ? <PlaylistDetail p={openedPl} tracks={tracks} onBack={() => setOpenPl(null)} onMenu={(t, pl) => setMenu({ t, pl })} toast={toast} /> : (
+      {loaded && tab === 'playlists' && (openedPl ? <PlaylistDetail p={openedPl} tracks={tracks} onBack={() => setOpenPl(null)} onMenu={(t, pl) => { setMenu({ t, pl }); setTouched(t) }} toast={toast} /> : (
         <>
           <Discovery />
           <Finder onOpen={setOpenPl} />

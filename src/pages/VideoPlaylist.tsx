@@ -8,6 +8,7 @@ import * as p from '@/streaming/player'
 import { SearchPanel } from '@/streaming/SearchPanel'
 import { playlistVideos } from '@/streaming/search'
 import { Watch, clock, useData } from './Streaming'
+import { usePagePublish } from '@/agent/page/context'
 
 const tool = 'grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface-2 transition active:scale-95'
 const field = 'w-full rounded-xl border border-line bg-bg px-3 py-2 text-sm'
@@ -35,6 +36,8 @@ export default function VideoPlaylist() {
   const { id } = useParams(); const enabled = useApp((s) => s.settings.streamingEnabled)
   const data = useData(); const watching = p.useVideo((s) => !!s.video); const current = p.useVideo((s) => s.video?.id); const navigate = useNavigate()
   const [adding, setAdding] = useState(false); const [shown, setShown] = useState(100); const [filter, setFilter] = useState(''); const [note, setNote] = useState('')
+  const viewing = data?.collections.find((x) => x.id === id)
+  usePagePublish('collection', viewing ? { entity: { type: 'collection', id: viewing.id, name: viewing.name } } : null)
   if (!enabled) return <Navigate to="/music" replace />
   if (id === 'new') return <NewPlaylist />
   if (!data) return null

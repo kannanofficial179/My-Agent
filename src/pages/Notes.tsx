@@ -4,6 +4,7 @@ import { ArrowLeft, Pin, PinOff, Plus, Search, StickyNote, Trash2 } from 'lucide
 import { Button, Card, Empty, PageHeader, cx } from '@/components/ui'
 import { ConfirmModal } from '@/games/shared/ui'
 import { usePA } from '@/pa/store'
+import { usePagePublish } from '@/agent/page/context'
 import { fmtAgo } from '@/pa/logic'
 
 export default function Notes() {
@@ -15,6 +16,7 @@ export default function Notes() {
   const sel = notes.find((n) => n.id === selectedId) ?? null
   const [title, setTitle] = useState(''); const [body, setBody] = useState(''); const [saved, setSaved] = useState(true)
   const loadedFor = useRef<string | null>(null)
+  usePagePublish('note', sel ? { entity: { type: 'note', id: sel.id, name: sel.title || 'Untitled' }, workflow: 'note-editing' } : null)
 
   const list = useMemo(() => {
     const term = q.trim().toLowerCase()

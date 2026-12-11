@@ -125,21 +125,21 @@ export const STREAMING_ACTIONS = [
     return ok(!e ? `You haven’t watched “${v.title}” yet.` : pc === 100 ? `You finished “${v.title}”.` : `You’re at ${clock(e.positionSec)} of “${v.title}”${pc === null ? '' : ` (${pc}%)`}.`)
   }),
   action('createVideoCollection', 'Create a video collection.', z.object({ name: z.string().min(1), type: z.enum(['serial', 'movie', 'playlist', 'custom']).default('custom') }), async (p) => { const c = await lib.createCollection(p.name, p.type); return ok(`Created “${c.name}”.`) }),
-  action('addVideoToCollection', 'Add the open (or last watched) video to a collection, or file it as a movie or serial.', z.object({ collection: z.string().optional(), type: z.enum(['serial', 'movie']).optional() }), async (p) => {
-    const v = await current(); if (!v) return fail('Open a video first, then ask me to add it.')
+  action('addVideoToCollection', 'Add the open (or last watched) video to a collection, or file it as a movie or serial.', z.object({ collection: z.string().optional(), type: z.enum(['serial', 'movie']).optional(), collectionId: z.string().optional(), videoId: z.string().optional() }), async (p) => {
+    const v = p.videoId ? await lib.getVideo(p.videoId) : await current(); if (!v) return fail('Open a video first, then ask me to add it.')
     if (p.type) await lib.updateVideo(v.id, { category: p.type })
     const ready = p.collection ? lib.defaultName(p.collection) : undefined
-    const c = ready ? await lib.createCollection(ready, 'custom') : await pickCollection(p.collection, p.type)
+    const c = p.collectionId ? (await lib.getCollection(p.collectionId)) ?? 'That playlist no longer exists.' : ready ? await lib.createCollection(ready, 'custom') : await pickCollection(p.collection, p.type)
     if (typeof c === 'string') return p.type && !p.collection ? ok(`Marked “${v.title}” as a ${p.type}. ${c}`) : fail(c)
     return ok((await lib.addToCollection(c.id, v.id)) ? `Added “${v.title}” to “${c.name}”.` : `“${v.title}” is already in “${c.name}”.`)
   }),
-  action('removeVideoFromCollection', 'Remove the open video from a collection.', z.object({ collection: z.string() }), async (p) => {
-    const v = await current(); const c = await pickCollection(p.collection); if (!v) return fail('Open a video first.'); if (typeof c === 'string') return fail(c)
+  action('removeVideoFromCollection', 'Remove the open video from a collection.', z.object({ collection: z.string().optional(), collectionId: z.string().optional(), videoId: z.string().optional() }), async (p) => {
+    const v = p.videoId ? await lib.getVideo(p.videoId) : await current(); const c = p.collectionId ? (await lib.getCollection(p.collectionId)) ?? 'That playlist no longer exists.' : await pickCollection(p.collection); if (!v) return fail('Open a video first.'); if (typeof c === 'string') return fail(c)
     return (await lib.removeFromCollection(c.id, v.id)) ? ok(`Removed “${v.title}” from “${c.name}”.`) : fail(`“${v.title}” isn’t in “${c.name}”.`)
   }),
   action('getVideoCollections', 'List the video collections.', none, async () => { const all = await lib.listCollections(); return all.length ? ok(`You have ${all.length} collection${all.length === 1 ? '' : 's'}.`, { card: card('Collections', all.map((c) => `${c.name} (${c.items.length})`)) }) : ok('You have no video collections yet.') }),
-  action('playCollection', 'Play a collection from where it was left.', z.object({ name: z.string().optional(), type: z.enum(['serial', 'movie', 'playlist', 'custom']).optional() }), async (p) => {
-    const c = await pickCollection(p.name, p.type); if (typeof c === 'string') return fail(c)
+  action('playCollection', 'Play a collection from where it was left.', z.object({ name: z.string().optional(), type: z.enum(['serial', 'movie', 'playlist', 'custom']).optional(), collectionId: z.string().optional() }), async (p) => {
+    const c = p.collectionId ? (await lib.getCollection(p.collectionId)) ?? 'That playlist no longer exists.' : await pickCollection(p.name, p.type); if (typeof c === 'string') return fail(c)
     const ids = c.items.map((i) => i.videoId); const id = lib.nextInCollection(c, await lib.listHistory()) ?? ids[0]
     return id ? open(id, { autoplay: true, queue: ids, collectionId: c.id }) : fail(`“${c.name}” is empty.`)
   }),

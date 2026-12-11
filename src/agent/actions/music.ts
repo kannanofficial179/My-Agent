@@ -25,10 +25,12 @@ const card = (title: string, lines: string[], tone: 'ok' | 'warn' | 'info' = 'ok
 const remember = (t: Track) => setDj({ mode: classifyMood(t)[0]?.mode ?? 'surprise', language: trackLanguage(t) ?? undefined, startedAt: Date.now() })
 
 type Pick = { tracks: Track[]; label: string }
-async function pick(p: { mode: string; query?: string; playlist?: string; from?: number; to?: number }): Promise<Pick | { error: string }> {
+async function pick(p: { mode: string; ids?: string[]; query?: string; playlist?: string; from?: number; to?: number }): Promise<Pick | { error: string }> {
   const all = await lib.listTracks()
   if (!all.length) return { error: 'Your music library is empty. Open Music and paste a song link to add your first track.' }
   switch (p.mode) {
+    // exactly these saved songs ("play it" after adding one)
+    case 'ids': { const t = (p.ids ?? []).map((id) => all.find((x) => x.id === id)).filter((x): x is Track => !!x); return t.length ? { tracks: t, label: t.length === 1 ? `“${cut(t[0].title, 40)}”` : 'those songs' } : { error: 'That song is no longer in your library.' } }
     case 'favourites': { const t = all.filter((x) => x.favourite); return t.length ? { tracks: t, label: 'your favourites' } : { error: 'You have no favourite tracks yet. Say “add this song to my favourites” while something is playing.' } }
     case 'offline': { const t = all.filter((x) => x.kind === 'local'); return t.length ? { tracks: t, label: 'your offline music' } : { error: 'Nothing in your library can play without internet right now.' } }
     case 'recent': { const t = lib.recentlyPlayed(all, 20); return t.length ? { tracks: t, label: 'what you played recently' } : { error: 'You haven’t played anything yet.' } }
@@ -56,7 +58,7 @@ export const getStreamingStatus = defineAction({
 
 export const playMusic = defineAction({
   name: 'playMusic', group: 'music', risk: 'low', description: 'Play music from your library (favourites, offline, recent, a playlist, a search…).',
-  schema: z.object({ mode: z.enum(['all', 'favourites', 'offline', 'recent', 'added', 'playlist', 'search']).default('all'), query: z.string().optional(), playlist: z.string().optional(), from: z.number().optional(), to: z.number().optional(), shuffle: z.boolean().optional(), choose: z.boolean().optional(), thanglish: z.boolean().optional(), online: z.boolean().optional() }),
+  schema: z.object({ mode: z.enum(['all', 'favourites', 'offline', 'recent', 'added', 'playlist', 'search', 'ids']).default('all'), ids: z.array(z.string()).optional(), query: z.string().optional(), playlist: z.string().optional(), from: z.number().optional(), to: z.number().optional(), shuffle: z.boolean().optional(), choose: z.boolean().optional(), thanglish: z.boolean().optional(), online: z.boolean().optional() }),
   async run(p) {
     const ticket = radio.claim()
     const r = await pick(p)
@@ -68,7 +70,7 @@ export const playMusic = defineAction({
     if (p.mode === 'search' && 'error' in r && radio.canDiscover()) {
       const before = usePlayer.getState().queueId
       let song: Track | null
-      try { song = await radio.findSong(p.query ?? '') } catch (e) { return fail(`“${p.query}” isn’t in your library, and the YouTube search failed. ${e instanceof Error ? e.message : ''}`) }
+      try { song = await radio.findSong(p.query ?? '') } catch (e) { return fail(`“${p.query}” isn’t in your library, and the YouTube search failed. ${e instanceof Error ? e.message : ''} You can still search on YouTube and paste the link here.`, { card: { kind: 'music', title: `Search YouTube for “${cut(p.query ?? '', 30)}”`, lines: ['Opens YouTube'], link: youTubeSearchUrl(p.query ?? ''), tone: 'info' } }) }
       if (radio.stale(ticket) || usePlayer.getState().queueId !== before) return fail('Skipped — you asked for something else while I was searching.')
       if (!song) return fail(`I couldn’t find a song called “${p.query}” in your library or on YouTube, so the music is unchanged.`)
       await usePlayer.getState().playTracks([song], 0, { shuffle: false })
@@ -202,7 +204,7 @@ export const addYouTubeLink = defineAction({
       for (const id of ids) { const r = await lib.addYouTubeTrack({ url: `https://www.youtube.com/watch?v=${id}` }); if (r.ok) { saved.push(r.value); (r.duplicate ? existing : added).push(r.value.id) } else failed++ }
       if (!saved.length) return fail('None of those songs could be saved.')
       if (p.play) await usePlayer.getState().playTracks(saved)
-      await patchContext({ lastImport: { added, existing } })
+      await patchContext({ lastImport: { added, existing }, lastTrack: undefined })
       const unnamed = saved.filter((t) => t.title === 'Untitled song' && added.includes(t.id)).length
       const total = (await lib.listTracks()).length
       const lines = [`Found in playlist: ${detected.length}`, `Newly saved: ${added.length}`, `Already in library: ${existing.length}`, `Failed: ${failed}`, ...(unnamed ? [`No name found (may be private or unavailable): ${unnamed}`] : []), ...(detected.length > ids.length ? [`Not imported (limit ${ids.length} per paste): ${detected.length - ids.length}`] : []), `Library total now: ${total}`]
@@ -210,6 +212,7 @@ export const addYouTubeLink = defineAction({
     }
     const r = await lib.addYouTubeTrack({ url: p.url, title: p.title }); if (!r.ok) return fail(r.error)
     if (p.play) await usePlayer.getState().playTracks([r.value])
+    await patchContext({ lastTrack: { id: r.value.id } })
     return ok(r.duplicate ? `“${cut(r.value.title, 40)}” is already in your library.` : `Saved “${cut(r.value.title, 40)}” to your library.${p.title ? '' : ' I fetched the name automatically — you can rename it in Music.'}`, { data: { id: r.value.id }, duplicate: r.duplicate, card: card('Song saved', [r.value.title], 'ok') })
   },
   verify: async (_p, r) => !!(await lib.getTrack((r.data as { id: string }).id)),

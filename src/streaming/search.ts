@@ -138,16 +138,16 @@ const SONGS_CACHE = 'gm-yt-songs'
  * `fresh` searches again instead of reusing today's answer. `any` also returns uploads outside the Music category and
  * ones that can't be embedded, so the caller can say why a song can't be played — check `embeddable` before using one.
  */
-export async function musicVideos(q: string, o: { fresh?: boolean; any?: boolean } = {}): Promise<MusicVideo[]> {
+export async function musicVideos(q: string, o: { fresh?: boolean; any?: boolean; asked?: boolean } = {}): Promise<MusicVideo[]> {
   const id = `${o.any ? 'any:' : ''}${q.toLowerCase()}`
   const cache = read<Record<string, { at: number; items: MusicVideo[] }>>(SONGS_CACHE, {})
   const hit = o.fresh ? undefined : cache[id]
   if (hit && Date.now() - hit.at < TTL) return hit.items
   write(COUNT, { day: quotaDay(), n: searchesToday() + 1 })
-  const r = await api<{ items: { id: { videoId?: string } }[] }>('search', { part: 'id', q, type: 'video', ...(o.any ? {} : { videoCategoryId: '10', videoEmbeddable: 'true' }), maxResults: '50' }, o.fresh)
+  const r = await api<{ items: { id: { videoId?: string } }[] }>('search', { part: 'id', q, type: 'video', ...(o.any ? {} : { videoCategoryId: '10', videoEmbeddable: 'true' }), maxResults: '50' }, o.fresh || o.asked)
   const ids = r.items.map((i) => i.id.videoId).filter(Boolean)
   if (!ids.length) return []
-  const d = await api<{ items: { id: string; snippet: Snippet & { tags?: string[]; defaultAudioLanguage?: string }; contentDetails: { duration: string }; status: { embeddable: boolean } }[] }>('videos', { part: 'snippet,contentDetails,status', id: ids.join(',') })
+  const d = await api<{ items: { id: string; snippet: Snippet & { tags?: string[]; defaultAudioLanguage?: string }; contentDetails: { duration: string }; status: { embeddable: boolean } }[] }>('videos', { part: 'snippet,contentDetails,status', id: ids.join(',') }, o.asked)
   const items = d.items.map((v) => ({ id: v.id, title: decode(v.snippet.title), channel: decode(v.snippet.channelTitle), description: decode(v.snippet.description).slice(0, 1200), tags: (v.snippet.tags ?? []).slice(0, 20), audioLanguage: v.snippet.defaultAudioLanguage, durationSec: isoSeconds(v.contentDetails.duration), embeddable: v.status.embeddable }))
   write(SONGS_CACHE, { ...Object.fromEntries(Object.entries(cache).filter(([, c]) => Date.now() - c.at < TTL).slice(-6)), [id]: { at: Date.now(), items } })
   return items

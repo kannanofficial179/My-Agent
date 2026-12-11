@@ -8,6 +8,7 @@ import { ChevronLeft, X } from 'lucide-react'
 import { create } from 'zustand'
 import type { Track } from '@/db/types'
 import { cx } from '@/components/ui'
+import { usePagePublish } from '@/agent/page/context'
 import { filmProfile, sourceUrl } from '../../info/entities'
 import { localInfo, onlineInfo, playlistOfFilm, type Role, type SongInfo } from '../../info/metadata'
 import { mayFetch, recall } from '../../info/sources'
@@ -96,6 +97,7 @@ function SongView({ t, go }: { t: Track; go: Go }) {
 function Sheet({ t, onClose }: { t: Track; onClose: () => void }) {
   const [stack, setStack] = useState<View[]>([{ kind: 'song' }])
   const songs = useSongs()
+  usePagePublish('about-song', { selected: { type: 'song', id: t.id, name: t.title }, modal: 'about-song' })
   const [still] = useState(() => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
   const box = useRef<HTMLDivElement>(null)
   const go: Go = useCallback((v) => setStack((s) => [...s, v]), [])

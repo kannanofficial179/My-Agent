@@ -11,6 +11,7 @@ import { findBars } from './focus'
 import { Artwork, SeekBar, TrackMeta, fmt } from './parts'
 import { posterIn, usePosters } from '../posters'
 import { installAutoplay } from '../autoplay'
+import { usePagePublish } from '@/agent/page/context'
 import { SongInfoSheet, useAbout } from './about/SongInfoSheet'
 
 /** Where the (always visible) YouTube player should sit while the full-screen player is open. */
@@ -324,6 +325,7 @@ function NowPlaying() {
   const slotRef = useRef<HTMLDivElement>(null); const setSlot = useSlot((x) => x.set)
   const [drag, setDrag] = useState<number | null>(null)
   const poster = usePosters((m) => posterIn(m, cur))
+  usePagePublish('now-playing', cur ? { selected: { type: 'song', id: cur.id, name: cur.title }, modal: 'now-playing' } : null)
   const isYT = cur?.kind === 'youtube'; const showVideo = s.showVideo
   // The video is laid over this space. It is followed while the space is moving (the player sliding in, a notice pushing it) and
   // then left alone: measuring on every frame for as long as the video plays costs it frames.

@@ -4,6 +4,7 @@ import { Check, Flag, ListTodo, Pencil, Plus, Search, Trash2 } from 'lucide-reac
 import { Badge, Button, Card, Empty, Modal, PageHeader, Segmented, cx } from '@/components/ui'
 import { TaskForm } from '@/pa/forms'
 import { usePA } from '@/pa/store'
+import { usePagePublish } from '@/agent/page/context'
 import { useNow } from '@/pa/hooks'
 import { dateKey, fmtClockTime, isOverdue, relativeDay } from '@/pa/logic'
 import type { Task } from '@/db/types'
@@ -18,6 +19,9 @@ export default function Tasks() {
   const wanted = params.get('f')
   useEffect(() => { setFilter(wanted === 'done' || wanted === 'today' || wanted === 'upcoming' ? wanted : 'open') }, [wanted])
   const [editing, setEditing] = useState<Task | 'new' | null>(null)
+  const [pickedId, setPickedId] = useState<string | null>(null)                // tap a task to make it "this task" for the assistant
+  const picked = tasks.find((t) => t.id === (editing && editing !== 'new' ? editing.id : pickedId))
+  usePagePublish('task', picked ? { selected: { type: 'task', id: picked.id, name: picked.title } } : null)
 
   const rows = useMemo(() => {
     const term = q.trim().toLowerCase()
@@ -39,8 +43,8 @@ export default function Tasks() {
           {rows.map((t) => (
             <li key={t.id} className="card flex items-center gap-3 p-4" data-testid="task-row">
               <button role="checkbox" aria-checked={t.done} aria-label={`${t.done ? 'Mark not done' : 'Complete'}: ${t.title}`} onClick={() => void usePA.getState().toggleTask(t.id)} className={cx('grid h-6 w-6 shrink-0 place-items-center rounded-full border transition', t.done ? 'border-good bg-good text-white' : 'border-muted/50 hover:border-accent')}>{t.done && <Check size={14} strokeWidth={3} />}</button>
-              <div className="min-w-0 flex-1">
-                <div className={cx('truncate text-[15px]', t.done && 'text-muted line-through')}>{t.title}</div>
+              <div className="min-w-0 flex-1 cursor-pointer" onClick={() => setPickedId(pickedId === t.id ? null : t.id)} data-selected={pickedId === t.id || undefined}>
+                <div className={cx('truncate text-[15px]', pickedId === t.id && 'font-semibold text-accent', t.done && 'text-muted line-through')}>{t.title}</div>
                 <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted">
                   {t.due && <span className={cx(isOverdue(t, today) && 'text-bad')}>{relativeDay(t.due, today)}{t.dueTime ? `, ${fmtClockTime(t.dueTime)}` : ''}</span>}
                   {t.priority === 'high' && <Badge tone="bad">high</Badge>}{t.priority === 'low' && <Badge>low</Badge>}

@@ -8,6 +8,7 @@ import * as lib from '@/streaming/library'
 import * as p from '@/streaming/player'
 import { SearchPanel } from '@/streaming/SearchPanel'
 import { clearRecent, recentSearches } from '@/streaming/search'
+import { usePagePublish } from '@/agent/page/context'
 
 type Tab = 'home' | 'later' | 'favourites' | 'serials' | 'movies' | 'playlists' | 'history'
 export interface Data { videos: Video[]; collections: VideoCollection[]; history: WatchEntry[] }
@@ -296,6 +297,8 @@ export default function Streaming() {
   const [params, setParams] = useSearchParams(); const tab = (params.get('tab') ?? 'home') as Tab
   const [q, setQ] = useState(''); const [searching, setSearching] = useState(false); const [more, setMore] = useState(false); const sound = p.useVideo(); const [adding, setAdding] = useState(false); const [menu, setMenu] = useState<string | null>(null); const [openId, setOpenId] = useState<string | null>(null); const [name, setName] = useState('')
   useEffect(() => setOpenId(null), [tab])
+  const viewing = data?.collections.find((c) => c.id === openId)
+  usePagePublish('collection', viewing ? { entity: { type: 'collection', id: viewing.id, name: viewing.name } } : null)
   if (!settings.streamingEnabled) return <Navigate to="/music" replace />
   if (!data) return null
   const byId = new Map(data.videos.map((v) => [v.id, v])); const entry = (id: string) => data.history.find((h) => h.videoId === id)
