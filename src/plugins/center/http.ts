@@ -1,10 +1,12 @@
+import { resilientFetch } from '@/lib/resilient'
+
 /** One request helper for every token plugin: the same plain-language errors everywhere. */
 export type PluginCode = 'expired' | 'denied' | 'rate' | 'offline' | 'blocked' | 'failed' | 'not-connected'
 export class IntegrationError extends Error { constructor(public code: PluginCode, message: string) { super(message) } }
 
 export async function request<T>(name: string, url: string, init: RequestInit = {}): Promise<T> {
   let res: Response
-  try { res = await fetch(url, { ...init, referrerPolicy: 'no-referrer' }) } catch {
+  try { res = await resilientFetch(url, { ...init, referrerPolicy: 'no-referrer' }) } catch {
     const off = typeof navigator !== 'undefined' && navigator.onLine === false
     throw new IntegrationError(off ? 'offline' : 'blocked', off ? `You’re offline, so I can’t reach ${name}.` : `I couldn’t reach ${name} right now.`)
   }

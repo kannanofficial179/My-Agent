@@ -5,7 +5,7 @@
  */
 import { Chess } from 'chess.js'
 import { getDb, STORES } from '@/db/db'
-import { DEFAULT_SETTINGS, type Settings, type Track } from '@/db/types'
+import { DEFAULT_SETTINGS, type Availability, type Settings, type Track } from '@/db/types'
 import { ACTIONS } from '@/agent/actions/registry'
 import { getApiKey, isOnline } from '@/agent/online'
 import { useAuth } from '@/lib/auth'
@@ -21,11 +21,12 @@ import { coverOf } from '@/music/cover'
 import { refreshArtwork } from '@/music/artwork'
 import { duplicateGroups, mergeDuplicates } from '@/music/dedupe'
 import * as lib from '@/music/library'
-import { fetchable, fetchMissing, PER_RUN } from '@/music/missing'
+import { fetchable, fetchMissing, PER_RUN, STATUS_TEXT } from '@/music/missing'
 import { usePlayer } from '@/music/player'
 import { syncNow, trackKey, useMusicSync } from '@/music/sync'
 import { firestoreCloud } from '@/music/syncCloud'
 import { getSearchKey } from '@/streaming/search'
+import { useVideo } from '@/streaming/player'
 import { PLUGINS } from '@/plugins/center/catalog'
 import { status, testConnection } from '@/plugins/center/manager'
 import { seenErrors } from './errors'
@@ -33,7 +34,7 @@ import type { Check, CheckResult, Found, RecordRef } from './types'
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 const names = (list: string[], max = 4) => `${list.slice(0, max).map((n) => `“${n.slice(0, 40)}”`).join(', ')}${list.length > max ? ` and ${list.length - max} more` : ''}`
-const result = (note: string, findings: Found[] = [], state?: CheckResult['state']): CheckResult => ({ state: state ?? (findings.length ? 'issues' : 'healthy'), note, findings })
+const result = (note: string, findings: Found[] = [], state?: CheckResult['state']): CheckResult => ({ state: state ?? (findings.length ? 'warning' : 'healthy'), note, findings })
 const within = <T>(p: Promise<T>, ms = 6000) => Promise.race([p, new Promise<never>((_, no) => setTimeout(() => no(new Error('No answer in time.')), ms))])
 
 // ------------------------------------------------------------ database
@@ -160,7 +161,7 @@ const musicDuplicates: Check = {
       id: 'music.duplicateSongs', title: `Merge ${plural(extra.length, 'duplicate song')}`, explanation: `The same upload is saved more than once: ${names(groups.map((g) => g[0].title))}.`, module: 'Music', priority: 'medium', kind: 'bug',
       improvement: 'One entry per song, with the play counts added together.', complexity: 'small', execution: 'approval', reversible: true, link: '/music',
       changes: [`Deletes ${plural(extra.length, 'duplicate record')}.`, 'Playlists that used a deleted copy point to the one kept.', 'Favourite and play count move to the one kept.'],
-      fix: {
+      fix: { deletes: true,
         touches: async () => {
           const g = await duplicateSongs()
           const lists = await referencing(new Set(g.flatMap((x) => x.slice(1).map((t) => t.id))))
@@ -225,7 +226,7 @@ const musicCopies: Check = {
       id: 'music.duplicateLists', title: `Merge ${plural(extra, 'duplicate film or artist playlist')}`, explanation: `The same collection appears more than once: ${names(groups.map((g) => g[0].name))}.`, module: 'Music', priority: 'medium', kind: 'bug',
       improvement: 'One playlist each, keeping every song and favourite.', complexity: 'small', execution: 'auto', reversible: true, link: '/music?tab=playlists',
       changes: groups.slice(0, 5).map((g) => `“${g[0].name.slice(0, 40)}”: fold ${plural(g.length - 1, 'copy', 'copies')} into one`),
-      fix: {
+      fix: { deletes: true,
         touches: async () => (await duplicateGroups()).flat().map((p) => ({ store: 'playlists' as const, key: p.id })),
         run: async () => `Folded in ${plural(await mergeDuplicates(), 'copy', 'copies')}.`,
       },
@@ -248,7 +249,7 @@ const musicFiles: Check = {
       findings.push({
         id: 'music.orphanFiles', title: `Delete ${plural(orphans.length, 'unused audio file')} (${bytes(size)})`, explanation: 'These files are stored on this device, but no song in your library uses them.', module: 'Music', priority: 'low', kind: 'suggestion', improvement: `Frees ${bytes(size)}.`, complexity: 'small', execution: 'approval', reversible: false,
         changes: [`Permanently deletes ${plural(orphans.length, 'stored file')}. This can’t be undone.`],
-        fix: { run: async () => { for (const k of orphans) await db.delete('musicFiles', k); return `Deleted ${plural(orphans.length, 'file')} (${bytes(size)}).` } },
+        fix: { deletes: true, run: async () => { for (const k of orphans) await db.delete('musicFiles', k); return `Deleted ${plural(orphans.length, 'file')} (${bytes(size)}).` } },
       })
     }
     return result(`${plural(tracks.length, 'song')} checked.`, findings)
@@ -279,7 +280,7 @@ const musicMissing: Check = {
     const all = await lib.listPlaylists(); const gaps = all.reduce((n, p) => n + missingOf(p).length, 0)
     const list = await unsearched(); const n = await unsearchedCount()
     if (!n) return result(gaps ? `${plural(gaps, 'soundtrack song')} can’t be played; each has already been searched for.` : 'No soundtrack song is waiting to be searched.')
-    if (!webFetchOn() || !getSearchKey()) return result(`${plural(n, 'soundtrack song')} not searched yet. Needs Web Fetch on and a YouTube key.`, [], 'needs_credentials')
+    if (!webFetchOn() || !getSearchKey()) return result(`${plural(n, 'soundtrack song')} not searched yet. Needs Web Fetch on and a YouTube key.`, [], 'permission_required')
     // one playlist per run, so the title promises only what one run does
     const batch = Math.min(fetchable(list[0]).filter((e) => !e.checkedAt).length, PER_RUN)
     return result(`${plural(n, 'soundtrack song')} not searched yet.`, [{
@@ -293,11 +294,39 @@ const musicMissing: Check = {
   },
 }
 
+/** Film playlists where most listed songs can't play, explained by what each search actually recorded. */
+const mostlyUnplayable = async () => (await lib.listPlaylists()).filter((p) => p.kind === 'movie' && (p.expected?.length ?? 0) >= 3 && missingOf(p).length * 2 > p.expected!.length && missingOf(p).every((e) => e.checkedAt))
+const PASSING_STATUS: Availability[] = ['TEMPORARILY_UNAVAILABLE', 'API_ERROR']
+const musicUnplayable: Check = {
+  id: 'music.unplayable', area: 'Music', expected: 'Most songs a soundtrack lists can be played.',
+  async run() {
+    const list = await mostlyUnplayable()
+    if (!list.length) return result('No searched soundtrack is mostly unplayable.')
+    return result(`${plural(list.length, 'soundtrack')} mostly unplayable.`, list.slice(0, 3).map((p): Found => {
+      const gaps = missingOf(p); const by = new Map<Availability, number>()
+      for (const e of gaps) by.set(e.status ?? 'SEARCH_REQUIRED', (by.get(e.status ?? 'SEARCH_REQUIRED') ?? 0) + 1)
+      const why = [...by].sort((a, b) => b[1] - a[1]).map(([s, n]) => `${n}: ${STATUS_TEXT[s]}`).join('; ')
+      const retry = gaps.filter((e) => PASSING_STATUS.includes(e.status!)).length
+      const can = !!retry && webFetchOn() && !!getSearchKey()
+      return {
+        id: `music.unplayable.${p.id}`, title: `Only ${p.expected!.length - gaps.length} of ${p.expected!.length} songs play in “${p.name.slice(0, 40)}”`,
+        explanation: `What the searches recorded: ${why}.`, module: 'Music', priority: 'medium', kind: 'bug', improvement: 'More of the soundtrack plays.', complexity: 'medium', link: '/music?tab=playlists',
+        cause: retry ? `${plural(retry, 'search', 'searches')} failed for a passing reason, so searching again may find them.` : 'No upload that matches and may be played here was found. Searching again is unlikely to change that.',
+        confidence: 'confirmed', execution: can ? 'approval' : 'user',
+        changes: can ? [`Searches again, using up to ${Math.min(gaps.length, PER_RUN) * 2} searches from your daily YouTube allowance.`, 'Only adds songs; nothing is removed.'] : ['Add the missing songs yourself with a link.'],
+        fix: can ? { run: async () => { const r = await fetchMissing(p.id); if (!r) throw new Error('The search didn’t start.'); return r.message }, verify: async () => { const now = await lib.getPlaylist(p.id); return !!now && missingOf(now).length < gaps.length } } : undefined,
+      }
+    }))
+  },
+}
+
 const playback: Check = {
   id: 'music.playback', area: 'Music playback',
   async run() {
-    const stop = usePlayer.getState().lastStop
-    return result(stop ? `Last unexpected stop: “${stop.title}” (${stop.reason}). Sound itself can only be judged by playing.` : 'No unexpected stop recorded since the app opened. Sound itself can only be judged by playing.', [])
+    const p = usePlayer.getState(); const stop = p.lastStop
+    if (p.status === 'playing') return result('The player confirms a song is playing.')
+    if (p.status === 'error') return result(`The player reports: ${p.error}`, [], 'degraded')
+    return result(stop ? `Nothing is playing. Last unexpected stop: ${stop.reason}.` : 'Nothing is playing, so playback hasn’t been tested.', [], 'unknown')
   },
 }
 
@@ -323,20 +352,24 @@ const streaming: Check = {
     if (history.length) findings.push({
       id: 'streaming.history', title: `Clear ${plural(history.length, 'watch-history entry', 'watch-history entries')} for deleted videos`, explanation: 'The videos are gone, so these entries can’t be opened.', module: 'Streaming', priority: 'low', kind: 'suggestion', improvement: 'History only holds videos you can open.', complexity: 'small', execution: 'approval', reversible: true,
       changes: [`Deletes ${plural(history.length, 'history record')}.`],
-      fix: {
+      fix: { deletes: true,
         touches: async () => (await orphanHistory()).map((h) => ({ store: 'watchHistory' as const, key: h.videoId })),
         run: async () => { const db = await getDb(); const now = await orphanHistory(); for (const h of now) await db.delete('watchHistory', h.videoId); streamingChanged(); return `Deleted ${plural(now.length, 'entry', 'entries')}.` },
       },
     })
     const off = !useApp.getState().settings.streamingEnabled
-    return result(off ? 'Streaming is switched off in Settings.' : `Saved videos and playlists checked.${getSearchKey() ? '' : ' No YouTube key, so in-app search is off.'}`, findings, findings.length ? 'issues' : off ? 'not_configured' : 'healthy')
+    return result(off ? 'Streaming is switched off in Settings.' : `Saved videos and playlists checked.${getSearchKey() ? '' : ' No YouTube key, so in-app search is off.'}`, findings, findings.length ? 'warning' : off ? 'not_configured' : 'healthy')
   },
 }
 const streamingPlayback: Check = {
   id: 'streaming.playback', area: 'Streaming playback',
   async run() {
     const videos = await (await getDb()).getAll('videos'); const blocked = videos.filter((v) => v.blocked).length
-    return result(`${blocked ? `${plural(blocked, 'video')} can’t be embedded (the owner’s choice). ` : ''}Playback itself is only judged when a video plays.`, [], videos.length ? 'healthy' : 'not_configured')
+    const v = useVideo.getState()
+    const note = blocked ? `${plural(blocked, 'video')} can’t be embedded (the owner’s choice). ` : ''
+    if (v.status === 'playing') return result(`${note}The player confirms a video is playing.`)
+    if (v.status === 'error') return result(`${note}The player reports: ${v.error}`, [], 'degraded')
+    return result(`${note}No video is playing, so playback hasn’t been tested.`, [], videos.length ? 'unknown' : 'not_configured')
   },
 }
 
@@ -366,7 +399,7 @@ const memory: Check = {
     return result('Some saved messages belong to no conversation.', [{
       id: 'assistant.orphanMessages', title: `Delete ${plural(orphans.length, 'unreachable chat message')}`, explanation: 'Their conversation was removed, so they can never be shown, but they are still stored and backed up.', module: 'Assistant', priority: 'low', kind: 'suggestion', improvement: 'Less stored data.', complexity: 'small', execution: 'approval', reversible: true,
       changes: [`Deletes ${plural(orphans.length, 'message')}.`],
-      fix: {
+      fix: { deletes: true,
         touches: async () => (await orphanMessages()).map((m) => ({ store: 'messages' as const, key: m.id })),
         run: async () => { const db = await getDb(); const now = await orphanMessages(); for (const m of now) await db.delete('messages', m.id); return `Deleted ${plural(now.length, 'message')}.` },
       },
@@ -379,7 +412,7 @@ const auth: Check = {
   id: 'auth', area: 'Authentication',
   async run() {
     if (!firebaseConfigured) return result('Sign-in isn’t set up in this build.', [], 'not_configured')
-    return useAuth.getState().user ? result('Signed in.') : result('Not signed in.', [], 'needs_credentials')
+    return useAuth.getState().user ? result('Signed in.') : result('Not signed in.', [], 'permission_required')
   },
 }
 const accountSync: Check = {
@@ -387,7 +420,7 @@ const accountSync: Check = {
   async run() {
     const user = useAuth.getState().user
     if (!firebaseConfigured) return result('No account sync in this build.', [], 'not_configured')
-    if (!user) return result('Sign in to sync.', [], 'needs_credentials')
+    if (!user) return result('Sign in to sync.', [], 'permission_required')
     const findings: Found[] = []; const backup = useCloud.getState(); const music = useMusicSync.getState()
     const rules = (m: string | null) => /rules|permission/i.test(m ?? '')
     if (backup.status === 'error' && isOnline()) findings.push({
@@ -400,14 +433,14 @@ const accountSync: Check = {
       changes: rules(music.message) ? ['Publish firestore.rules in your Firebase console.'] : ['Writes music changes to your account.'],
       fix: rules(music.message) ? undefined : { run: async () => { await syncNow(user.uid, await firestoreCloud(user.uid)); const s = useMusicSync.getState(); if (s.state !== 'synced') throw new Error(s.message || 'Sync did not finish.'); return 'Music synced.' } },
     })
-    return result(isOnline() ? 'Backup and music sync status checked. Server-side data is not inspected.' : 'Offline: sync can’t be checked now.', findings, !findings.length && !isOnline() ? 'inaccessible' : undefined)
+    return result(isOnline() ? 'Backup and music sync status checked. Server-side data is not inspected.' : 'Offline: sync can’t be checked now.', findings, !findings.length && !isOnline() ? 'unknown' : undefined)
   },
 }
 
 const backend: Check = {
   id: 'backend', area: 'Backend APIs',
   async run() {
-    if (!isOnline()) return result('Offline: the server functions can’t be reached.', [], 'inaccessible')
+    if (!isOnline()) return result('Offline: the server functions can’t be reached.', [], 'unknown')
     const ask = async (path: string) => {
       try { const res = await within(fetch(path, { cache: 'no-store' })); if (res.status >= 500) return 'error' as const; const j = (await res.json()) as { configured?: boolean }; return j.configured ? 'on' as const : 'off' as const } catch { return 'unreachable' as const }
     }
@@ -416,7 +449,7 @@ const backend: Check = {
     const note = `Posters: ${say[posters]}. Zoho sign-in: ${say[mail]}. Server logs and database are not accessible from the app.`
     const failing = [posters === 'error' && '/api/tmdb', mail === 'error' && '/api/zoho-token'].filter(Boolean)
     if (failing.length) return result(note, [{ id: 'backend.error', title: 'A server function is failing', explanation: `${failing.join(' and ')} answered with a server error.`, module: 'Backend APIs', priority: 'high', kind: 'bug', improvement: 'Posters and mail sign-in work.', complexity: 'medium', execution: 'dev', changes: ['Check the function’s logs in Vercel.'] }])
-    return result(note, [], posters === 'on' || mail === 'on' ? 'healthy' : posters === 'unreachable' && mail === 'unreachable' ? 'inaccessible' : 'not_configured')
+    return result(note, [], posters === 'on' || mail === 'on' ? 'healthy' : posters === 'unreachable' && mail === 'unreachable' ? 'unknown' : 'not_configured')
   },
 }
 
@@ -435,7 +468,7 @@ const plugins: Check = {
     const limited = allUsage().filter((x) => x.usage.limited)
     for (const x of limited) findings.push({ id: `usage.${x.service.id}`, title: `${x.service.name} is out of allowance`, explanation: `The provider refused more requests today. ${x.service.note}`, module: 'Integrations', priority: 'medium', kind: 'bug', improvement: 'Searches and lookups work after it resets.', complexity: 'small', execution: 'user', link: '/settings?s=data', changes: ['Wait for the reset, or raise the limit with the provider.'] })
     const on = real.filter((p) => ['connected', 'ready'].includes(status(p.id))).length
-    return result(`${plural(on, 'plugin')} connected or ready.`, findings, findings.length ? 'issues' : on ? 'healthy' : 'not_configured')
+    return result(`${plural(on, 'plugin')} connected or ready.`, findings, findings.length ? 'warning' : on ? 'healthy' : 'not_configured')
   },
 }
 
@@ -471,12 +504,12 @@ const notifications: Check = {
   id: 'notifications', area: 'Notifications',
   async run() {
     const state = sysNotifyState()
-    if (state === 'unsupported') return result('This browser can’t show phone notifications.', [], 'inaccessible')
+    if (state === 'unsupported') return result('This browser can’t show phone notifications.', [], 'unknown')
     if (state === 'granted') return result('Permission granted.')
     const db = await getDb()
     const waiting = (await db.getAll('reminders')).filter((r) => !r.done && r.at > Date.now()).length + (await db.getAll('alarms')).filter((a) => a.enabled).length
-    if (!waiting) return result('Permission not granted; nothing is waiting to notify you.', [], 'needs_permission')
-    return result('Permission not granted.', [{ id: 'notifications.permission', title: 'Allow notifications for your reminders', explanation: `${plural(waiting, 'reminder or alarm', 'reminders and alarms')} can only reach you while the app is on screen.`, module: 'Notifications', priority: 'medium', kind: 'suggestion', improvement: 'Reminders also appear when the app is in the background.', complexity: 'small', execution: 'user', link: '/settings?s=notifications', changes: ['Only you can grant this, with your browser’s prompt.'] }], 'needs_permission')
+    if (!waiting) return result('Permission not granted; nothing is waiting to notify you.', [], 'permission_required')
+    return result('Permission not granted.', [{ id: 'notifications.permission', title: 'Allow notifications for your reminders', explanation: `${plural(waiting, 'reminder or alarm', 'reminders and alarms')} can only reach you while the app is on screen.`, module: 'Notifications', priority: 'medium', kind: 'suggestion', improvement: 'Reminders also appear when the app is in the background.', complexity: 'small', execution: 'user', link: '/settings?s=notifications', changes: ['Only you can grant this, with your browser’s prompt.'] }], 'permission_required')
   },
 }
 const reminders: Check = {
@@ -493,7 +526,7 @@ const storage: Check = {
   id: 'storage', area: 'Offline functionality',
   async run() {
     const s = typeof navigator === 'undefined' ? undefined : navigator.storage
-    if (!s?.persisted || !s.persist) return result('Data is on this device; the browser doesn’t say how safely it keeps it.', [], 'inaccessible')
+    if (!s?.persisted || !s.persist) return result('Data is on this device; the browser doesn’t say how safely it keeps it.', [], 'unknown')
     const findings: Found[] = []
     if (!(await s.persisted())) findings.push({
       id: 'storage.persist', title: 'Ask the browser to keep your data', explanation: 'The browser may clear this app’s data on its own when the device runs low on space.', module: 'Offline', priority: 'medium', kind: 'suggestion', improvement: 'Notes, music and games are not evicted automatically.', complexity: 'small', execution: 'auto',
@@ -509,7 +542,7 @@ const storage: Check = {
 const pwa: Check = {
   id: 'pwa', area: 'PWA behaviour',
   async run() {
-    if (!import.meta.env.PROD || typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return result('The offline worker only runs in the published app in a supporting browser.', [], 'inaccessible')
+    if (!import.meta.env.PROD || typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return result('The offline worker only runs in the published app in a supporting browser.', [], 'unknown')
     const findings: Found[] = []
     if (!(await navigator.serviceWorker.getRegistration())) findings.push({ id: 'pwa.worker', title: 'The offline copy isn’t installed', explanation: 'No service worker is registered, so the app won’t open without internet.', module: 'PWA', priority: 'high', kind: 'bug', improvement: 'The app opens offline.', complexity: 'small', execution: 'user', link: '/settings?s=about', changes: ['Reload the app while online.'] })
     if (isOnline()) {
@@ -533,7 +566,7 @@ const accessibility: Check = {
   async run() {
     const s = screenScan(); const n = s.unnamed + s.noAlt
     const note = `Only the screen that is open (${s.screen}) was measured; the others need a development environment.`
-    if (!n) return result(note, [], 'inaccessible')
+    if (!n) return result(note, [], 'unknown')
     return result(note, [{ id: `a11y.${s.screen}`, title: `Unlabelled controls on ${s.screen}`, explanation: `${plural(s.unnamed, 'button or link', 'buttons or links')} without a name and ${plural(s.noAlt, 'picture')} without a description.`, module: 'Accessibility', priority: 'low', kind: 'bug', improvement: 'Screen readers can announce them.', complexity: 'small', execution: 'dev', changes: ['Add labels in the source code.'] }])
   },
 }
@@ -542,7 +575,7 @@ const layout: Check = {
   async run() {
     const s = screenScan()
     const note = `Only the open screen (${s.screen}) at this window size was measured.`
-    if (!s.overflow) return result(note, [], 'inaccessible')
+    if (!s.overflow) return result(note, [], 'unknown')
     return result(note, [{ id: `layout.${s.screen}`, title: `${s.screen} is wider than the window`, explanation: `It overflows sideways by ${s.overflow}px at ${document.documentElement.clientWidth}px wide.`, module: 'Responsive layout', priority: 'medium', kind: 'bug', improvement: 'No sideways scrolling.', complexity: 'small', execution: 'dev', changes: ['Needs a layout fix in the source code.'] }])
   },
 }
@@ -551,13 +584,13 @@ const performanceCheck: Check = {
   async run() {
     const nav = typeof performance === 'undefined' ? undefined : (performance.getEntriesByType?.('navigation')[0] as PerformanceNavigationTiming | undefined)
     const load = nav?.loadEventEnd ? `This visit loaded in ${(nav.loadEventEnd / 1000).toFixed(1)} s. ` : ''
-    return result(`${load}Profiling renders and network calls needs a development environment.`, [], 'inaccessible')
+    return result(`${load}Profiling renders and network calls needs a development environment.`, [], 'unknown')
   },
 }
-const unreachable = (id: string, area: string, note: string): Check => ({ id, area, run: async () => result(note, [], 'inaccessible') })
+const unreachable = (id: string, area: string, note: string): Check => ({ id, area, run: async () => result(note, [], 'unknown') })
 
 export const CHECKS: Check[] = [
-  home, musicDuplicates, musicRefs, musicCopies, musicFiles, musicArt, musicMissing, streaming, games, notes, tasks, progress, settings, assistant,
+  home, musicDuplicates, musicRefs, musicCopies, musicFiles, musicArt, musicMissing, musicUnplayable, streaming, games, notes, tasks, progress, settings, assistant,
   unreachable('navigation', 'Navigation', 'Routes live in the source code; they are covered by the project’s tests, not from inside the app.'),
   auth, accountSync, database, backend, plugins, playback, streamingPlayback, memory, errors, notifications, reminders, performanceCheck, layout, accessibility, security, pwa, storage,
   unreachable('source', 'Source code & server logs', 'No development environment is connected. Bobo can’t read or change code, run tests or deploy.'),

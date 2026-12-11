@@ -9,6 +9,7 @@ import { useApp } from '@/store/app'
 import { nameKey } from './catalogue'
 import { coverOf } from './cover'
 import * as lib from './library'
+import { resilientFetch } from '@/lib/resilient'
 import { freeImage } from './soundtrack'
 
 type Art = NonNullable<Playlist['art']>
@@ -37,7 +38,7 @@ function due(p: Playlist) {
 }
 
 async function json<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, init)
+  const res = await resilientFetch(url, init, { tries: 2 })
   if (!res.ok) throw Object.assign(new Error(res.status === 401 ? 'TMDB refused the key.' : `The picture service answered ${res.status}.`), { status: res.status })
   return (await res.json()) as T
 }

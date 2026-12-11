@@ -13,6 +13,7 @@ import { localInfo, onlineInfo, playlistOfFilm, type Role, type SongInfo } from 
 import { mayFetch, recall } from '../../info/sources'
 import { Artwork, fmt, useLibrary } from '../parts'
 import { ArtistProfile, MovieProfile } from './Profiles'
+import { glide, useSheetDrag } from './useSheetDrag'
 import { Line, Lines, Loading, Names, Problem, Section, Sources, useLoad, useSongs, type Go, type View } from './parts'
 
 export const useAbout = create<{ track: Track | null; open: (t: Track) => void; close: () => void }>((set) => ({ track: null, open: (track) => set({ track }), close: () => set({ track: null }) }))
@@ -100,7 +101,7 @@ function Sheet({ t, onClose }: { t: Track; onClose: () => void }) {
   const go: Go = useCallback((v) => setStack((s) => [...s, v]), [])
   const back = useCallback(() => setStack((s) => (s.length > 1 ? s.slice(0, -1) : s)), [])
   const depth = stack.length
-  useEffect(() => { box.current?.focus() }, [depth])
+  useEffect(() => { box.current?.focus({ preventScroll: true }) }, [depth])
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       // taken first, so Escape steps back here instead of also closing the player underneath
@@ -114,18 +115,20 @@ function Sheet({ t, onClose }: { t: Track; onClose: () => void }) {
     window.addEventListener('keydown', key, true)
     return () => window.removeEventListener('keydown', key, true)
   }, [depth, back, onClose])
+  // On a phone it opens low, leaving the player in view; drag or scroll it up for full height and down to shrink or close it.
+  const sheet = useSheetDrag(box, { pinned: depth > 1, onClose })
   const top = stack[depth - 1]
   const heading = top.kind === 'song' ? 'About this song' : top.kind === 'movie' ? 'Movie' : 'Profile'
   const icon = 'grid h-11 w-11 shrink-0 place-items-center rounded-full text-ink/70 outline-none transition hover:bg-ink/5 focus-visible:ring-2 focus-visible:ring-accent/60 active:scale-95'
   return (
     // The dimming and the glass are siblings: glass inside a blurred or fading parent can't blur the player behind it.
     <motion.div className="fixed inset-0 z-[93] flex items-end justify-center sm:items-center sm:p-6" exit={{ y: 0 }}>
-      <motion.div aria-hidden onClick={onClose} className="absolute inset-0 bg-black/20" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: still ? 0 : 0.22 }} />
-      <motion.div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={heading}
-        initial={still ? false : { y: '100%' }} animate={{ y: 0 }} exit={still ? { opacity: 0 } : { y: '105%' }} transition={still ? { duration: 0 } : { type: 'spring', stiffness: 300, damping: 34 }}
+      <motion.div aria-hidden onClick={onClose} className="absolute inset-0 bg-black/20" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.4 }} />
+      <motion.div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={heading} data-size={sheet.full ? 'full' : 'low'} onWheel={sheet.onWheel}
+        style={{ y: sheet.y }} exit={{ y: window.innerHeight }} transition={glide}
         // see-through frosted glass: a light warm tint, so the picture behind stays visible as soft shapes, with white text
-        className="relative flex h-[92dvh] max-h-[calc(100dvh-env(safe-area-inset-top)-8px)] w-full max-w-[34rem] flex-col overflow-hidden rounded-t-[34px] border border-white/20 bg-[rgb(112_102_86/0.38)] text-ink shadow-[0_-18px_50px_-24px_rgba(0,0,0,.45),inset_0_1px_0_rgba(255,255,255,.28)] outline-none backdrop-blur-[26px] backdrop-saturate-[1.5] [--accent:#f0dcae] [--ink:#ffffff] [--line:rgb(255_255_255/0.16)] [--muted:rgb(255_255_255/0.74)] supports-[not_(backdrop-filter:blur(1px))]:bg-[rgb(62_56_48/0.96)] sm:h-[min(84dvh,48rem)] sm:rounded-[34px]">
-        <span aria-hidden className="mx-auto mt-2.5 h-[5px] w-9 shrink-0 rounded-full bg-ink/15 sm:hidden" />
+        className={cx("h-[92dvh] will-change-transform relative flex max-h-[calc(100dvh-env(safe-area-inset-top)-8px)] w-full max-w-[34rem] flex-col overflow-hidden rounded-t-[34px] border border-white/20 bg-[rgb(112_102_86/0.38)] text-ink shadow-[0_-18px_50px_-24px_rgba(0,0,0,.45),inset_0_1px_0_rgba(255,255,255,.28)] outline-none backdrop-blur-[26px] backdrop-saturate-[1.5] [--accent:#f0dcae] [--ink:#ffffff] [--line:rgb(255_255_255/0.16)] [--muted:rgb(255_255_255/0.74)] supports-[not_(backdrop-filter:blur(1px))]:bg-[rgb(62_56_48/0.96)] sm:h-[min(84dvh,48rem)] sm:rounded-[34px]")}>
+        <button type="button" onClick={() => sheet.setRaised(!sheet.raised)} aria-label={sheet.full ? 'Make smaller' : 'Show more'} aria-expanded={sheet.full} className="mx-auto flex h-5 w-20 shrink-0 items-center justify-center sm:hidden"><span aria-hidden className="h-[5px] w-9 rounded-full bg-ink/25" /></button>
         <header className="flex items-center gap-2 px-3 py-1.5">
           {depth > 1 ? <button onClick={back} aria-label="Back" className={icon}><ChevronLeft size={21} /></button> : <span className="w-11 shrink-0" />}
           <p className="flex-1 truncate text-center text-[12px] font-semibold uppercase tracking-[0.12em] text-muted">{heading}</p>
@@ -133,7 +136,7 @@ function Sheet({ t, onClose }: { t: Track; onClose: () => void }) {
         </header>
         <div className="relative min-h-0 flex-1">
           {stack.map((v, i) => (
-            <motion.div key={i} initial={still || i === 0 ? false : { x: 40, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ duration: still ? 0 : 0.22 }}
+            <motion.div key={i} data-scroll onScroll={sheet.onScroll} initial={still || i === 0 ? false : { x: 40, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ duration: still ? 0 : 0.22 }}
               className={cx('absolute inset-0 overflow-y-auto overflow-x-hidden overscroll-contain px-5 pb-[calc(env(safe-area-inset-bottom)+28px)] pt-2 sm:px-7', i < depth - 1 && 'invisible')}>
               {v.kind === 'song' ? <SongView t={t} go={go} /> : v.kind === 'person' ? <ArtistProfile view={v} songs={songs} go={go} /> : <MovieProfile view={v} songs={songs} go={go} onLeave={onClose} />}
             </motion.div>

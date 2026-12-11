@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { closeDb } from '@/db/db'
 import type { Playlist, Track } from '@/db/types'
@@ -197,6 +197,32 @@ describe('About this song', () => {
     expect(await lib.listPlaylists()).toHaveLength(1)                             // nothing duplicated
   })
 
+  it('opens low, follows the finger, and shrinks in the same swipe that scrolls back to the top', async () => {
+    await open()
+    const sheet = screen.getByRole('dialog', { name: 'About this song' })
+    const body = sheet.querySelector('[data-scroll]') as HTMLElement
+    const at = (clientY: number) => ({ touches: [{ clientX: 0, clientY }] })
+    const rest = () => act(() => new Promise<void>((r) => setTimeout(r, 1100)))       // let the glide finish
+    const swipe = (...ys: number[]) => { fireEvent.touchStart(body, at(ys[0])); for (const y of ys.slice(1)) fireEvent.touchMove(body, at(y)); fireEvent.touchEnd(body, { changedTouches: [{ clientY: ys[ys.length - 1] }] }) }
+    expect(sheet).toHaveAttribute('data-size', 'low')
+    await rest()
+    swipe(500, 440, 200)
+    expect(sheet).toHaveAttribute('data-size', 'full')
+    await rest()
+    // scrolled down inside: swiping down only scrolls...
+    body.scrollTop = 300
+    swipe(200, 260, 320)
+    expect(sheet).toHaveAttribute('data-size', 'full')
+    // ...until the text reaches its top mid-swipe, when the sheet comes down with the finger
+    fireEvent.touchStart(body, at(100)); fireEvent.touchMove(body, at(160))
+    body.scrollTop = 0
+    fireEvent.touchMove(body, at(200)); fireEvent.touchMove(body, at(300)); fireEvent.touchEnd(body, { changedTouches: [{ clientY: 300 }] })
+    expect(sheet).toHaveAttribute('data-size', 'low')
+    await rest()
+    swipe(100, 160, 260)
+    expect(useAbout.getState().track).toBeNull()
+  }, 15_000)
+
   it('still shows the device’s own facts when the services can’t be reached', async () => {
     down = 'wiki'
     const info = await open()
@@ -215,6 +241,21 @@ describe('About this song', () => {
     expect(usePlayer.getState().status).toBe('playing')
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Full screen video' })).toBeNull(), { timeout: 3500 })
     usePlayer.setState({ showVideo: false })
+  })
+
+  it('keeps the picture through a short re-buffer, and covers it when paused or stuck', async () => {
+    const t = (await lib.getTrack('a'))!
+    usePlayer.setState({ queue: [t], index: 0, fullscreen: true, queueOpen: false, showVideo: true, status: 'playing', videoLive: true, needsTap: false })
+    render(<MemoryRouter><MusicDock /></MemoryRouter>)
+    await screen.findByRole('button', { name: 'Show video controls' })
+    act(() => usePlayer.setState({ status: 'loading', videoLive: false }))
+    expect(screen.getByRole('button', { name: 'Show video controls' })).toBeInTheDocument()            // last frame stays up
+    await screen.findByRole('button', { name: 'Play or pause' }, { timeout: 2500 })                    // still loading: covered
+    act(() => usePlayer.setState({ status: 'playing', videoLive: true }))
+    expect(screen.getByRole('button', { name: 'Show video controls' })).toBeInTheDocument()
+    act(() => usePlayer.setState({ status: 'paused', videoLive: false }))
+    expect(screen.getByRole('button', { name: 'Play or pause' })).toBeInTheDocument()                  // paused: covered at once
+    act(() => usePlayer.setState({ showVideo: false, status: 'idle' }))
   })
 
   it('keeps status sentences off the player screen', async () => {

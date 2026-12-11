@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import type { Video } from '@/db/types'
 import { loadYouTubeApi } from '@/music/backends'
 import { usePlayer } from '@/music/player'
+import { useNetwork } from '@/lib/network'
 import { setListed } from './listed'
 import { getCollection, getEntry, getVideo, saveCollection, saveProgress, updateVideo } from './library'
 
@@ -61,8 +62,33 @@ function tick() {
 }
 const stopTimer = () => { clearInterval(timer); timer = undefined }
 
+/** How long a video may sit loading before it is reloaded. */
+export const STALL_MS = 20_000
+let stall: ReturnType<typeof setTimeout> | undefined
+/** Reloads tried since the video last really played: one, then it is reported instead of looping. */
+let reloads = 0
+/** The video that lost the connection, to carry on with when it returns. */
+let waitingFor = ''
+function watchStall() {
+  clearTimeout(stall)
+  stall = setTimeout(() => {
+    const s = get()
+    if (!wantPlay || !s.video || (s.status !== 'buffering' && s.status !== 'loading')) return
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) { waitingFor = s.video.id; set({ status: 'paused', notice: 'Waiting for the internet. The video will continue from here.' }); return }
+    if (reloads++ < 1) { set({ notice: 'The video stalled, so I’m reloading it from the same place.' }); retry(); watchStall(); return }
+    wantPlay = false; destroy(); set({ status: 'error', notice: null, error: 'The video is not loading. Check your connection and try again.' })
+  }, STALL_MS)
+}
+useNetwork.subscribe((n, prev) => {
+  if (n.status !== 'online' || prev.status === 'online' || !waitingFor) return
+  const id = waitingFor; waitingFor = ''
+  if (get().video?.id === id && get().status === 'paused') { retry(); play() }
+})
+
 function onState(code: number) {
+  if (code === 3) watchStall(); else clearTimeout(stall)
   if (code === 1) {
+    reloads = 0; waitingFor = ''
     usePlayer.getState().pause()                                       // never two sounds at once
     touched = true
     if (!savedAt) savedAt = Date.now()
@@ -109,7 +135,7 @@ async function build() {
 function cue() {
   const v = get().video; if (!yt || !ready || !v) return
   const o = { videoId: v.youtubeVideoId, startSeconds: startAt }
-  if (wantPlay) { set({ status: 'loading' }); yt.loadVideoById(o) } else { yt.cueVideoById(o); set({ status: 'ready' }) }
+  if (wantPlay) { set({ status: 'loading' }); watchStall(); yt.loadVideoById(o) } else { yt.cueVideoById(o); set({ status: 'ready' }) }
 }
 function destroy() { stopTimer(); try { yt?.destroy() } catch { /* already gone */ } yt = null; ready = false }
 
@@ -128,6 +154,7 @@ export async function openVideo(id: string, o: { autoplay?: boolean; queue?: str
   const from = e && !e.completed ? e.positionSec : 0
   const keep = get().queue.includes(id)
   const collectionId = o.collectionId !== undefined ? o.collectionId : keep ? get().collectionId : null
+  clearTimeout(stall); reloads = 0; waitingFor = ''
   startAt = from; wantPlay = !!o.autoplay; savedAt = 0; touched = false; sinceJump = Infinity; stopTimer()
   set({ front: true, video, queue: o.queue ?? (keep ? get().queue : [id]), collectionId, position: from, duration: e?.durationSec || video.durationSec || 0, status: 'ready', error: null, notice: null })
   if (collectionId) { const c = await getCollection(collectionId); if (c) await saveCollection({ ...c, lastVideoId: id }) }
@@ -142,8 +169,8 @@ export function play() {
   if (!yt || !ready) { void build(); return }
   set({ error: null }); yt.playVideo()
 }
-export function pause() { wantPlay = false; if (ready) yt?.pauseVideo() }
-export function stop() { tick(); void save(); wantPlay = false; startAt = 0; destroy(); set({ video: null, queue: [], collectionId: null, status: 'idle', position: 0, duration: 0, error: null, notice: null }) }
+export function pause() { wantPlay = false; waitingFor = ''; clearTimeout(stall); if (ready) yt?.pauseVideo() }
+export function stop() { clearTimeout(stall); waitingFor = ''; reloads = 0; tick(); void save(); wantPlay = false; startAt = 0; destroy(); set({ video: null, queue: [], collectionId: null, status: 'idle', position: 0, duration: 0, error: null, notice: null }) }
 export function seek(sec: number) { const d = get().duration; const t = Math.max(0, d ? Math.min(sec, d - 1) : sec); startAt = t; touched = true; if (t > get().position) sinceJump = 0; set({ position: t }); if (ready) yt?.seekTo(t, true) }
 export function setVolume(v: number) { if (ready) { yt?.setVolume(v); if (v > 0) yt?.unMute() } set({ volume: v, muted: v === 0 }) }
 export function toggleMute() { if (!ready || !yt) return; const m = get().muted; if (m) yt.unMute(); else yt.mute(); set({ muted: !m }) }

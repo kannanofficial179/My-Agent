@@ -4,16 +4,20 @@ import { Link } from 'react-router-dom'
 import { Check, ChevronDown, CircleAlert, Loader2, Undo2 } from 'lucide-react'
 import { Badge, Button, cx, Progress } from '@/components/ui'
 import { ALL_GOOD, approve, cancel, execute, latest, loadAudits, runnable, selectAll, skip, toggle, undoLast, useAudit } from '@/audit/engine'
-import { AREA_STATE_NAME, PRIORITIES, PRIORITY_NAME, STATUS_NAME, type Audit, type Priority, type Task } from '@/audit/types'
+import { AREA_STATE_NAME, PRIORITIES, PRIORITY_NAME, RISK_NAME, STATUS_NAME, type AreaState, type Audit, type Priority, type Task } from '@/audit/types'
+import { HealPanels } from './HealPanels'
 import { useChat } from './chatStore'
 
 const TONE: Record<Priority, 'bad' | 'warn' | 'accent' | 'muted' | 'good'> = { critical: 'bad', high: 'bad', medium: 'warn', low: 'muted', optional: 'muted' }
 const WHO = { auto: 'Bobo can do this', approval: 'Needs your approval', user: 'Needs you', dev: 'Needs a development environment' }
 const COMPLEXITY = { small: 'Small', medium: 'Medium', large: 'Large' }
+const SURE = { confirmed: 'confirmed', likely: 'likely', unknown: 'not established' }
+const STATE_TONE: Record<AreaState, string> = { healthy: 'text-good', warning: 'text-warn', degraded: 'text-warn', failed: 'text-bad', unknown: 'text-muted', not_configured: 'text-muted', permission_required: 'text-muted' }
+const AGAIN = ['detected', 'selected', 'failed', 'rolled_back', 'blocked']
 
 function Row({ audit, t, live }: { audit: Audit; t: Task; live: boolean }) {
   const [more, setMore] = useState(false)
-  const pickable = live && runnable(t) && ['detected', 'selected', 'failed', 'blocked', 'skipped'].includes(t.status)
+  const pickable = live && runnable(t) && [...AGAIN, 'skipped'].includes(t.status)
   const after = [...(t.dependsOn ?? []), ...(t.after ?? [])].flatMap((id) => audit.tasks.find((x) => x.id === id)?.title ?? [])
   return (
     <li className="rounded-2xl border border-line bg-surface-1 p-2.5">
@@ -31,7 +35,7 @@ function Row({ audit, t, live }: { audit: Audit; t: Task; live: boolean }) {
         </button>
         <ChevronDown size={15} className={cx('mt-1 shrink-0 text-muted transition-transform', more && 'rotate-180')} aria-hidden />
       </div>
-      {t.message && <p className={cx('mt-1.5 text-[12px]', t.status === 'failed' || t.status === 'blocked' ? 'text-bad' : 'text-muted')}>{t.message}</p>}
+      {t.message && <p className={cx('mt-1.5 text-[12px]', ['failed', 'rolled_back', 'blocked'].includes(t.status) ? 'text-bad' : 'text-muted')}>{t.message}</p>}
       {t.status === 'waiting_approval' && (
         <div className="mt-2 rounded-xl bg-surface-2 p-2.5" role="group" aria-label={`Approve ${t.title}`}>
           <p className="text-[12px] font-medium">This will change:</p>
@@ -42,7 +46,11 @@ function Row({ audit, t, live }: { audit: Audit; t: Task; live: boolean }) {
       {more && (
         <div className="mt-2 space-y-1 border-t border-line pt-2 text-[12px] text-muted">
           <p className="text-ink">{t.explanation}</p>
+          {t.regression && <p className="text-bad">Came back after being fixed on {new Date(t.regression.fixedAt).toLocaleDateString()}.</p>}
+          {t.cause && <p>Cause ({SURE[t.confidence ?? 'unknown']}): {t.cause}</p>}
+          <p>Impact: {t.module}{t.reproduced === false ? ' · did not show on a second check' : t.reproduced ? ' · seen on two checks' : ''}</p>
           <p>Expected: {t.improvement}</p>
+          {runnable(t) && <p>{RISK_NAME[t.risk ?? 'medium']}. Verified by running the same check again. {t.reversible ? 'If it doesn’t hold, the saved records are put back.' : 'No rollback for this one.'}</p>}
           <p>Complexity: {COMPLEXITY[t.complexity]} · {WHO[t.execution]}{runnable(t) && t.reversible ? ' · Can be undone' : ''}</p>
           {after.length > 0 && <p>Runs after: {after.join(', ')}</p>}
           <ul className="list-disc pl-4">{t.changes.map((c) => <li key={c}>{c}</li>)}</ul>
@@ -66,18 +74,20 @@ export function AuditCard({ id }: { id: string }) {
   const live = latest()?.id === id                              // an older checklist is history: only the newest can be run
   const busy = running === id
   const count = (...s: Task['status'][]) => audit.tasks.filter((t) => s.includes(t.status)).length
-  const queued = count('completed', 'failed', 'blocked', 'running', 'ready')
-  const done = count('completed'); const failed = count('failed'); const left = count('ready', 'running', 'waiting_approval')
+  const queued = count('completed', 'unverified', 'failed', 'rolled_back', 'blocked', 'running', 'ready')
+  const done = count('completed'); const failed = count('failed', 'rolled_back'); const left = count('ready', 'running', 'waiting_approval')
   const current = audit.tasks.find((t) => t.status === 'running')
-  const selectable = audit.tasks.filter((t) => runnable(t) && ['detected', 'selected', 'failed', 'blocked'].includes(t.status))
+  const selectable = audit.tasks.filter((t) => runnable(t) && AGAIN.includes(t.status))
+  const tally = (...s: AreaState[]) => audit.areas.filter((a) => s.includes(a.state)).length
   const selected = count('selected')
   return (
     <section className="card w-full space-y-2 !rounded-2xl p-3" aria-label="App audit checklist">
       <header className="flex items-center gap-2 text-[13px] font-semibold"><span aria-hidden>🩺</span><span className="flex-1">App optimization</span><span className="text-[11px] font-normal text-muted">{new Date(audit.at).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true })}</span></header>
+      <p className="text-[11.5px] text-muted" aria-label="Application health">{audit.areas.length - tally('unknown', 'not_configured', 'permission_required')} checked · <span className="text-good">{tally('healthy')} healthy</span> · <span className="text-warn">{tally('warning', 'degraded')} degraded</span> · <span className="text-bad">{tally('failed')} failed</span> · {tally('unknown', 'not_configured', 'permission_required')} not tested</p>
       {!audit.tasks.length && <p className="flex items-start gap-2 rounded-xl bg-good/12 p-3 text-[13px]"><Check size={16} className="mt-0.5 shrink-0 text-good" aria-hidden />{ALL_GOOD}</p>}
       {(busy || done + failed > 0) && (
         <div role="status" aria-live="polite">
-          <Progress value={queued ? ((done + failed + count('blocked')) / queued) * 100 : 0} />
+          <Progress value={queued ? ((done + failed + count('unverified', 'blocked')) / queued) * 100 : 0} />
           <p className="mt-1 text-[11.5px] text-muted">{current ? `Running: ${current.title}. ` : ''}{done} completed · {left} remaining · {failed} failed</p>
           {done + failed > 0 && <p className="text-[11.5px] text-muted">Re-checks: {done} passed, {failed} failed</p>}
         </div>
@@ -97,7 +107,8 @@ export function AuditCard({ id }: { id: string }) {
       {live && audit.changed.length > 0 && !busy && <button type="button" onClick={() => void undoLast().then((r) => setUndone(r.message))} className="flex items-center gap-1 text-[12px] font-medium text-accent"><Undo2 size={13} aria-hidden />Undo last safe change</button>}
       {undone && <p className="text-[12px] text-muted" role="status">{undone}</p>}
       <button type="button" onClick={() => setAreas(!areas)} aria-expanded={areas} className="flex items-center gap-1 text-[12px] text-muted">What was checked<ChevronDown size={13} className={cx('transition-transform', areas && 'rotate-180')} aria-hidden /></button>
-      {areas && <ul className="space-y-1 text-[11.5px]">{audit.areas.map((a) => <li key={a.name}><span className="font-medium">{a.name}</span> — <span className={a.state === 'healthy' ? 'text-good' : a.state === 'issues' ? 'text-bad' : 'text-muted'}>{AREA_STATE_NAME[a.state]}</span><span className="block text-muted">{a.note}</span></li>)}</ul>}
+      {areas && <ul className="space-y-1 text-[11.5px]">{audit.areas.map((a) => <li key={a.name}><span className="font-medium">{a.name}</span> — <span className={STATE_TONE[a.state]}>{AREA_STATE_NAME[a.state]}</span><span className="block text-muted">{a.note}</span></li>)}</ul>}
+      <HealPanels audit={audit} live={live} />
     </section>
   )
 }

@@ -1,6 +1,6 @@
 /** The conversation around an app audit. Repairs are queued and run in the background, so the chat never waits on them. */
-import { approve, cancel, execute, getAudit, history, loadAudits, open, runAudit, runnable, skip, summarise, undoLast, useAudit } from '@/audit/engine'
-import type { Audit, Task } from '@/audit/types'
+import { approve, cancel, execute, getAudit, history, loadAudits, onHold, open, repairHistory, runAudit, runnable, skip, summarise, undoLast, useAudit } from '@/audit/engine'
+import { AREA_STATE_NAME, RISK_NAME, type Area, type Audit, type Task } from '@/audit/types'
 import { loadContext, patchContext } from './context'
 import type { Reply } from './dialogue'
 import { parseAudit, type Which } from './nlp/audit'
@@ -9,12 +9,13 @@ const FOCUS_MS = 30 * 60_000
 const when = (at: number) => new Date(at).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true })
 const say = (text: string, ok = true, chips?: string[]): Reply => ({ text, ok, source: 'app', chips })
 
-async function focus(task?: string) { await patchContext({ audit: { at: Date.now(), task } }) }
+async function focus(task?: string, propose?: string[]) { await patchContext({ audit: { at: Date.now(), task, propose } }) }
 const withList = (text: string, a: Audit, ok = true): Reply => ({ ...say(text, ok), cards: [{ kind: 'audit', title: 'App audit', auditId: a.id }] })
 
 const pick = (a: Audit, w: Which, lastTask?: string): Task[] => {
   if (w === 'all') return a.tasks.filter((t) => runnable(t) && open(t) && t.status !== 'skipped')
   if (w === 'selected') return a.tasks.filter((t) => t.status === 'selected')
+  if (typeof w === 'object' && 'lowRisk' in w) return a.tasks.filter((t) => t.risk === 'low' && runnable(t) && open(t) && t.status !== 'skipped')
   if (w === 'that') return a.tasks.filter((t) => t.id === lastTask)
   if ('priority' in w) return a.tasks.filter((t) => t.priority === w.priority && open(t) && t.status !== 'skipped')
   return w.n.map((n) => a.tasks[n - 1]).filter(Boolean)
@@ -33,6 +34,14 @@ async function start(a: Audit, list: Task[], lead = 'Started'): Promise<Reply> {
   return withList(`${lead} ${can.length} task${can.length === 1 ? '' : 's'}. You can keep using the app; I’ll report when it’s done.${approval}${manual}`, a)
 }
 
+/** Healthy, broken and untested are said separately: not tested is never reported as working. */
+function healthWords(areas: Area[]): string {
+  const of = (...s: Area['state'][]) => areas.filter((a) => s.includes(a.state))
+  const part = (title: string, list: Area[], state = false) => (list.length ? `\n${title}: ${list.map((a) => (state ? `${a.name} (${AREA_STATE_NAME[a.state].toLowerCase()})` : a.name)).join(', ')}.` : '')
+  const bad = of('failed', 'degraded', 'warning')
+  return `${bad.length ? 'Not everything.' : 'Nothing I could check has a problem, but not everything could be checked.'}${part('Checked and healthy', of('healthy'))}${part('Needs attention', bad, true)}${part('Not tested', of('unknown'))}${part('Not set up or needs permission', of('not_configured', 'permission_required'))}`
+}
+
 export async function auditFlow(text: string): Promise<Reply | null> {
   const parsed = parseAudit(text)
   if (!parsed) return null
@@ -47,12 +56,36 @@ export async function auditFlow(text: string): Promise<Reply | null> {
     await focus(a.tasks[0]?.id)
     return withList(useAudit.getState().running === a.id ? 'An optimization is still running. Here is where it stands.' : summarise(a), a)
   }
+  if (c.kind === 'module' || c.kind === 'health' || c.kind === 'watch') {
+    // looked at again now, so the answer is about the app as it is
+    const a = await runAudit()
+    if (c.kind === 'health') { await focus(a.tasks[0]?.id); return withList(healthWords(a.areas), a) }
+    if (c.kind === 'watch') {
+      await focus(a.tasks[0]?.id)
+      const returned = a.tasks.filter((t) => t.regression)
+      return withList(`${returned.length ? `These came back after being fixed:\n${lines(a, returned)}` : 'Nothing I fixed has come back as of this check.'}\nI check again every 30 minutes while the app is open; I can’t check while it’s closed.`, a)
+    }
+    const module = (c as { module: string }).module
+    const mine = a.tasks.filter((t) => t.module.startsWith(module))
+    if (!mine.length) return withList(`I checked again and found no ${module} problem I can see from inside the app. If something still looks wrong, tell me what you see.`, a)
+    const can = mine.filter(runnable)
+    await focus((can[0] ?? mine[0]).id, can.map((t) => t.id))
+    const detail = await Promise.all(mine.slice(0, 4).map(async (t) => `${a.tasks.indexOf(t) + 1}. ${t.title}\n   Cause (${t.confidence ?? 'unknown'}): ${t.cause}\n   ${runnable(t) ? `Repair (${RISK_NAME[t.risk ?? 'medium'].toLowerCase()}): ${t.changes.join(' ')}` : `Needs ${t.execution === 'dev' ? 'a development environment' : 'you'}: ${t.changes.join(' ')}`}${(await onHold(t.id)) ? `\n   ${await onHold(t.id)}` : ''}`))
+    return withList(`${detail.join('\n')}${can.length ? '\n\nShall I do the repair?' : ''}`, a)
+  }
+  if (c.kind === 'run' && typeof c.which === 'object' && 'lowRisk' in c.which) {
+    const a = await runAudit(); const list = pick(a, c.which)
+    await focus(list[0]?.id)
+    return list.length ? start(a, list) : withList('There is no low-risk repair to run right now.', a)
+  }
   await loadAudits()
   const all = history(); const a = all[0]
   if (!a) return say('I haven’t audited the app yet. Say “optimize now” to run one.', false, ['Optimize now'])
   const current = a.tasks.find((t) => t.id === ctx.audit?.task)
   // a bare "stop", "continue" or "yes" with nothing on the checklist for it to mean belongs to something else (the music, say)
   const has = (...s: Task['status'][]) => a.tasks.some((t) => s.includes(t.status))
+  const proposed = a.tasks.filter((t) => ctx.audit?.propose?.includes(t.id) && open(t))
+  if (c.kind === 'approve' && proposed.length && !has('waiting_approval')) return start(a, proposed)
   const idle = (c.kind === 'cancel' && !has('ready', 'running', 'waiting_approval')) || (c.kind === 'continue' && !has('selected', 'ready', 'waiting_approval'))
     || (c.kind === 'retry' && !has('failed', 'blocked')) || ((c.kind === 'approve' || c.kind === 'deny') && !has('waiting_approval'))
   if (idle && !parsed.sure) return null
@@ -95,12 +128,14 @@ export async function auditFlow(text: string): Promise<Reply | null> {
       return withList(a.tasks.some((t) => t.status === 'detected') ? 'Nothing is half-done. Tick the tasks you want, or say “fix all”.' : 'That audit has nothing left to continue.', a)
     }
     case 'retry': {
-      const failed = a.tasks.filter((t) => t.status === 'failed' || t.status === 'blocked')
+      const failed = a.tasks.filter((t) => ['failed', 'rolled_back', 'blocked'].includes(t.status))
       return failed.length ? start(a, failed, 'Retrying') : say('Nothing failed in the last audit.')
     }
     case 'wrong': {
-      const failed = a.tasks.filter((t) => t.status === 'failed' || t.status === 'blocked')
-      return say(failed.length ? failed.map((t) => `• ${t.title}: ${t.message}`).join('\n') : 'Nothing failed in the last audit.', true, failed.length ? ['Retry failed tasks'] : undefined)
+      const failed = a.tasks.filter((t) => ['failed', 'rolled_back', 'blocked'].includes(t.status))
+      if (failed.length) return say(failed.map((t) => `• ${t.title}: ${t.message}`).join('\n'), true, ['Retry failed tasks'])
+      const past = (await repairHistory()).filter((r) => r.outcome !== 'completed').slice(0, 3)
+      return say(past.length ? past.map((r) => `• ${when(r.at)}, ${r.title}: ${r.result}`).join('\n') : 'No repair has failed.')
     }
     case 'remaining': {
       const left = a.tasks.filter((t) => t.status !== 'completed' && t.status !== 'skipped')

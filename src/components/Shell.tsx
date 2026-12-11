@@ -1,3 +1,4 @@
+import { startHealthMonitor } from '@/audit/monitor'
 import { useVideo } from '@/streaming/player'
 import { VideoMini } from '@/streaming/VideoMini'
 import { useEffect, useState, type ReactNode } from 'react'
@@ -150,6 +151,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const tab = useTabNav()
   useEffect(() => { setNavigator((to, o) => navigate(to, o)); return () => setNavigator(null) }, [navigate])
   useEffect(() => { void startAgent() }, [])
+  useEffect(() => startHealthMonitor(), [])
   useRegisterSW({ onOfflineReady() { notify({ title: 'Ready for offline use', body: 'Everything is cached on this device, including the chess engine.', kind: 'success' }) } })
   useEffect(() => { window.scrollTo(0, 0) }, [loc.pathname])
   useEffect(() => {   // tapping a phone notification asks the open app to go to its page

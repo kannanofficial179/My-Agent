@@ -73,7 +73,12 @@ const KV_STORES = new Set<StoreName>(['settings'])
 let dbp: Promise<IDBPDatabase<Schema>> | null = null
 
 export function getDb(): Promise<IDBPDatabase<Schema>> {
-  return (dbp ??= openDB<Schema>(DB_NAME, DB_VERSION, {
+  if (dbp) return dbp
+  const opened: Promise<IDBPDatabase<Schema>> = openDB<Schema>(DB_NAME, DB_VERSION, {
+    // the browser closed the connection (seen on phones after a long time in the background): open it again on next use
+    terminated() { if (dbp === opened) dbp = null },
+    // a newer copy of the app is waiting to upgrade: step out of its way
+    blocking() { if (dbp === opened) { dbp = null; void opened.then((d) => d.close()) } },
     upgrade(db, oldVersion) {
       if (oldVersion < 1) {
       db.createObjectStore('profile', { keyPath: 'id' })
@@ -121,7 +126,11 @@ export function getDb(): Promise<IDBPDatabase<Schema>> {
       }
       if (oldVersion < 8) db.createObjectStore('activity', { keyPath: 'day' })
     },
-  }))
+  })
+  dbp = opened
+  // a failed open is not remembered, or every later read would fail with it
+  opened.catch(() => { if (dbp === opened) dbp = null })
+  return opened
 }
 
 /** Test helper: close and forget the connection. */

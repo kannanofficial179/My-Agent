@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { Recover } from './components/Recover'
 import { useApp } from './store/app'
 import { Shell } from './components/Shell'
 import { Spinner } from './components/ui'
@@ -45,6 +46,7 @@ const Workflows = lazy(() => import('./pages/Workflows'))
 export default function App() {
   const { ready, profile, init } = useApp()
   const auth = useAuth()
+  const { pathname } = useLocation()
   const [restoredFor, setRestoredFor] = useState<string | null>(null)
   useEffect(() => { void init() }, [init])
   // Google session: when someone signs in, merge their cloud copy into this device first (so a new device gets its data
@@ -73,7 +75,7 @@ export default function App() {
       ) : (
         <Shell>
           <LaunchGame />
-          <Routes>
+          <Recover reset={pathname}><Suspense fallback={<div className="grid h-full place-items-center"><Spinner label="Loading…" /></div>}><Routes>
             <Route path="/" element={<Home />} />
             <Route path="/notes" element={<Notes />} />
             <Route path="/tasks" element={<Tasks />} />
@@ -102,7 +104,7 @@ export default function App() {
             <Route path="/settings" element={<Settings />} />
             <Route path="/welcome" element={<Welcome />} />
             <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
+          </Routes></Suspense></Recover>
         </Shell>
       )}
     </Suspense>

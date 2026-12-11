@@ -49,8 +49,8 @@ describe('the audit of the real app', () => {
     const a = await runAudit()
     const names = a.areas.map((x) => x.name)
     for (const m of ['Home', 'Music', 'Streaming', 'Games', 'Notes', 'Tasks', 'Progress', 'Settings', 'Assistant', 'Navigation', 'Authentication', 'Account sync', 'IndexedDB', 'Backend APIs', 'Security', 'Performance']) expect(names).toContain(m)
-    expect(a.areas.find((x) => x.name === 'Source code & server logs')?.state).toBe('inaccessible')
-    expect(a.areas.find((x) => x.name === 'Navigation')?.state).toBe('inaccessible')
+    expect(a.areas.find((x) => x.name === 'Source code & server logs')?.state).toBe('unknown')
+    expect(a.areas.find((x) => x.name === 'Navigation')?.state).toBe('unknown')
     expect(new Set(CHECKS.map((c) => c.id)).size).toBe(CHECKS.length)
   })
 

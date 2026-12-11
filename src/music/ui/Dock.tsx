@@ -42,6 +42,24 @@ function PlayButton({ size = 56 }: { size?: number }) {
   )
 }
 
+/** How long the picture may stop to load more before it is covered. */
+const BUFFER_GRACE_MS = 1500
+/**
+ * Whether the video's picture is covered. Paused or not yet started: at once. A short stop to load more (common just after the
+ * video is made large) leaves the last frame up, instead of flashing a cover over it and back.
+ */
+function useCovered(videoId?: string) {
+  const playing = usePlayer((s) => s.status === 'playing' && s.videoLive)
+  const loading = usePlayer((s) => s.status === 'loading')
+  const [seen, setSeen] = useState<string>()                 // the video whose picture is on screen
+  const [long, setLong] = useState(false)
+  if (playing && seen !== videoId) setSeen(videoId)
+  else if (!playing && !loading && seen !== undefined) setSeen(undefined)
+  const brief = !playing && loading && !!videoId && seen === videoId
+  useEffect(() => { setLong(false); if (!brief) return; const t = setTimeout(() => setLong(true), BUFFER_GRACE_MS); return () => clearTimeout(t) }, [brief])
+  return !playing && (!brief || long)
+}
+
 /**
  * The streaming player lives here and is always mounted while a streamed song plays. By default it is invisible (audio only);
  * "Video" shows it — large inside the full-screen player, or as a small floating card elsewhere.
@@ -55,7 +73,7 @@ function TheatreControls() {
   const [show, setShow] = useState(true); const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const poke = () => { setShow(true); clearTimeout(timer.current); timer.current = setTimeout(() => setShow(false), 3500) }
   useEffect(() => { poke(); return () => clearTimeout(timer.current) }, [])
-  const playing = status === 'playing'; const videoLive = usePlayer((x) => x.videoLive); const live = playing && videoLive
+  const playing = status === 'playing'; const covered = useCovered(cur?.ytVideoId)
   const captions = usePlayer((x) => x.captions); const queue = usePlayer((x) => x.queue); const index = usePlayer((x) => x.index); const [upNext, setUpNext] = useState(false)
   const coming = queue.map((t, i) => ({ t, i })).filter((x) => x.i !== index && x.t.kind === 'youtube').sort((a, b) => ((a.i - index + queue.length) % queue.length) - ((b.i - index + queue.length) % queue.length)).slice(0, 50)
   const stop = (fn: () => void) => (e: { stopPropagation: () => void }) => { e.stopPropagation(); fn(); poke() }
@@ -63,7 +81,7 @@ function TheatreControls() {
   const glass = 'bg-white/15 text-white backdrop-blur hover:bg-white/25'
   return (
     <div className="absolute inset-0 z-[2]" onClick={() => (show ? setShow(false) : poke())} role="group" aria-label="Video controls">
-      {!live && <div className="absolute inset-0 grid place-items-center bg-black"><Still id={cur?.ytVideoId} fit="object-contain" />{status === 'loading' || status === 'playing' ? <Loader2 className="relative animate-spin text-white/70" size={30} /> : null}</div>}
+      {covered && <div className="absolute inset-0 grid place-items-center bg-black"><Still id={cur?.ytVideoId} fit="object-contain" />{status === 'loading' || status === 'playing' ? <Loader2 className="relative animate-spin text-white/70" size={30} /> : null}</div>}
       <div className={cx('absolute inset-0 flex flex-col justify-between bg-gradient-to-b from-black/60 via-transparent to-black/70 px-[max(20px,env(safe-area-inset-left))] py-[max(14px,env(safe-area-inset-top))] transition-opacity duration-300', show ? 'opacity-100' : 'pointer-events-none opacity-0')}>
         <div className="flex items-center gap-3">
           <span onClick={(e) => { e.stopPropagation(); poke() }}><FsToggle dark size={18} className="h-10 w-10" /></span>
@@ -117,7 +135,7 @@ function useBars(videoId?: string) {
 function VideoHost() {
   const cur = usePlayer((s) => s.queue[s.index]); const fullscreen = usePlayer((s) => s.fullscreen); const showVideo = usePlayer((s) => s.showVideo); const setShowVideo = usePlayer((s) => s.setShowVideo)
   const rect = useSlot((s) => s.rect); const theatre = useTheatre((s) => s.on); const setTheatre = useTheatre((s) => s.set); const box = useRef<HTMLDivElement>(null)
-  const playingNow = usePlayer((s) => s.status === 'playing' && s.videoLive)
+  const covered = useCovered(cur?.kind === 'youtube' ? cur.ytVideoId : undefined)
   const loadingNow = usePlayer((s) => s.status === 'loading' || (s.status === 'playing' && !s.videoLive))
   const needsTap = usePlayer((s) => s.needsTap)
   const bar = useBars(cur?.kind === 'youtube' ? cur.ytVideoId : undefined)
@@ -151,8 +169,8 @@ function VideoHost() {
       ref={box} style={{ '--yt-h': `calc(${100 / (1 - 2 * bar)}% + 120px)`, ...(inSlot ? { top: rect.top, left: rect.left, width: rect.width, height: rect.height } : floating ? { height: 220 / videoShape(bar) } : {}) } as CSSProperties & Record<'--yt-h', string>} role="region" aria-label="Video" aria-hidden={!showVideo}>
       <div id={YT_HOST_ID} className="pointer-events-none h-full w-full" />
       {needsTap ? null : big ? <TheatreControls />
-        : showVideo && <button onClick={() => { if (inSlot) setTapped(Date.now()); if (!inSlot || !playingNow) void usePlayer.getState().toggle() }} aria-label={inSlot && playingNow ? 'Show video controls' : 'Play or pause'} className="absolute inset-0 z-[1] grid cursor-pointer place-items-center">
-          {!playingNow && <span className="absolute inset-0 bg-black"><Still id={cur.ytVideoId} /></span>}{!playingNow && <span className="relative grid h-12 w-12 place-items-center rounded-full bg-white/90 text-black">{loadingNow ? <Loader2 size={22} className="animate-spin" /> : <Play size={22} fill="currentColor" />}</span>}
+        : showVideo && <button onClick={() => { if (inSlot) setTapped(Date.now()); if (!inSlot || covered) void usePlayer.getState().toggle() }} aria-label={inSlot && !covered ? 'Show video controls' : 'Play or pause'} className="absolute inset-0 z-[1] grid cursor-pointer place-items-center">
+          {covered && <span className="absolute inset-0 bg-black"><Still id={cur.ytVideoId} /></span>}{covered && <span className="relative grid h-12 w-12 place-items-center rounded-full bg-white/90 text-black">{loadingNow ? <Loader2 size={22} className="animate-spin" /> : <Play size={22} fill="currentColor" />}</span>}
         </button>}
       {inSlot && !needsTap && !!tapped && <button onClick={() => setTheatre(true)} aria-label="Full screen video" className="absolute right-2 top-2 z-[2] grid h-9 w-9 place-items-center rounded-full bg-black/55 text-white"><Maximize size={16} /></button>}
       {floating && <button onClick={() => setShowVideo(false)} aria-label="Hide video" className="absolute right-1.5 top-1.5 z-[2] grid h-6 w-6 place-items-center rounded-full bg-black/60 text-white"><X size={13} /></button>}
@@ -307,25 +325,33 @@ function NowPlaying() {
   const [drag, setDrag] = useState<number | null>(null)
   const poster = usePosters((m) => posterIn(m, cur))
   const isYT = cur?.kind === 'youtube'; const showVideo = s.showVideo
-  // the video is laid over this space, so it is followed every frame: the player slides in, and notices push it around
+  // The video is laid over this space. It is followed while the space is moving (the player sliding in, a notice pushing it) and
+  // then left alone: measuring on every frame for as long as the video plays costs it frames.
   useEffect(() => {
-    if (!isYT || !showVideo) { setSlot(null); return }
-    let frame = 0; let last = ''
+    const el = slotRef.current
+    if (!isYT || !showVideo || !el) { setSlot(null); return }
+    let frame = 0; let last = ''; let still = 0
     const follow = () => {
-      const r = slotRef.current?.getBoundingClientRect()
-      const now = r ? `${r.top}|${r.left}|${r.width}|${r.height}` : ''
-      if (r && now !== last) { last = now; setSlot({ top: r.top, left: r.left, width: r.width, height: r.height }) }
-      frame = requestAnimationFrame(follow)
+      const r = el.getBoundingClientRect()
+      const now = `${r.top}|${r.left}|${r.width}|${r.height}`
+      if (now !== last) { last = now; still = 0; setSlot({ top: r.top, left: r.left, width: r.width, height: r.height }) } else still++
+      frame = still < 30 ? requestAnimationFrame(follow) : 0
     }
+    const wake = () => { still = 0; if (!frame) frame = requestAnimationFrame(follow) }
     follow()
-    return () => { cancelAnimationFrame(frame); setSlot(null) }
+    const sizes = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(wake)
+    sizes?.observe(el); if (el.parentElement) sizes?.observe(el.parentElement)
+    window.addEventListener('resize', wake); window.addEventListener('scroll', wake, true)
+    return () => { cancelAnimationFrame(frame); sizes?.disconnect(); window.removeEventListener('resize', wake); window.removeEventListener('scroll', wake, true); setSlot(null) }
   }, [isYT, showVideo, setSlot, cur?.id])
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { if (menu) setMenu(false); else s.setFullscreen(false) } }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [s, menu])
   if (!cur) return null
   const fav = async () => { const n = await toggleFavourite(cur.id); if (n) usePlayer.getState().patchTrack(n) }
   const cover = poster ?? cur.artwork ?? (cur.ytVideoId ? `https://i.ytimg.com/vi/${cur.ytVideoId}/mqdefault.jpg` : undefined)
   const pos = drag ?? s.position; const frac = s.duration > 0 ? Math.min(1, pos / s.duration) : 0
-  const glass = 'grid place-items-center rounded-full bg-white/20 text-white backdrop-blur-xl transition active:scale-95'
+  // live blur is redrawn with every video frame; what is behind these is already blurred, so it is left off while the video shows
+  const blur = isYT && showVideo ? '' : 'backdrop-blur-xl'
+  const glass = cx('grid place-items-center rounded-full bg-white/20 text-white transition active:scale-95', blur)
   return (
     <motion.div role="dialog" aria-modal="true" aria-label="Now playing" initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} transition={{ type: 'spring', stiffness: 320, damping: 36 }}
       className="fixed inset-0 z-[80] flex flex-col overflow-y-auto text-white pb-[max(18px,env(safe-area-inset-bottom))] pt-[calc(env(safe-area-inset-top)+18px)]">
@@ -367,7 +393,7 @@ function NowPlaying() {
 
         <div className="mt-5 grid grid-cols-3 items-center">
           <div>{isYT ? <button onClick={() => s.setCaptions(!s.captions)} aria-label="Captions" aria-pressed={s.captions} className={cx('grid h-10 w-10 place-items-center rounded-full transition active:scale-95', s.captions ? 'bg-white/25 text-white' : 'text-white/60')}><Captions size={20} /></button> : null}</div>
-          <div className="mx-auto flex items-center overflow-hidden rounded-full bg-white/15 backdrop-blur-xl">
+          <div className={cx('mx-auto flex items-center overflow-hidden rounded-full bg-white/15', blur)}>
             <button onClick={s.toggleShuffle} aria-label="Shuffle" aria-pressed={s.shuffle} className={cx('grid h-10 w-12 place-items-center transition active:scale-95', s.shuffle ? 'bg-white/30 text-white' : 'text-white/70')}><Shuffle size={18} /></button>
             <span className="h-5 w-px bg-white/25" />
             <button onClick={s.cycleRepeat} aria-label={`Repeat: ${s.repeat}`} aria-pressed={s.repeat !== 'off'} className={cx('grid h-10 w-12 place-items-center transition active:scale-95', s.repeat !== 'off' ? 'bg-white/30 text-white' : 'text-white/70')}>{s.repeat === 'one' ? <Repeat1 size={18} /> : <Repeat size={18} />}</button>

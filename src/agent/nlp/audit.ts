@@ -4,12 +4,13 @@
  */
 import { distance } from './fuzzy'
 
-export type Which = { n: number[] } | { priority: 'critical' | 'high' | 'medium' | 'low' } | 'all' | 'that' | 'selected'
+export type Which = { n: number[] } | { priority: 'critical' | 'high' | 'medium' | 'low' } | { lowRisk: true } | 'all' | 'that' | 'selected'
 export type AuditCommand =
   | { kind: 'audit' }
   | { kind: 'run'; which: Which }
   | { kind: 'skip'; which: Which }
-  | { kind: 'continue' | 'wrong' | 'retry' | 'remaining' | 'undo' | 'cancel' | 'show' | 'fixed' | 'compare' | 'yesterday' | 'approve' | 'deny' }
+  | { kind: 'module'; module: string }
+  | { kind: 'continue' | 'wrong' | 'retry' | 'remaining' | 'undo' | 'cancel' | 'show' | 'fixed' | 'compare' | 'yesterday' | 'approve' | 'deny' | 'health' | 'watch' }
 /** `sure`: the words name the audit, so they mean this even if we were talking about something else. */
 export type Parsed = { command: AuditCommand; sure: boolean } | null
 
@@ -64,11 +65,20 @@ function which(rest: string): Which | null {
 }
 
 const OPT = '(?:optimi[sz]ation|audit|checklist|app check|health check)'
+const MODULES: Record<string, string> = { music: 'Music', playlist: 'Music', streaming: 'Streaming', video: 'Streaming', note: 'Notes', notes: 'Notes', task: 'Tasks', tasks: 'Tasks', sync: 'Account sync', assistant: 'Assistant', bobo: 'Assistant', storage: 'Offline', security: 'Security', settings: 'Settings', progress: 'Progress', games: 'Games', chess: 'Games', plugin: 'Integrations', calendar: 'Home' }
+
 export function parseAudit(text: string): Parsed {
   const t = normalize(text)
   if (!t || t.length > 90) return null
   const sure = (command: AuditCommand): Parsed => ({ command, sure: true })
   const maybe = (command: AuditCommand): Parsed => ({ command, sure: false })
+  const about = new RegExp(`^(?:fix|repair|solve) (?:the |my )?(${Object.keys(MODULES).join('|')}) (?:issues?|problems?|bugs?|errors?)$`).exec(t)
+  if (about) return sure({ kind: 'module', module: MODULES[about[1]] })
+  if (/^(?:fix|repair|run|do)(?: all)?(?: the)? low risk(?: issues| problems| tasks| repairs| ones)?$/.test(t)) return sure({ kind: 'run', which: { lowRisk: true } })
+  if (/^(?:is (?:everything|the app|my app|hobbay) (?:working|ok|okay|fine|healthy)(?: fine| properly)?|(?:app )?health(?: status| report)?|ellam (?:work aagudha|sariya irukka))$/.test(t)) return sure({ kind: 'health' })
+  if (/^(?:check (?:whether|if) it (?:happens|comes back|occurs)(?: again)?|watch (?:for )?it|did it come back)$/.test(t)) return sure({ kind: 'watch' })
+  if (/^why did (?:the |that |this )?(?:repair|fix)(?:es)? fail$/.test(t)) return sure({ kind: 'wrong' })
+  if (/^continue (?:the )?repair(?:s|ing)?$/.test(t)) return sure({ kind: 'continue' })
 
   if (new RegExp(`^(?:what did you find|what was found)(?: (?:yesterday|last time|earlier|before))?$|^(?:show )?(?:yesterday|last|previous) ${OPT}(?: results| findings)?$`).test(t)) return sure({ kind: 'yesterday' })
   if (new RegExp(`^(?:show|list)(?: me)? (?:the )?(?:unfinished|pending|remaining|open) ${OPT}(?: tasks| items)?$`).test(t)) return sure({ kind: 'remaining' })
@@ -76,7 +86,7 @@ export function parseAudit(text: string): Parsed {
   if (/^what (?:have|did) you (?:fix|fixed|repair|repaired)(?: so far| last time| yesterday)?$/.test(t)) return sure({ kind: 'fixed' })
   if (new RegExp(`^(?:run|do) (?:the )?(?:same )?${OPT} again$|^(?:re ?audit|audit again|check (?:the )?app again)$`).test(t)) return sure({ kind: 'audit' })
   if (new RegExp(`^compare (?:this |the )?(?:${OPT})?.*(?:last|previous)(?: (?:one|${OPT}))?$|^compare (?:the )?audits$`).test(t)) return sure({ kind: 'compare' })
-  if (new RegExp(`^(?:undo|revert|roll back) (?:(?:the|that) )?(?:last )?(?:safe )?(?:change|fix|repair)$|^(?:undo|revert) (?:the )?(?:last )?${OPT}(?: change)?$`).test(t)) return sure({ kind: 'undo' })
+  if (new RegExp(`^(?:undo|revert|roll back) (?:(?:the|that) )?(?:last )?(?:safe )?(?:change|fix|repair)$|^(?:roll ?back) (?:it|that)$|^(?:undo|revert) (?:the )?(?:last )?${OPT}(?: change)?$`).test(t)) return sure({ kind: 'undo' })
   if (new RegExp(`^(?:cancel|stop|abort) (?:the )?${OPT}$`).test(t)) return sure({ kind: 'cancel' })
   if (new RegExp(`^(?:show|open)(?: me)? (?:the )?(?:last )?${OPT}(?: tasks| results)?$`).test(t)) return sure({ kind: 'show' })
   if (AUDIT.some((r) => r.test(t))) return sure({ kind: 'audit' })
