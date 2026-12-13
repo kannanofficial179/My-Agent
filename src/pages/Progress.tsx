@@ -3,9 +3,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Medal, Trophy, UserCircle, Brain as BrainIcon, ArrowRight } from 'lucide-react'
-import { Notifications } from '@/components/Notifications'
 import { Card, Empty, PageHeader, Progress as Bar2, Segmented } from '@/components/ui'
 import { RulesTab } from '@/life/ui/RulesTab'
+import { PlanTab } from '@/guidance/ui/PlanTab'
 import { PeopleTab } from '@/people/ui/PeopleTab'
 import { BrainProgress } from './Training'
 import { ProductivityTiles } from '@/pa/widgets'
@@ -46,16 +46,16 @@ function ChessProgress() {
 
 export default function ProgressPage() {
   const [params, setParams] = useSearchParams()
-  const tab = ['rules', 'people'].includes(params.get('tab') ?? '') ? (params.get('tab') as 'rules' | 'people') : 'overview'
+  const tab = ['rules', 'people', 'plan'].includes(params.get('tab') ?? '') ? (params.get('tab') as 'rules' | 'people' | 'plan') : 'overview'
   const tasks = usePA((s) => s.tasks), focus = usePA((s) => s.focus)
   const today = dateKey(useNow(60000))
   const done = useMemo(() => tasksCompletedByDay(tasks, today, 14), [tasks, today])
   const mins = useMemo(() => focusMinutesByDay(focus, today, 14), [focus, today])
   return (
     <div className="space-y-12">
-      <PageHeader actions={<Notifications />} title="Progress" />
-      <Segmented label="Progress sections" value={tab} onChange={(v) => setParams(v === 'overview' ? {} : { tab: v }, { replace: true })} options={[{ value: 'overview', label: 'Overview' }, { value: 'rules', label: 'Rules' }, { value: 'people', label: 'People' }]} />
-      {tab === 'rules' ? <RulesTab /> : tab === 'people' ? <PeopleTab /> : <>
+      <PageHeader title="Progress" />
+      <Segmented label="Progress sections" value={tab} onChange={(v) => setParams(v === 'overview' ? {} : { tab: v }, { replace: true })} options={[{ value: 'overview', label: 'Overview' }, { value: 'rules', label: 'Rules' }, { value: 'people', label: 'People' }, { value: 'plan', label: 'Plan' }]} />
+      {tab === 'rules' ? <RulesTab /> : tab === 'people' ? <PeopleTab /> : tab === 'plan' ? <PlanTab /> : <>
 
       <section aria-labelledby="prod-h" className="space-y-5">
         <h2 id="prod-h" className="text-[22px] font-semibold tracking-tight">Productivity</h2>

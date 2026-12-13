@@ -56,6 +56,11 @@ const backupSchema = z.object({
     personProfiles: rows.default([]),
     personNotes: rows.default([]),
     customAssistants: rows.default([]),
+    researchHistory: rows.default([]),
+    learningCollections: rows.default([]),
+    learningHistory: rows.default([]),
+    lifePlans: rows.default([]),
+    brainSessions: rows.default([]),
   }),
 })
 

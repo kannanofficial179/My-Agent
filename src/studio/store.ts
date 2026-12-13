@@ -86,7 +86,7 @@ export const useStudio = create<S>((set, get) => ({
 export const currentAssistant = (): CustomAssistant | undefined => { const s = useStudio.getState(); return s.currentId === BOBO_ID ? undefined : s.assistants.find((a) => a.id === s.currentId) }
 
 /** Which capability an action group needs. `null` = anyone may use it; 'bobo' = Bobo only (managing assistants themselves). */
-export const GROUP_CAP: Record<string, AssistantCapability | null | 'bobo'> = { life: 'life', people: 'people', personal: 'notes', music: 'music', games: 'games', chess: 'games', sudoku: 'games', progress: 'games', application: null, studio: 'bobo' }
+export const GROUP_CAP: Record<string, AssistantCapability | null | 'bobo'> = { life: 'life', people: 'people', personal: 'notes', music: 'music', games: 'games', chess: 'games', sudoku: 'games', progress: 'games', application: null, research: 'web', guidance: 'life', studio: 'bobo' }
 /** Checked before every action the chat runs. Works from the saved snapshot when the list has not loaded yet, so it never fails open. */
 export function assistantMayUse(group: string): { ok: true } | { ok: false; who: string; need: string } {
   const need_ = GROUP_CAP[group]; if (need_ === null || need_ === undefined) return { ok: true }

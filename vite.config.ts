@@ -30,7 +30,7 @@ const devApi = (): Plugin => ({
   apply: 'serve',
   configureServer(server) {
     for (const [k, v] of Object.entries(loadEnv(server.config.mode, server.config.root, ['API_', 'ZOHO_']))) process.env[k] ??= v
-    for (const name of ['tmdb', 'zoho-token', 'zoho']) server.middlewares.use(`/api/${name}`, async (req, res) => {
+    for (const name of ['tmdb', 'zoho-token', 'zoho', 'search', 'page']) server.middlewares.use(`/api/${name}`, async (req, res) => {
       const reply = Object.assign(res, {
         status: (code: number) => { res.statusCode = code; return reply },
         json: (body: unknown) => { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(body)) },

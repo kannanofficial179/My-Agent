@@ -1,3 +1,4 @@
+import { askConfirm } from '../../components/Dialogs'
 import { useEffect, useMemo, useState } from 'react'
 import { CalendarHeart, Lock, MessageCircle, Pencil, Plus, Search, Trash2, UsersRound, X } from 'lucide-react'
 import { Badge, Button, Card, Empty, Modal, Segmented } from '@/components/ui'
@@ -31,7 +32,7 @@ function Detail({ id, onClose }: { id: string; onClose: () => void }) {
         <p className="text-xs text-muted">{HEDGE}</p>
       </section>
       <div className="flex flex-wrap gap-2"><Button size="sm" icon={<Pencil size={14} />} onClick={() => setEdit(true)}>Edit profile</Button>
-        <Button size="sm" variant="danger" icon={<Trash2 size={14} />} onClick={() => { if (window.confirm(`Delete ${p.name}’s profile and its ${mine.length} note${mine.length === 1 ? '' : 's'}? This can’t be undone.`)) void P.remove(p.id).then(onClose).catch((e) => setErr(errorText(e))) }}>Delete</Button></div>
+        <Button size="sm" variant="danger" icon={<Trash2 size={14} />} onClick={() => { void askConfirm(`Delete ${p.name}’s profile?`, { body: `Its ${mine.length} note${mine.length === 1 ? '' : 's'} go too. This can’t be undone.`, yes: 'Delete', danger: true }).then((ok) => { if (ok) void P.remove(p.id).then(onClose).catch((e) => setErr(errorText(e))) }) }}>Delete</Button></div>
       <section className="space-y-2" aria-label="Notes"><h3 className="font-medium">Notes and reflections</h3>
         <div className="flex flex-wrap gap-2"><Segmented label="Note type" value={kind} onChange={setKind} options={(Object.keys(KIND) as PersonNote['kind'][]).map((k) => ({ value: k, label: KIND[k] }))} /></div>
         <div className="flex gap-2"><input value={text} onChange={(e) => setText(e.target.value)} placeholder={kind === 'preparation' ? 'What do you want to say or ask?' : kind === 'reflection' ? 'How did it go? What would you do differently?' : 'What happened?'} aria-label="New note" className="h-10 min-w-0 flex-1 rounded-xl border border-line bg-surface-2 px-3 text-sm outline-none focus:border-accent" />

@@ -8,9 +8,13 @@ import type {
 import type { PersonalRule, RuleEntry, Routine, RoutineCompletion } from '@/life/types'
 import type { PersonProfile, PersonNote } from '@/people/types'
 import type { CustomAssistant } from '@/studio/types'
+import type { Research } from '@/research/types'
+import type { LearningCollection, LearningEvent } from '@/research/learning'
+import type { LifePlan } from '@/guidance/types'
+import type { BrainSession } from '@/brain/store'
 
 export const DB_NAME = 'grandmaster-ai'
-export const DB_VERSION = 10
+export const DB_VERSION = 12
 
 interface Schema extends DBSchema {
   profile: { key: string; value: Profile }
@@ -57,6 +61,11 @@ interface Schema extends DBSchema {
   personProfiles: { key: string; value: PersonProfile }
   personNotes: { key: string; value: PersonNote; indexes: { byPerson: string } }
   customAssistants: { key: string; value: CustomAssistant }
+  researchHistory: { key: string; value: Research; indexes: { byAt: number } }
+  learningCollections: { key: string; value: LearningCollection }
+  learningHistory: { key: string; value: LearningEvent; indexes: { byAt: number } }
+  lifePlans: { key: string; value: LifePlan }
+  brainSessions: { key: string; value: BrainSession; indexes: { byAt: number } }
   /** Personal background pictures. Device-only: not in backups and not mirrored to the cloud. */
   backgroundImages: { key: string; value: { id: string; blob: Blob; name: string; addedAt: number } }
 }
@@ -69,7 +78,7 @@ export type StoreName =
   | 'conversations' | 'messages' | 'agentActions' | 'agentContext' | 'workflows' | 'workflowRuns' | 'memories'
   | 'tracks' | 'playlists' | 'playHistory'
   | 'videos' | 'videoCollections' | 'watchHistory' | 'activity'
-  | 'personalRules' | 'ruleHistory' | 'dailyRoutines' | 'routineCompletions' | 'personProfiles' | 'personNotes' | 'customAssistants'
+  | 'personalRules' | 'ruleHistory' | 'dailyRoutines' | 'routineCompletions' | 'personProfiles' | 'personNotes' | 'customAssistants' | 'researchHistory' | 'learningCollections' | 'learningHistory' | 'lifePlans' | 'brainSessions'
 /** Every persistent store, in a stable order. Used by backup/restore. */
 export const STORES: StoreName[] = [
   'profile', 'settings', 'games', 'analyses', 'puzzleProgress', 'puzzleAttempts',
@@ -79,10 +88,10 @@ export const STORES: StoreName[] = [
   'conversations', 'messages', 'agentActions', 'agentContext', 'workflows', 'workflowRuns', 'memories',
   'tracks', 'playlists', 'playHistory',
   'videos', 'videoCollections', 'watchHistory', 'activity',
-  'personalRules', 'ruleHistory', 'dailyRoutines', 'routineCompletions', 'personProfiles', 'personNotes', 'customAssistants',
+  'personalRules', 'ruleHistory', 'dailyRoutines', 'routineCompletions', 'personProfiles', 'personNotes', 'customAssistants', 'researchHistory', 'learningCollections', 'learningHistory', 'lifePlans', 'brainSessions',
 ]
 /** Personal rules, notes about other people and assistant instructions: kept out of the cloud copy. They are in a backup file you export yourself. */
-export const PRIVATE_STORES = new Set<StoreName>(['personalRules', 'ruleHistory', 'personProfiles', 'personNotes', 'customAssistants'])
+export const PRIVATE_STORES = new Set<StoreName>(['personalRules', 'ruleHistory', 'personProfiles', 'personNotes', 'customAssistants', 'researchHistory', 'learningCollections', 'learningHistory', 'lifePlans', 'brainSessions'])
 /** Stores whose rows carry no in-row key (key-value style). */
 const KV_STORES = new Set<StoreName>(['settings'])
 
@@ -153,6 +162,13 @@ export function getDb(): Promise<IDBPDatabase<Schema>> {
         db.createObjectStore('personNotes', { keyPath: 'id' }).createIndex('byPerson', 'personId')
         db.createObjectStore('customAssistants', { keyPath: 'id' })
       }
+      if (oldVersion < 11) {
+        db.createObjectStore('researchHistory', { keyPath: 'id' }).createIndex('byAt', 'at')
+        db.createObjectStore('learningCollections', { keyPath: 'id' })
+        db.createObjectStore('learningHistory', { keyPath: 'id' }).createIndex('byAt', 'at')
+        db.createObjectStore('lifePlans', { keyPath: 'id' })
+      }
+      if (oldVersion < 12) db.createObjectStore('brainSessions', { keyPath: 'id' }).createIndex('byAt', 'finishedAt')
     },
   })
   dbp = opened

@@ -9,6 +9,7 @@ import {
   LayoutDashboard, StickyNote, Swords, Users, Puzzle, Library, GraduationCap, Bot, History, ListTodo, Timer, Activity, Dices,
   Settings as Cog, Music as MusicIcon, WifiOff, X, Crown, Flame,
 } from 'lucide-react'
+import { Notifications } from '@/components/Notifications'
 import { useApp } from '@/store/app'
 import { levelFromXp, skillTitle } from '@/lib/progress'
 import { cx, Progress } from './ui'
@@ -127,6 +128,7 @@ function StatusBar({ online }: { online: boolean }) {
   return (
     <div className="pointer-events-none pt-safe sticky top-0 z-30 flex justify-end px-3 pt-1.5 sm:px-4 lg:px-8">
       <div className="glass glass-strong pointer-events-auto flex items-center gap-1 rounded-full p-1">
+        <Notifications />
         {!online && <span className="tint t-remind flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium" role="status"><WifiOff size={12} />Offline</span>}
         <FocusChip />
       </div>

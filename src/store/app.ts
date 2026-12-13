@@ -9,7 +9,7 @@ import { ACHIEVEMENTS, advanceStreak, earnedAchievements, levelFromXp, type Achi
 import { configureSound } from '@/lib/sound'
 import { LESSONS } from '@/data/lessons'
 
-export interface Notice { id: number; title: string; body?: string; kind: 'info' | 'success' | 'gold' | 'warn'; at: number; /** Page opened when the notification is tapped. */ to?: string; /** data-testid of the section to scroll to on that page. */ focus?: string; /** Opens the assistant chat instead of a page. */ assistant?: boolean }
+export interface Notice { id: number; /** Seen in the notifications list. Unread ones are counted on the bell. */ read?: boolean; title: string; body?: string; kind: 'info' | 'success' | 'gold' | 'warn'; at: number; /** Page opened when the notification is tapped. */ to?: string; /** data-testid of the section to scroll to on that page. */ focus?: string; /** Opens the assistant chat instead of a page. */ assistant?: boolean }
 
 interface AppState {
   ready: boolean
@@ -28,10 +28,17 @@ interface AppState {
   notify: (n: Omit<Notice, 'id' | 'at'>) => void
   dismissToast: (id: number) => void
   clearNotices: () => void
+  markNoticeRead: (id: number, read?: boolean) => void
+  markAllNoticesRead: () => void
+  removeNotice: (id: number) => void
   reload: () => Promise<void>
 }
 
-let nid = 1
+const NOTICES = 'gm-notices'
+const KEEP = 100
+const loadNotices = (): Notice[] => { try { const v = JSON.parse(localStorage.getItem(NOTICES) ?? '[]') as Notice[]; return Array.isArray(v) ? v.filter((n) => n && typeof n.id === 'number' && typeof n.title === 'string').slice(0, KEEP) : [] } catch { return [] } }
+const saveNotices = (n: Notice[]) => { try { localStorage.setItem(NOTICES, JSON.stringify(n.slice(0, KEEP))) } catch { /* storage full or private: they simply won't survive a reload */ } }
+let nid = Math.max(0, ...loadNotices().map((n) => n.id)) + 1
 const LS_KEY = 'gm-prefs'
 
 function applyTheme(s: Settings) {
@@ -57,7 +64,7 @@ export const useApp = create<AppState>((set, get) => ({
   ready: false,
   profile: null,
   settings: DEFAULT_SETTINGS,
-  notices: [],
+  notices: loadNotices(),
   toasts: [],
   achievementIds: [],
 
@@ -180,10 +187,13 @@ export const useApp = create<AppState>((set, get) => ({
     const recent = get().notices[0]
     if (recent && recent.title === n.title && recent.body === n.body && Date.now() - recent.at < 15000) return
     const note: Notice = { ...n, id: nid++, at: Date.now() }
-    set((s) => ({ notices: [note, ...s.notices].slice(0, 30), toasts: [...s.toasts, note].slice(-2) }))
+    set((s) => ({ notices: [note, ...s.notices].slice(0, KEEP), toasts: [...s.toasts, note].slice(-2) })); saveNotices(get().notices)
     setTimeout(() => get().dismissToast(note.id), 4500)
     void sysNotify(n.title, n.body, n.to)
   },
   dismissToast(id) { set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })) },
-  clearNotices() { set({ notices: [] }) },
+  clearNotices() { set({ notices: [] }); saveNotices([]) },
+  markNoticeRead(id, read = true) { set((s) => ({ notices: s.notices.map((n) => (n.id === id ? { ...n, read } : n)) })); saveNotices(get().notices) },
+  markAllNoticesRead() { set((s) => ({ notices: s.notices.map((n) => ({ ...n, read: true })) })); saveNotices(get().notices) },
+  removeNotice(id) { set((s) => ({ notices: s.notices.filter((n) => n.id !== id) })); saveNotices(get().notices) },
 }))

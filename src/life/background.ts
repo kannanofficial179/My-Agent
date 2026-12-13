@@ -6,8 +6,17 @@
 import { create } from 'zustand'
 import { getDb } from '@/db/db'
 
-export interface BackgroundPrefs { source: 'none' | 'builtin' | 'custom'; id: string; opacity: number; blur: number; brightness: number; position: 'center' | 'top' | 'bottom' | 'left' | 'right'; fit: 'cover' | 'contain' }
-export const DEFAULT_BG: BackgroundPrefs = { source: 'none', id: '', opacity: 0.55, blur: 0, brightness: 100, position: 'center', fit: 'cover' }
+export interface BackgroundPrefs { source: 'none' | 'builtin' | 'custom'; id: string; opacity: number; blur: number; brightness: number; position: 'center' | 'top' | 'bottom' | 'left' | 'right'; fit: 'cover' | 'contain'; pages: string[] }
+export const DEFAULT_BG: BackgroundPrefs = { source: 'none', id: '', opacity: 0.55, blur: 0, brightness: 100, position: 'center', fit: 'cover', pages: [] }
+export const BG_PAGES: { id: string; label: string; match: RegExp }[] = [
+  { id: 'home', label: 'Home', match: /^\/$/ }, { id: 'notes', label: 'Notes', match: /^\/notes/ }, { id: 'tasks', label: 'Tasks', match: /^\/tasks/ },
+  { id: 'calendar', label: 'Calendar', match: /^\/calendar/ }, { id: 'progress', label: 'Progress', match: /^\/progress/ },
+  { id: 'games', label: 'Games and chess', match: /^\/(hub|training|g\/|play|versus|puzzles|openings|learn|coach|games|analysis|leaderboard|achievements)/ },
+  { id: 'brain', label: 'Brain training', match: /^\/brain/ }, { id: 'music', label: 'Music', match: /^\/music/ }, { id: 'videos', label: 'Videos', match: /^\/streaming/ },
+  { id: 'profile', label: 'Profile', match: /^\/profile/ }, { id: 'workflows', label: 'Workflows', match: /^\/workflows/ }, { id: 'settings', label: 'Settings', match: /^\/settings/ },
+]
+/** Empty list = every page. */
+export const showsOn = (p: BackgroundPrefs, path: string) => !p.pages?.length || BG_PAGES.some((g) => p.pages.includes(g.id) && g.match.test(path))
 const KEY = 'gm-bg'
 const CUSTOM_ID = 'custom'
 
@@ -29,7 +38,7 @@ export function readPrefs(): BackgroundPrefs {
   try { return { ...DEFAULT_BG, ...(JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<BackgroundPrefs> | null) } } catch { return DEFAULT_BG }
 }
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Number.isFinite(n) ? n : lo))
-export const clean = (p: BackgroundPrefs): BackgroundPrefs => ({ ...p, opacity: clamp(p.opacity, 0.1, 1), blur: clamp(p.blur, 0, 24), brightness: clamp(p.brightness, 60, 140) })
+export const clean = (p: BackgroundPrefs): BackgroundPrefs => ({ ...p, opacity: clamp(p.opacity, 0.1, 1), blur: clamp(p.blur, 0, 24), brightness: clamp(p.brightness, 60, 140), pages: Array.isArray(p.pages) ? p.pages.filter((x) => BG_PAGES.some((g) => g.id === x)) : [] })
 
 interface BgState { prefs: BackgroundPrefs; customUrl: string | null; hasCustom: boolean; set: (p: Partial<BackgroundPrefs>) => void; reset: () => void; loadCustom: () => Promise<void>; saveUpload: (file: File) => Promise<void>; removeCustom: () => Promise<void> }
 export const useBackground = create<BgState>((set, get) => ({

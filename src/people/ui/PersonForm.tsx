@@ -2,7 +2,8 @@ import { useRef, useState, type FormEvent } from 'react'
 import { Button, cx } from '@/components/ui'
 import { Field, inputCls } from '@/pa/forms'
 import { errorText } from '@/life/ui/common'
-import { smallImage } from '@/life/ui/image'
+import { ImageCropper } from '@/components/ImageCropper'
+import { DateList, type LabelledDate } from '@/components/DateList'
 import { Camera, Trash2 } from 'lucide-react'
 import { PersonAvatar } from './PersonAvatar'
 import { usePeople } from '../store'
@@ -19,16 +20,16 @@ export function PersonForm({ initial, onDone }: { initial?: PersonProfile; onDon
   const [communication, setComm] = useState((initial?.communication ?? []).join('\n')); const [appreciates, setApp] = useState((initial?.appreciates ?? []).join('\n')); const [dislikes, setDis] = useState((initial?.dislikes ?? []).join('\n'))
   const [boundaries, setB] = useState((initial?.boundaries ?? []).join('\n')); const [interests, setI] = useState((initial?.interests ?? []).join('\n')); const [qualities, setQ] = useState((initial?.qualities ?? []).join('\n')); const [strengths, setS] = useState((initial?.strengths ?? []).join('\n'))
   const [patterns, setP] = useState((initial?.patterns ?? []).map((x) => x.text).join('\n')); const [notes, setNotes] = useState(initial?.notes ?? '')
-  const [dates, setDates] = useState((initial?.dates ?? []).map((d) => `${d.date} ${d.label}`).join('\n')); const [gap, setGap] = useState(initial?.checkInDays ? String(initial.checkInDays) : '')
+  const [dates, setDates] = useState<LabelledDate[]>(initial?.dates ?? []); const [crop, setCrop] = useState<File | null>(null); const [gap, setGap] = useState(initial?.checkInDays ? String(initial.checkInDays) : '')
   const [photo, setPhoto] = useState<string | undefined>(initial?.photo); const file = useRef<HTMLInputElement>(null)
   const [err, setErr] = useState('')
   const submit = async (e: FormEvent) => {
     e.preventDefault(); setErr('')
-    const parsed = lines(dates).map((l) => { const m = /^(\d{4}-\d{2}-\d{2})\s+(.+)$/.exec(l); return m ? { date: m[1], label: m[2] } : null })
-    if (parsed.some((x) => !x)) return setErr('Write each important date as 2026-03-14 Birthday, one per line.')
+    const filled = dates.filter((d) => d.label.trim() || d.date)
+    if (filled.some((d) => !d.label.trim() || !d.date)) return setErr('Each important date needs a label and a date from the calendar.')
     const old = new Map((initial?.patterns ?? []).map((x) => [x.text, x]))
     const draft = { name, photo, relationship: rel === 'Custom' ? custom || 'Custom' : rel, personality, communication: lines(communication), appreciates: lines(appreciates), dislikes: lines(dislikes), boundaries: lines(boundaries), interests: lines(interests), qualities: lines(qualities), strengths: lines(strengths), notes,
-      patterns: lines(patterns).map((t) => old.get(t) ?? { text: t, kind: 'observed' as const, at: Date.now() }), dates: parsed as { date: string; label: string }[], checkInDays: Number(gap) || undefined }
+      patterns: lines(patterns).map((t) => old.get(t) ?? { text: t, kind: 'observed' as const, at: Date.now() }), dates: filled.map((d) => ({ label: d.label.trim(), date: d.date })), checkInDays: Number(gap) || undefined }
     try { onDone(initial ? await usePeople.getState().update(initial.id, draft) : await usePeople.getState().add(draft)) } catch (x) { setErr(errorText(x)) }
   }
   return (
@@ -41,7 +42,7 @@ export function PersonForm({ initial, onDone }: { initial?: PersonProfile; onDon
         <div className="space-y-1.5 text-sm"><div className="font-medium">Photo (optional)</div>
           <div className="flex flex-wrap gap-2"><Button type="button" size="sm" icon={<Camera size={14} />} onClick={() => file.current?.click()}>{photo ? 'Change photo' : 'Upload photo'}</Button>{photo && <Button type="button" size="sm" variant="ghost" icon={<Trash2 size={14} />} onClick={() => setPhoto(undefined)}>Remove</Button>}</div>
           <p className="text-xs text-muted">Stays on this device. It is shrunk to a small square and never uploaded.</p></div>
-        <input ref={file} type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden aria-label="Upload a photo of this person" onChange={(e) => { const f = e.target.files?.[0]; if (f) void smallImage(f).then((u) => { setPhoto(u); setErr('') }).catch((x) => setErr(errorText(x))); e.target.value = '' }} />
+        <input ref={file} type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden aria-label="Upload a photo of this person" onChange={(e) => { const f = e.target.files?.[0]; if (f) { if (/^image\/(png|jpe?g|webp|gif)$/.test(f.type)) { setCrop(f); setErr('') } else setErr('Choose a PNG, JPEG, WebP or GIF picture.') } e.target.value = '' }} />
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Name or nickname"><input autoFocus value={name} onChange={(e) => setName(e.target.value)} className={inputCls} aria-label="Name" /></Field>
@@ -57,8 +58,9 @@ export function PersonForm({ initial, onDone }: { initial?: PersonProfile; onDon
       {area('Patterns you have noticed', patterns, setP, 'goes quiet when rushed')}
       <p className="-mt-2 text-xs text-muted">These are your observations, not facts about them. Edit or remove them whenever they stop being true.</p>
       <Field label="Important notes"><textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} className={cx(inputCls, 'h-auto py-2')} aria-label="Notes" /></Field>
-      <div className="grid gap-3 sm:grid-cols-2">{area('Important dates (date and label)', dates, setDates, '2026-03-14 Birthday')}
+      <div className="grid gap-3 sm:grid-cols-2"><Field label="Important dates"><DateList value={dates} onChange={setDates} /></Field>
         <Field label="Remind me to check in every (days, optional)"><input inputMode="numeric" value={gap} onChange={(e) => setGap(e.target.value.replace(/\D/g, ''))} className={inputCls} placeholder="14" aria-label="Check-in days" /></Field></div>
+      {crop && <ImageCropper file={crop} round title="Crop photo" outWidth={256} onCancel={() => setCrop(null)} onDone={(c) => { setPhoto(c.dataUrl); setCrop(null) }} />}
       {err && <p role="alert" className="text-sm text-bad">{err}</p>}
       <div className="flex justify-end gap-2"><Button type="button" onClick={() => onDone()}>Cancel</Button><Button type="submit" variant="primary" disabled={!name.trim()}>{initial ? 'Save changes' : 'Add person'}</Button></div>
     </form>

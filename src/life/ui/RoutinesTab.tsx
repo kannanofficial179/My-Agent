@@ -1,3 +1,4 @@
+import { askConfirm, askText } from '../../components/Dialogs'
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowDown, ArrowUp, Check, Clock, Flame, Pause, Pencil, Play, Plus, SkipForward, Sparkles, Sunrise, Sun, Moon, Trash2, Undo2 } from 'lucide-react'
 import { Badge, Button, Card, Empty, Modal, Segmented, cx } from '@/components/ui'
@@ -17,19 +18,19 @@ function Row({ item, date, canAct, onEdit }: { item: DayItem; date: string; canA
   const { routine: r, state } = item; const [err, setErr] = useState(''); const L = useLife.getState()
   const run = (p: Promise<unknown>) => p.then(() => setErr('')).catch((e) => setErr(errorText(e)))
   return (
-    <li className={cx('flex items-center gap-3 rounded-2xl border border-line bg-[var(--glass)] p-3', state === 'done' && 'opacity-80')}>
+    <li className={cx('flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-line bg-[var(--glass)] p-3 sm:flex-nowrap', state === 'done' && 'opacity-80')}>
       <button disabled={!canAct} onClick={() => run(state === 'done' ? L.undoRoutine(r.id, date) : L.markRoutine(r.id, date, 'done'))} aria-label={state === 'done' ? `Undo ${r.name}` : `Mark ${r.name} complete`} aria-pressed={state === 'done'}
         className={cx('grid h-8 w-8 shrink-0 place-items-center rounded-full border transition disabled:opacity-40', state === 'done' ? 'border-accent bg-accent text-white' : 'border-line hover:border-accent')}>{state === 'done' && <Check size={16} />}</button>
-      <button onClick={onEdit} className="min-w-0 flex-1 text-left" aria-label={`Edit ${r.name}`}>
+      <button onClick={onEdit} className="min-w-0 flex-1 basis-40 text-left" aria-label={`Edit ${r.name}`}>
         <div className={cx('truncate text-[15px] font-medium', state === 'done' && 'line-through decoration-muted/60')}>{r.name}</div>
         <div className="flex flex-wrap items-center gap-x-2 text-[12.5px] text-muted"><span className="flex items-center gap-1"><Clock size={12} />{timeText(r)}</span><span>{r.category}</span>{r.target && <span>{r.target.count} {r.target.unit}</span>}{r.reminderOn && <span>Reminder set</span>}</div>
         {err && <div role="alert" className="text-xs text-bad">{err}</div>}
       </button>
-      {state === 'skipped' && <Badge>Skipped{item.completion?.reason ? ` — ${item.completion.reason}` : ''}</Badge>}
+      {state === 'skipped' && <Badge className="max-w-full truncate">Skipped{item.completion?.reason ? ` — ${item.completion.reason}` : ''}</Badge>}
       {state === 'missed' && <Badge tone="warn">Not done</Badge>}
       {canAct && state !== 'done' && (state === 'skipped'
         ? <Button size="sm" variant="ghost" icon={<Undo2 size={14} />} onClick={() => run(L.undoRoutine(r.id, date))}>Undo</Button>
-        : <Button size="sm" variant="ghost" icon={<SkipForward size={14} />} aria-label={`Skip ${r.name}`} onClick={() => { const reason = window.prompt(`Skip “${r.name}” today? Add a reason if you like.`, ''); if (reason !== null) void run(L.markRoutine(r.id, date, 'skipped', { reason })) }}>Skip</Button>)}
+        : <Button size="sm" variant="ghost" icon={<SkipForward size={14} />} aria-label={`Skip ${r.name}`} onClick={() => { void askText(`Skip “${r.name}” today?`, { body: 'Add a reason if you like.', yes: 'Skip', placeholder: 'Reason (optional)' }).then((reason) => { if (reason !== null) void run(L.markRoutine(r.id, date, 'skipped', { reason })) }) }}>Skip</Button>)}
     </li>
   )
 }
@@ -95,12 +96,12 @@ function Manage({ onEdit }: { onEdit: (r: Routine) => void }) {
   if (!routines.length) return <Empty icon={<Sparkles size={28} />} title="No routines yet">Create your first routine to see it here.</Empty>
   return (
     <ul className="space-y-2">{routines.map((r, i) => (
-      <li key={r.id} className={cx('flex items-center gap-3 rounded-2xl border border-line bg-[var(--glass)] p-3', r.status === 'paused' && 'opacity-60')}>
+      <li key={r.id} className={cx('flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border border-line bg-[var(--glass)] p-3 sm:flex-nowrap', r.status === 'paused' && 'opacity-60')}>
         <div className="flex flex-col"><button aria-label={`Move ${r.name} up`} disabled={i === 0} onClick={() => void L.moveRoutine(r.id, -1)} className="text-muted hover:text-ink disabled:opacity-30"><ArrowUp size={14} /></button><button aria-label={`Move ${r.name} down`} disabled={i === routines.length - 1} onClick={() => void L.moveRoutine(r.id, 1)} className="text-muted hover:text-ink disabled:opacity-30"><ArrowDown size={14} /></button></div>
-        <div className="min-w-0 flex-1"><div className="truncate font-medium">{r.name}{r.status === 'paused' && <span className="ml-2 text-xs text-muted">Paused</span>}</div><div className="text-[12.5px] text-muted">{timeText(r)} · {describeSchedule(r.repeat, r.days)} · {r.category}</div></div>
+        <div className="min-w-0 flex-1 basis-40"><div className="truncate font-medium">{r.name}{r.status === 'paused' && <span className="ml-2 text-xs text-muted">Paused</span>}</div><div className="text-[12.5px] text-muted">{timeText(r)} · {describeSchedule(r.repeat, r.days)} · {r.category}</div></div>
         <Button size="sm" variant="ghost" aria-label={r.status === 'active' ? `Pause ${r.name}` : `Resume ${r.name}`} icon={r.status === 'active' ? <Pause size={14} /> : <Play size={14} />} onClick={() => void L.updateRoutine(r.id, { status: r.status === 'active' ? 'paused' : 'active' })} />
         <Button size="sm" variant="ghost" aria-label={`Edit ${r.name}`} icon={<Pencil size={14} />} onClick={() => onEdit(r)} />
-        <Button size="sm" variant="ghost" aria-label={`Delete ${r.name}`} icon={<Trash2 size={14} />} onClick={() => { const n = useLife.getState().completions.filter((c) => c.routineId === r.id).length; if (window.confirm(`Delete “${r.name}”?${n ? ` Its ${n} completion record${n === 1 ? '' : 's'} stay in your history.` : ''}`)) void L.deleteRoutine(r.id) }} />
+        <Button size="sm" variant="ghost" aria-label={`Delete ${r.name}`} icon={<Trash2 size={14} />} onClick={() => { const n = useLife.getState().completions.filter((c) => c.routineId === r.id).length; void askConfirm(`Delete “${r.name}”?`, { body: n ? `Its ${n} completion record${n === 1 ? '' : 's'} stay in your history.` : undefined, yes: 'Delete', danger: true }).then((ok) => { if (ok) void L.deleteRoutine(r.id) }) }} />
       </li>))}</ul>
   )
 }

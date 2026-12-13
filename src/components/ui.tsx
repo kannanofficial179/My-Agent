@@ -104,9 +104,9 @@ export function Modal({ open, onClose, title, children, wide }: { open: boolean;
         onMouseDown={(e) => e.stopPropagation()}
         className={cx('glass glass-strong max-h-[86dvh] w-full overflow-auto rounded-3xl p-5 outline-none sm:p-6', wide ? 'max-w-2xl' : 'max-w-md')}
       >
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-xl font-semibold">{title}</h2>
-          <button onClick={onClose} aria-label="Close" className="rounded-lg p-1 text-muted hover:text-ink"><X size={18} /></button>
+        <div className="mb-4 flex items-start justify-between gap-3">
+          <h2 className="min-w-0 break-words text-xl font-semibold leading-snug">{title}</h2>
+          <button onClick={onClose} aria-label="Close" className="shrink-0 rounded-lg p-1 text-muted hover:text-ink"><X size={18} /></button>
         </div>
         {children}
       </motion.div>

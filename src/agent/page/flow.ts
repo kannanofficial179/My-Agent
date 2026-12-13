@@ -18,6 +18,8 @@ import type { PageContext } from './context'
 import { lifeFlow } from './life'
 import { peopleFlow } from './people'
 import { studioFlow } from './studio'
+import { brainFlow } from './brain'
+import { guidanceAnswer, guidanceFlow, researchFlow } from './guidance'
 
 type Exec = (action: string, params: unknown, opts?: { source?: 'chat' | 'voice' }) => Promise<Reply>
 const say = (text: string, ok = true, extra: Partial<Reply> = {}): Reply => ({ text, ok, source: 'local', ...extra })
@@ -333,6 +335,9 @@ export async function pageFlow(text: string, page: PageContext, source: 'chat' |
   const ctx = await loadContext()
   const run = async (action: string, params: unknown) => { const r = await exec(action, params, { source }); return (await loadContext()).offer ? { ...r, chips: ['Yes', 'No'] } : r }
 
+  { const g = await guidanceAnswer(t, run); if (g) return g }
+  { const b = await brainFlow(t, run); if (b) return b }
+
   // a new command beats an open question; a plain reply answers it
   if (ctx.pageAsk && (ctx.pageAsk.kind === 'note' ? !/^(?:open|go to|show|play|remind)\b/.test(t) : true)) { const r = await answer(t, ctx, run, text); if (r) return r }
 
@@ -354,5 +359,5 @@ export async function pageFlow(text: string, page: PageContext, source: 'chat' |
 
   if (page.module === 'home' && /^show (?:me )?(?:my )?(?:pending |open )?tasks$/.test(t)) { await go('/tasks'); return run('searchTasks', { filter: 'pending' }) }
 
-  return (await lifeFlow(t, page, run)) ?? (await peopleFlow(t, page, run)) ?? (await studioFlow(t, page, run)) ?? (await notes(t, text, page, run)) ?? (await tasks(t, page, ctx, run)) ?? (await videos(t, page, run)) ?? (await music(t, page, ctx, run))
+  return (await lifeFlow(t, page, run)) ?? (await guidanceFlow(t, page, run)) ?? (await researchFlow(t, page, run)) ?? (await peopleFlow(t, page, run)) ?? (await studioFlow(t, page, run)) ?? (await notes(t, text, page, run)) ?? (await tasks(t, page, ctx, run)) ?? (await videos(t, page, run)) ?? (await music(t, page, ctx, run))
 }

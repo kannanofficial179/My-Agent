@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Chess, type Square } from 'chess.js'
 import { Brain as BrainIcon, Eye, Target, Compass, Scale, MemoryStick, Calculator, ArrowRight, RotateCcw, Check, X, Info } from 'lucide-react'
+import { BrainPractice } from '@/brain/ui/BrainPractice'
 import { Board, type MoveInput } from '@/components/Board'
 import { Badge, Button, Card, PageHeader, Progress, Segmented, Spinner, cx } from '@/components/ui'
 import { MODULES, fenToMap, makeExercises, placementToFen, type Exercise, type ModuleId } from '@/lib/brain'
@@ -170,6 +171,7 @@ export default function Brain() {
   return (
     <div>
       <PageHeader title="Brain Training" />
+      <BrainPractice />
       <Card className="mb-6 flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-2 text-sm"><Info size={16} className="text-muted" />Each session has {N_EX} exercises. Scores track your accuracy and time in these drills only.</div><Segmented value={diff} onChange={setDiff} label="Difficulty" options={[{ value: 1, label: 'Easy' }, { value: 2, label: 'Medium' }, { value: 3, label: 'Hard' }]} /></Card>
       {err && <p className="mb-4 text-sm text-bad">{err}</p>}
       {loading && <Card className="mb-4"><Spinner label="Preparing exercises…" /></Card>}

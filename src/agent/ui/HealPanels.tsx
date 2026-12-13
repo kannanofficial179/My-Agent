@@ -1,4 +1,5 @@
 /** Repair history and automatic-repair permissions, folded inside the audit card. */
+import { askConfirm } from '../../components/Dialogs'
 import { useEffect, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { cx } from '@/components/ui'
@@ -45,7 +46,7 @@ function History() {
         ))}
       </ul>
       {!shown.length && <p className="text-[11.5px] text-muted">Nothing matches.</p>}
-      <button type="button" onClick={() => { if (window.confirm('Clear the repair history and recorded errors? Your own data is not touched.')) void clearDiagnostics().then(() => setAll([])) }} className="text-[11.5px] font-medium text-bad">Clear diagnostic history</button>
+      <button type="button" onClick={() => { void askConfirm('Clear the repair history and recorded errors?', { body: 'Your own data is not touched.', yes: 'Clear', danger: true }).then((ok) => { if (ok) void clearDiagnostics().then(() => setAll([])) }) }} className="text-[11.5px] font-medium text-bad">Clear diagnostic history</button>
     </div>
   )
 }

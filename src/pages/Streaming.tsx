@@ -1,3 +1,4 @@
+import { askConfirm } from '../components/Dialogs'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowDown, ArrowLeft, ArrowUp, Captions, Check, ChevronDown, Maximize, MoreVertical, Minimize, Search, MoreHorizontal, Play, Pause, Plus, Repeat, RotateCcw, RotateCw, SkipBack, SkipForward, Volume2, VolumeX, X } from 'lucide-react'
@@ -237,7 +238,7 @@ function VideoMenu({ v, data, onClose }: { v: Video; data: Data; onClose: () => 
           {lib.DEFAULT_COLLECTIONS.filter((n) => !data.collections.some((c) => c.name === n)).map((n) => <Button key={n} onClick={() => void lib.createCollection(n, 'custom').then((c) => lib.addToCollection(c.id, v.id))}>Add to {n}</Button>)}
           {entry && <Button onClick={() => void lib.removeEntry(v.id)}>Remove from history</Button>}
           {entry && !entry.completed && !entry.hidden && <Button onClick={() => void lib.hideFromContinue(v.id)}>Remove from Continue Watching</Button>}
-          <Button variant="danger" onClick={() => { if (window.confirm(`Delete “${v.title}” from your library?`)) { if (p.useVideo.getState().video?.id === v.id) p.stop(); void lib.deleteVideo(v.id); onClose() } }}>Delete video</Button>
+          <Button variant="danger" onClick={() => { void askConfirm(`Delete “${v.title}”?`, { body: 'It is removed from your library.', yes: 'Delete', danger: true }).then((ok) => { if (ok) { if (p.useVideo.getState().video?.id === v.id) p.stop(); void lib.deleteVideo(v.id); onClose() } }) }}>Delete video</Button>
         </div>
       </div>
     </Modal>
@@ -262,7 +263,7 @@ function Collection({ c, data, onBack, onOpen }: { c: VideoCollection; data: Dat
           <Button disabled={!next} onClick={() => next && onOpen(next, false, c)}>{c.type === 'serial' ? 'Next episode' : 'Continue'}</Button>
           <Button onClick={() => setAdding(true)} icon={<Plus size={14} />}>Add videos</Button>
           {c.items.length > 0 && <select aria-label="Cover image" value={c.coverVideoId ?? ''} onChange={(e) => void lib.saveCollection({ ...c, coverVideoId: e.target.value || undefined })} className="max-w-[12rem] rounded-full bg-surface-2 px-3 text-sm"><option value="">Cover: first video</option>{c.items.map((i) => <option key={i.videoId} value={i.videoId}>{byId.get(i.videoId)?.title}</option>)}</select>}
-          <Button variant="danger" onClick={() => { if (window.confirm(`Delete the collection “${c.name}”? The videos stay in your library.`)) { void lib.deleteCollection(c.id); onBack() } }}>Delete collection</Button>
+          <Button variant="danger" onClick={() => { void askConfirm(`Delete the collection “${c.name}”?`, { body: 'The videos stay in your library.', yes: 'Delete', danger: true }).then((ok) => { if (ok) { void lib.deleteCollection(c.id); onBack() } }) }}>Delete collection</Button>
         </div>
       </div>
       <ul aria-label="Videos in collection" className="mt-4 space-y-2">
@@ -344,7 +345,7 @@ export default function Streaming() {
           {categoryVideos.length > 0 && <div className="mt-6"><Section title={section === 'serials' ? 'Serial videos' : 'Movie videos'}>{cards(categoryVideos)}</Section></div>}
         </>)}
         {tab === 'history' && (watched.length ? <>
-          <div className="mb-3"><Button variant="danger" onClick={() => { if (window.confirm('Clear all watch history? Your videos and collections stay.')) void lib.clearWatchHistory() }}>Clear history</Button></div>
+          <div className="mb-3"><Button variant="danger" onClick={() => { void askConfirm('Clear all watch history?', { body: 'Your videos and collections stay.', yes: 'Clear', danger: true }).then((ok) => { if (ok) void lib.clearWatchHistory() }) }}>Clear history</Button></div>
           <ul className="space-y-2">{watched.map((v) => { const e = entry(v.id)!; return <li key={v.id} className="card flex items-center gap-3 !p-2"><button onClick={() => openVideo(v.id)} className="flex min-w-0 flex-1 items-center gap-3 text-left"><img src={lib.thumb(v)} alt="" className="h-12 w-20 rounded-lg object-cover" /><span className="min-w-0"><span className="line-clamp-2 text-sm font-medium">{v.title}</span><span className="text-xs text-muted">{new Date(e.lastWatchedAt).toLocaleDateString()} · {e.completed ? 'Completed' : lib.percent(e) === null ? `At ${clock(e.positionSec)}` : `${lib.percent(e)}% watched`}</span></span></button><button aria-label={`Remove ${v.title} from history`} onClick={() => void lib.removeEntry(v.id)} className="rounded-full p-2 text-muted"><X size={16} /></button></li> })}</ul>
         </> : <Empty title="Nothing watched yet">Videos you watch appear here.</Empty>)}
       </>}

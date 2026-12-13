@@ -325,7 +325,7 @@ async function understand(textIn: string, opts: HandleOptions): Promise<Reply> {
     if (rec.intent === 'no') return say(o.action === 'enableWebSearch' ? 'No problem — I will stay offline.' : 'Okay — I did not do that.')
   }
   // "optimize now", "fix the first one": the app audit and its checklist
-  if (ctx.frame?.asking !== 'title') { const r = await auditFlow(text); if (r) { if (ctx.frame || ctx.pickSong) await patchContext({ frame: undefined, pickSong: undefined }); return r } }
+  if (ctx.frame?.asking !== 'title' && !ctx.guidanceAsk) { const r = await auditFlow(text); if (r) { if (ctx.frame || ctx.pickSong) await patchContext({ frame: undefined, pickSong: undefined }); return r } }
   // "try again", "continue", "open it", "add this to my notes": about what came before
   { const r = await followUp(text, source, exec); if (r) return r }
   // remembered so a failure can be retried (a bare follow-up keeps the original words)

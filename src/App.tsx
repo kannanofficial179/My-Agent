@@ -1,3 +1,4 @@
+import { DialogHost } from './components/Dialogs'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { Recover } from './components/Recover'
@@ -71,6 +72,7 @@ export default function App() {
 
   return (
     <Suspense fallback={<div className="grid h-full place-items-center"><Spinner label="Loading…" /></div>}>
+      <DialogHost />
       {!profile ? (
         <Routes><Route path="*" element={<Welcome />} /></Routes>
       ) : (

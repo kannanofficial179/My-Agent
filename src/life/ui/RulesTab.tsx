@@ -1,5 +1,6 @@
+import { askConfirm } from '../../components/Dialogs'
 import { useEffect, useMemo, useState } from 'react'
-import { Archive, Check, CircleSlash, Flame, Pause, Pencil, Play, Plus, ShieldCheck, Trash2, X } from 'lucide-react'
+import { Archive, Check, CircleSlash, Flame, Image as ImageIcon, Pause, Pencil, Play, Plus, ShieldCheck, Trash2, X } from 'lucide-react'
 import { Badge, Button, Card, Empty, Modal, Segmented, cx } from '@/components/ui'
 import { addDays, dateKey, parseKey } from '@/pa/logic'
 import { useNow } from '@/pa/hooks'
@@ -37,7 +38,7 @@ function RuleCard({ rule, entries, today, onOpen }: { rule: PersonalRule; entrie
         <div className="min-w-0"><div className="truncate text-[15px] font-semibold">{rule.title}</div><div className="mt-0.5 text-[12.5px] text-muted">{rule.category} · {describeSchedule(rule.frequency, rule.days)}</div></div>
         <div className="flex shrink-0 items-center gap-2">{rule.priority === 'high' && <Badge tone="gold">High</Badge>}{run > 0 && <span className="flex items-center gap-1 text-[13px] font-medium text-accent"><Flame size={14} />{run}</span>}</div>
       </button>
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <WeekDots rule={rule} entries={mine} today={today} />
         {rule.status === 'active' && due ? (
           <div className="flex gap-1.5" role="group" aria-label={`Today for ${rule.title}`}>
@@ -81,7 +82,7 @@ function RuleDetail({ id, onClose }: { id: string; onClose: () => void }) {
           <Button size="sm" icon={<Check size={14} />} onClick={() => run(L.setRuleStatus(id, 'completed'))}>Mark completed</Button>
         </> : <Button size="sm" icon={<Play size={14} />} onClick={() => run(L.setRuleStatus(id, 'active'))}>{rule.status === 'paused' ? 'Resume' : 'Make active'}</Button>}
         {rule.status !== 'archived' && <Button size="sm" variant="ghost" icon={<Archive size={14} />} onClick={() => run(L.setRuleStatus(id, 'archived'))}>Archive</Button>}
-        <Button size="sm" variant="danger" icon={<Trash2 size={14} />} onClick={() => { if (window.confirm(`Delete “${rule.title}”? Its history of ${mine.length} day${mine.length === 1 ? '' : 's'} stays in your records.`)) void L.deleteRule(id).then(onClose).catch((e) => setErr(errorText(e))) }}>Delete</Button>
+        <Button size="sm" variant="danger" icon={<Trash2 size={14} />} onClick={() => { void askConfirm(`Delete “${rule.title}”?`, { body: `Its history of ${mine.length} day${mine.length === 1 ? '' : 's'} stays in your records.`, yes: 'Delete', danger: true }).then((ok) => { if (ok) void L.deleteRule(id).then(onClose).catch((e) => setErr(errorText(e))) }) }}>Delete</Button>
       </div>
       {err && <p role="alert" className="text-sm text-bad">{err}</p>}
       <div><div className="mb-2 text-[13px] font-medium">History</div>
@@ -95,7 +96,7 @@ function RuleDetail({ id, onClose }: { id: string; onClose: () => void }) {
 
 export function RulesTab() {
   const rules = useLife((s) => s.rules), entries = useLife((s) => s.ruleEntries), loaded = useLife((s) => s.loaded)
-  const today = dateKey(useNow(60000)); const [filter, setFilter] = useState<RuleStatus>('active'); const [openId, setOpen] = useState<string | null>(null); const [adding, setAdding] = useState(false)
+  const today = dateKey(useNow(60000)); const [filter, setFilter] = useState<RuleStatus>('active'); const [openId, setOpen] = useState<string | null>(null); const [adding, setAdding] = useState(false); const [bg, setBg] = useState(false)
   useEffect(() => { if (!loaded) void useLife.getState().load() }, [loaded])
   const open = rules.find((r) => r.id === openId)
   usePagePublish('rules', open ? { entity: { type: 'rule', id: open.id, name: open.title } } : null)
@@ -109,7 +110,7 @@ export function RulesTab() {
     <div className="space-y-6">
       <div className="grid grid-cols-3 gap-2.5">
         {[{ k: 'Active rules', v: String(active.length), i: <ShieldCheck size={16} /> }, { k: 'Followed this week', v: pct(week), i: <Check size={16} /> }, { k: 'Longest current streak', v: `${topStreak}`, i: <Flame size={16} /> }].map((t) => (
-          <Card key={t.k} className="p-4"><div className="flex items-center gap-1.5 text-[12px] text-muted">{t.i}{t.k}</div><div className="mt-1 text-2xl font-semibold tabular-nums">{t.v}</div></Card>))}
+          <Card key={t.k} className="min-w-0 p-3.5 sm:p-4"><div className="flex items-start gap-1.5 text-[11.5px] leading-tight text-muted sm:text-[12px]"><span className="mt-px shrink-0">{t.i}</span><span className="min-w-0">{t.k}</span></div><div className="mt-1 text-xl font-semibold tabular-nums sm:text-2xl">{t.v}</div></Card>))}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Segmented label="Rule status" value={filter} onChange={setFilter} options={(['active', 'paused', 'completed', 'archived'] as const).map((s) => ({ value: s, label: `${s[0].toUpperCase()}${s.slice(1)}${counts(s) ? ` · ${counts(s)}` : ''}` }))} />
@@ -121,7 +122,8 @@ export function RulesTab() {
         <Card className="space-y-2 p-5"><h3 className="font-medium">Worth a closer look</h3>
           <p className="text-sm text-muted">These were marked missed most often in the last 30 days. A miss is information, not a verdict: they may need a smaller step, a different time, or a gentler schedule.</p>
           <ul className="space-y-1 text-sm">{missed.map((m) => <li key={m.rule.id} className="flex justify-between"><button className="text-left font-medium hover:underline" onClick={() => setOpen(m.rule.id)}>{m.rule.title}</button><span className="text-muted">{m.missed} of {m.of} marked days</span></li>)}</ul></Card>)}
-      <BackgroundSection />
+      <Card className="flex flex-wrap items-center justify-between gap-3 p-5"><div className="min-w-0 flex-1 basis-56"><h3 className="text-[17px] font-semibold">Personalize background</h3><p className="mt-0.5 text-sm text-muted">Pick a picture and choose which pages show it.</p></div><Button icon={<ImageIcon size={16} />} onClick={() => setBg(true)}>Personalize</Button></Card>
+      <Modal open={bg} onClose={() => setBg(false)} title="Personalize background" wide><BackgroundSection /></Modal>
       <Modal open={adding} onClose={() => setAdding(false)} title="New rule"><RuleForm onDone={() => setAdding(false)} /></Modal>
       <Modal open={!!open} onClose={() => setOpen(null)} title={open?.title ?? 'Rule'} wide>{open && <RuleDetail id={open.id} onClose={() => setOpen(null)} />}</Modal>
     </div>
