@@ -1,6 +1,7 @@
 import { ACTIONS } from './actions/registry'
 import type { Outcome } from './actions/types'
 import { logAction } from './storage'
+import { assistantMayUse } from '@/studio/store'
 
 export interface RunOptions {
   source?: 'chat' | 'workflow' | 'voice'
@@ -16,6 +17,12 @@ export async function runAction(name: string, rawParams: unknown, opts: RunOptio
   const source = opts.source ?? 'chat'
   const def = ACTIONS[name]
   if (!def) return { status: 'unknown_action', message: `I don't have an action called “${name}”.` }
+
+  // a custom assistant only reaches what its owner switched on; automations the user built run as themselves
+  if (source !== 'workflow') {
+    const gate = assistantMayUse(def.group)
+    if (!gate.ok) return { status: 'failed', message: `${gate.who} isn’t allowed to use ${gate.need}. Switch to Bobo, or turn it on for ${gate.who} in Settings → Assistant → My assistants.` }
+  }
 
   const parsed = def.schema.safeParse(rawParams ?? {})
   if (!parsed.success) {

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Settings as Cog, StickyNote } from 'lucide-react'
-import { Modal } from '@/components/ui'
+import { Modal, Segmented } from '@/components/ui'
+import { RoutinesTab } from '@/life/ui/RoutinesTab'
 import { FullscreenReminder } from '@/components/DisplayMode'
 import { ReminderBanner } from '@/components/game-hub/ReminderBanner'
 import { AlarmsWidget, CalendarOverview, DeadlinesWidget, Greeting, ProductivityTiles, QuickNotes, TodayTasks, UpcomingReminders } from '@/pa/widgets'
@@ -15,6 +16,17 @@ import { OverviewSection } from '@/pa/OverviewSection'
  *   1. Personal assistant   2. Games & brain training   3. Daily overview
  */
 export default function Home() {
+  const [params, setParams] = useSearchParams()
+  const tab = params.get('tab') === 'routines' ? 'routines' : 'home'
+  if (tab === 'routines') return <div className="space-y-5"><HomeTabs tab={tab} set={(t) => setParams(t === 'home' ? {} : { tab: t }, { replace: true })} /><RoutinesTab /></div>
+  return <HomeMain tab={tab} setTab={(t) => setParams(t === 'home' ? {} : { tab: t }, { replace: true })} />
+}
+
+function HomeTabs({ tab, set }: { tab: 'home' | 'routines'; set: (t: 'home' | 'routines') => void }) {
+  return <Segmented label="Home sections" value={tab} onChange={set} options={[{ value: 'home', label: 'Home' }, { value: 'routines', label: 'Daily Routines' }]} />
+}
+
+function HomeMain({ tab, setTab }: { tab: 'home' | 'routines'; setTab: (t: 'home' | 'routines') => void }) {
   const nav = useNavigate(); const loc = useLocation()
   const focusId = (loc.state as { focus?: string } | null)?.focus
   useEffect(() => { if (!focusId) return; const t = setTimeout(() => document.querySelector(`[data-testid="${focusId}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 350); return () => clearTimeout(t) }, [focusId, loc.key])
@@ -35,6 +47,7 @@ export default function Home() {
 
   return (
     <div className="space-y-3 md:space-y-10">
+      <HomeTabs tab={tab} set={setTab} />
       <div role="tablist" aria-label="Home sections" className="glass grid grid-cols-3 rounded-full p-1 md:hidden">
         {(['today', 'games', 'overview'] as const).map((v) => <button key={v} role="tab" aria-selected={view === v} onClick={() => pick(v)} className={`h-9 rounded-full text-[13px] font-medium capitalize transition ${view === v ? 'bg-ink text-bg' : 'text-muted'}`}>{v}</button>)}
       </div>

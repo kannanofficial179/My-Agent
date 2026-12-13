@@ -13,6 +13,8 @@ import { getActiveGame } from '@/db/db'
 import { useChat, type UiMessage } from './chatStore'
 import { AuditCard } from './AuditCard'
 import { useWorkingWith } from '../page/context'
+import { Avatar } from '@/studio/ui/AssistantStudio'
+import { BOBO_ID, useStudio } from '@/studio/store'
 import { isListening, speak, startListening, stopListening, stopSpeaking, sttSupported } from '../voice'
 
 const ICON: Record<string, string> = { note: '📝', task: '✅', tasks: '✅', reminder: '⏰', reminders: '⏰', alarm: '⏰', event: '📅', focus: '🎯', game: '🎮', progress: '📊', navigation: '↗', search: '🔎', music: '🎵', workflow: '⚙️', knowledge: '💡', web: '🌐' }
@@ -32,6 +34,19 @@ function useSuggestions(): string[] {
     out.push('Play my favourite music')
     return out.slice(0, 4)
   }, [tasks, reminders, focus, active, chess])
+}
+
+/** Who is answering. Only shows once there is more than Bobo to choose from. */
+function AssistantPicker() {
+  const { assistants, currentId } = useStudio(); const on = assistants.filter((a) => a.active)
+  const cur = assistants.find((a) => a.id === currentId)
+  if (!on.length) return <div className="grid h-8 w-8 place-items-center rounded-xl bg-ink text-bg"><Sparkles size={15} /></div>
+  return (
+    <label className="relative shrink-0">
+      {cur ? <Avatar a={cur} size={32} /> : <div className="grid h-8 w-8 place-items-center rounded-full bg-ink text-bg"><Sparkles size={15} /></div>}
+      <select aria-label="Choose assistant" value={currentId} onChange={(e) => useStudio.getState().use(e.target.value)} className="absolute inset-0 cursor-pointer opacity-0"><option value={BOBO_ID}>Bobo</option>{on.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
+    </label>
+  )
 }
 
 const Bubble = memo(function Bubble({ m, last, onAnswer }: { m: UiMessage; last: boolean; onAnswer: (t: string) => void }) {
@@ -95,11 +110,13 @@ function Panel({ full, compact }: { full: boolean; compact?: boolean }) {
     stopSpeaking(); listen()
   }
   const last = chat.messages.length - 1
+  const studio = useStudio()
+  useEffect(() => { if (!studio.loaded) void studio.load() }, [studio])
   return (
     <div className={cx('glass glass-strong flex flex-col overflow-hidden', full ? 'h-full w-full rounded-none' : compact ? 'h-[min(380px,46dvh)] w-[min(380px,calc(100vw-24px))] rounded-[26px] shadow-2xl' : 'h-[min(620px,78dvh)] w-[min(400px,calc(100vw-24px))] rounded-[26px] shadow-2xl')} role="dialog" aria-label="Hobbay Assistant">
       <header className="flex items-center gap-2 border-b border-line px-3.5 pb-2.5 pt-[max(10px,env(safe-area-inset-top))] sm:pt-2.5">
-        <div className="grid h-8 w-8 place-items-center rounded-xl bg-ink text-bg"><Sparkles size={15} /></div>
-        <div className="min-w-0 flex-1 leading-tight"><div className="text-[14.5px] font-semibold">Assistant</div>
+        <AssistantPicker />
+        <div className="min-w-0 flex-1 leading-tight"><div className="text-[14.5px] font-semibold">{studio.assistants.find((a) => a.id === studio.currentId)?.name ?? 'Assistant'}</div>
           {workingWith && <div className="truncate text-[11px] text-muted" data-testid="working-with">Working with: {workingWith}</div>}
           {!online && <div className="flex items-center gap-1 text-[11px] text-[#b8913f]" role="status"><WifiOff size={11} />Offline — everything local still works</div>}</div>
         <button onClick={() => void chat.newChat()} aria-label="New conversation" className="rounded-full p-2 text-muted hover:bg-surface-2 hover:text-ink"><Plus size={17} /></button>

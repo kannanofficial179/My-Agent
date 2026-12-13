@@ -49,6 +49,13 @@ const backupSchema = z.object({
     videoCollections: rows.default([]),
     watchHistory: rows.default([]),
     activity: rows.default([]),
+    personalRules: rows.default([]),
+    ruleHistory: rows.default([]),
+    dailyRoutines: rows.default([]),
+    routineCompletions: rows.default([]),
+    personProfiles: rows.default([]),
+    personNotes: rows.default([]),
+    customAssistants: rows.default([]),
   }),
 })
 

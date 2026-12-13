@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { Recover } from './components/Recover'
 import { useApp } from './store/app'
 import { Shell } from './components/Shell'
+import { AppBackground } from './life/ui/AppBackground'
 import { Spinner } from './components/ui'
 import { LaunchGame } from './components/LaunchGame'
 import { startAuth, useAuth } from './lib/auth'
@@ -73,6 +74,8 @@ export default function App() {
       {!profile ? (
         <Routes><Route path="*" element={<Welcome />} /></Routes>
       ) : (
+        <>
+        <AppBackground />
         <Shell>
           <LaunchGame />
           <Recover reset={pathname}><Suspense fallback={<div className="grid h-full place-items-center"><Spinner label="Loading…" /></div>}><Routes>
@@ -106,6 +109,7 @@ export default function App() {
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes></Suspense></Recover>
         </Shell>
+        </>
       )}
     </Suspense>
   )

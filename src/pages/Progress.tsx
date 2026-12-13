@@ -1,10 +1,12 @@
 import { EntertainmentCard } from '@/components/EntertainmentCard'
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Medal, Trophy, UserCircle, Brain as BrainIcon, ArrowRight } from 'lucide-react'
 import { Notifications } from '@/components/Notifications'
-import { Card, Empty, PageHeader, Progress as Bar2 } from '@/components/ui'
+import { Card, Empty, PageHeader, Progress as Bar2, Segmented } from '@/components/ui'
+import { RulesTab } from '@/life/ui/RulesTab'
+import { PeopleTab } from '@/people/ui/PeopleTab'
 import { BrainProgress } from './Training'
 import { ProductivityTiles } from '@/pa/widgets'
 import { usePA } from '@/pa/store'
@@ -43,6 +45,8 @@ function ChessProgress() {
 }
 
 export default function ProgressPage() {
+  const [params, setParams] = useSearchParams()
+  const tab = ['rules', 'people'].includes(params.get('tab') ?? '') ? (params.get('tab') as 'rules' | 'people') : 'overview'
   const tasks = usePA((s) => s.tasks), focus = usePA((s) => s.focus)
   const today = dateKey(useNow(60000))
   const done = useMemo(() => tasksCompletedByDay(tasks, today, 14), [tasks, today])
@@ -50,6 +54,8 @@ export default function ProgressPage() {
   return (
     <div className="space-y-12">
       <PageHeader actions={<Notifications />} title="Progress" />
+      <Segmented label="Progress sections" value={tab} onChange={(v) => setParams(v === 'overview' ? {} : { tab: v }, { replace: true })} options={[{ value: 'overview', label: 'Overview' }, { value: 'rules', label: 'Rules' }, { value: 'people', label: 'People' }]} />
+      {tab === 'rules' ? <RulesTab /> : tab === 'people' ? <PeopleTab /> : <>
 
       <section aria-labelledby="prod-h" className="space-y-5">
         <h2 id="prod-h" className="text-[22px] font-semibold tracking-tight">Productivity</h2>
@@ -78,6 +84,7 @@ export default function ProgressPage() {
           <Link key={l.to} to={l.to} className="card group flex items-center gap-4 p-5 transition hover:-translate-y-0.5"><div className="grid h-11 w-11 place-items-center rounded-2xl bg-surface-2 text-accent"><l.icon size={20} strokeWidth={1.75} /></div><div className="min-w-0 flex-1"><div className="font-medium">{l.t}</div><div className="text-[13px] text-muted">{l.d}</div></div><ArrowRight size={16} className="text-muted transition group-hover:translate-x-0.5" /></Link>
         ))}
       </section>
+      </>}
     </div>
   )
 }

@@ -15,7 +15,7 @@ export interface ActionResult {
 /** One authorized, documented capability the agent can use. The agent never touches the DOM, DB or arbitrary code. */
 export interface ActionDef<S extends z.ZodType = z.ZodType> {
   name: string
-  group: 'personal' | 'games' | 'chess' | 'sudoku' | 'progress' | 'application' | 'music'
+  group: 'personal' | 'games' | 'chess' | 'sudoku' | 'progress' | 'application' | 'music' | 'life' | 'people' | 'studio'
   description: string
   risk: Risk
   schema: S

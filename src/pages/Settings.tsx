@@ -13,6 +13,7 @@ import { ProfileCard } from '@/components/ProfileCard'
 import { MemorySettings } from '@/components/MemorySettings'
 import { ApiUsage } from '@/components/ApiUsage'
 import { AssistantSettings } from '@/agent/ui/AssistantSettings'
+import { AssistantStudio } from '@/studio/ui/AssistantStudio'
 import { BoboSettings } from '@/voice/BoboUi'
 import { StreamingSettings } from '@/streaming/StreamingSettings'
 import { AppearancePage } from '@/settings/AppearancePage'
@@ -28,7 +29,7 @@ const PAGES: Record<SectionId, () => ReactNode> = {
   account: () => <><ProfileCard /><AccountCard /></>,
   appearance: () => <AppearancePage />,
   notifications: () => <NotificationsPage />,
-  assistant: () => <><BoboSettings /><PASettings /><AssistantSettings /></>,
+  assistant: () => <><BoboSettings /><AssistantStudio /><PASettings /><AssistantSettings /></>,
   memory: () => <MemorySettings />,
   modules: () => <StreamingSettings />,
   plugins: () => <PluginCenter />,

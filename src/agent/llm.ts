@@ -1,3 +1,4 @@
+import { personaPrompt } from '@/studio/store'
 import { listMemories } from './memory'
 import { z } from 'zod'
 import { useApp } from '@/store/app'
@@ -15,7 +16,7 @@ import type { Outcome } from './actions/types'
 export const llmEnabled = () => { const s = useApp.getState().settings; return !!s.agentOnlineEnabled && !!s.agentOnlineUrl }
 
 function catalog(): string {
-  return ALL_ACTIONS.filter((a) => a.group !== 'application' || a.name !== 'postAssistantMessage').map((a) => {
+  return ALL_ACTIONS.filter((a) => (a.group !== 'application' || a.name !== 'postAssistantMessage') && !NEVER_FROM_MODEL.has(a.name)).map((a) => {
     let params = ''
     try {
       const js = z.toJSONSchema(a.schema) as { properties?: Record<string, { type?: string; enum?: unknown[] }>; required?: string[] }
@@ -25,6 +26,9 @@ function catalog(): string {
   }).join('\n')
 }
 
+/** Assistant management is only ever started by the person's own words, never by what a model (or a persona's instructions) asks for. */
+export const NEVER_FROM_MODEL = new Set(['createAssistant', 'updateAssistant', 'deleteAssistant', 'activateAssistant', 'setDefaultAssistant'])
+
 export function systemPrompt(now: Date, page: string): string {
   return [
     'You are the assistant inside a personal productivity and chess app. Be friendly, accurate and concise. Never invent facts; say when you are unsure.',
@@ -33,7 +37,7 @@ export function systemPrompt(now: Date, page: string): string {
     'Use "actions" only when the user clearly asks the app to DO something. If they only ask a question, use an empty actions array. If a needed detail (like a time) is missing, ask for it in "answer" with no actions.',
     'Never claim an action is done — the app reports results itself. Use ISO dates (YYYY-MM-DD) and 24h times (HH:MM) in params. Tools:',
     catalog(),
-  ].join('\n')
+  ].join('\n') + personaPrompt()
 }
 
 /** Turns a provider's refusal into something the user can act on. */
@@ -102,7 +106,7 @@ export async function llmAssist(text: string, now: Date, page: string, f: typeof
   const plan = parsePlan(res.text)
   const steps: { name: string; outcome: Outcome }[] = []; let confirm: { action: string; params: unknown; text: string } | undefined
   for (const a of plan.actions) {
-    const outcome = await runAction(a.name, a.params, { source: 'chat' })
+    const outcome: Outcome = NEVER_FROM_MODEL.has(a.name) ? { status: 'unknown_action', message: `I don't have an action called “${a.name}”.` } : await runAction(a.name, a.params, { source: 'chat' })
     steps.push({ name: a.name, outcome })
     if (outcome.status === 'needs_confirmation') { confirm = { action: a.name, params: outcome.params, text: outcome.message }; break }
     if (outcome.status !== 'ok') break                               // stop at the first failure; completed steps are kept

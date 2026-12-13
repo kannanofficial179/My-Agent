@@ -5,9 +5,12 @@ import type {
   OpeningProgress, Profile, PuzzleAttempt, PuzzleProgress, TrainingSession,
   Video, VideoCollection, WatchEntry, ActivityDay,
 } from './types'
+import type { PersonalRule, RuleEntry, Routine, RoutineCompletion } from '@/life/types'
+import type { PersonProfile, PersonNote } from '@/people/types'
+import type { CustomAssistant } from '@/studio/types'
 
 export const DB_NAME = 'grandmaster-ai'
-export const DB_VERSION = 8
+export const DB_VERSION = 10
 
 interface Schema extends DBSchema {
   profile: { key: string; value: Profile }
@@ -47,6 +50,15 @@ interface Schema extends DBSchema {
   videoCollections: { key: string; value: VideoCollection }
   watchHistory: { key: string; value: WatchEntry }
   activity: { key: string; value: ActivityDay }
+  personalRules: { key: string; value: PersonalRule }
+  ruleHistory: { key: string; value: RuleEntry; indexes: { byRule: string } }
+  dailyRoutines: { key: string; value: Routine }
+  routineCompletions: { key: string; value: RoutineCompletion; indexes: { byRoutine: string } }
+  personProfiles: { key: string; value: PersonProfile }
+  personNotes: { key: string; value: PersonNote; indexes: { byPerson: string } }
+  customAssistants: { key: string; value: CustomAssistant }
+  /** Personal background pictures. Device-only: not in backups and not mirrored to the cloud. */
+  backgroundImages: { key: string; value: { id: string; blob: Blob; name: string; addedAt: number } }
 }
 
 export type StoreName =
@@ -57,6 +69,7 @@ export type StoreName =
   | 'conversations' | 'messages' | 'agentActions' | 'agentContext' | 'workflows' | 'workflowRuns' | 'memories'
   | 'tracks' | 'playlists' | 'playHistory'
   | 'videos' | 'videoCollections' | 'watchHistory' | 'activity'
+  | 'personalRules' | 'ruleHistory' | 'dailyRoutines' | 'routineCompletions' | 'personProfiles' | 'personNotes' | 'customAssistants'
 /** Every persistent store, in a stable order. Used by backup/restore. */
 export const STORES: StoreName[] = [
   'profile', 'settings', 'games', 'analyses', 'puzzleProgress', 'puzzleAttempts',
@@ -66,7 +79,10 @@ export const STORES: StoreName[] = [
   'conversations', 'messages', 'agentActions', 'agentContext', 'workflows', 'workflowRuns', 'memories',
   'tracks', 'playlists', 'playHistory',
   'videos', 'videoCollections', 'watchHistory', 'activity',
+  'personalRules', 'ruleHistory', 'dailyRoutines', 'routineCompletions', 'personProfiles', 'personNotes', 'customAssistants',
 ]
+/** Personal rules, notes about other people and assistant instructions: kept out of the cloud copy. They are in a backup file you export yourself. */
+export const PRIVATE_STORES = new Set<StoreName>(['personalRules', 'ruleHistory', 'personProfiles', 'personNotes', 'customAssistants'])
 /** Stores whose rows carry no in-row key (key-value style). */
 const KV_STORES = new Set<StoreName>(['settings'])
 
@@ -125,6 +141,18 @@ export function getDb(): Promise<IDBPDatabase<Schema>> {
         db.createObjectStore('watchHistory', { keyPath: 'videoId' })
       }
       if (oldVersion < 8) db.createObjectStore('activity', { keyPath: 'day' })
+      if (oldVersion < 9) {
+        db.createObjectStore('personalRules', { keyPath: 'id' })
+        db.createObjectStore('ruleHistory', { keyPath: 'id' }).createIndex('byRule', 'ruleId')
+        db.createObjectStore('dailyRoutines', { keyPath: 'id' })
+        db.createObjectStore('routineCompletions', { keyPath: 'id' }).createIndex('byRoutine', 'routineId')
+        db.createObjectStore('backgroundImages', { keyPath: 'id' })
+      }
+      if (oldVersion < 10) {
+        db.createObjectStore('personProfiles', { keyPath: 'id' })
+        db.createObjectStore('personNotes', { keyPath: 'id' }).createIndex('byPerson', 'personId')
+        db.createObjectStore('customAssistants', { keyPath: 'id' })
+      }
     },
   })
   dbp = opened
@@ -242,10 +270,11 @@ export async function bumpDaily(patch: Partial<Omit<DailyStats, 'day'>>, day = d
 export async function listDaily(): Promise<DailyStats[]> { return (await getDb()).getAll('daily') }
 
 // ---------- raw dump / restore (backup) ----------
-export async function dumpAll(): Promise<Record<string, unknown[]>> {
+export async function dumpAll(opts: { cloud?: boolean } = {}): Promise<Record<string, unknown[]>> {
   const db = await getDb()
   const out: Record<string, unknown[]> = {}
   for (const s of STORES) {
+    if (opts.cloud && PRIVATE_STORES.has(s)) continue
     if (KV_STORES.has(s)) {
       const keys = await db.getAllKeys(s)
       out[s] = await Promise.all(keys.map(async (k) => ({ key: k, value: await db.get(s, k) })))
@@ -275,5 +304,5 @@ export async function wipeAll() {
   const tx = db.transaction(STORES, 'readwrite')
   for (const s of STORES) await tx.objectStore(s).clear()
   await tx.done
-  await db.clear('musicFiles')
+  await db.clear('musicFiles'); await db.clear('backgroundImages')
 }

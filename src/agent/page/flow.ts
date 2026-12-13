@@ -15,6 +15,9 @@ import { loadContext, patchContext, type AgentContext } from '../context'
 import type { Reply } from '../dialogue'
 import { go } from '../nav'
 import type { PageContext } from './context'
+import { lifeFlow } from './life'
+import { peopleFlow } from './people'
+import { studioFlow } from './studio'
 
 type Exec = (action: string, params: unknown, opts?: { source?: 'chat' | 'voice' }) => Promise<Reply>
 const say = (text: string, ok = true, extra: Partial<Reply> = {}): Reply => ({ text, ok, source: 'local', ...extra })
@@ -351,5 +354,5 @@ export async function pageFlow(text: string, page: PageContext, source: 'chat' |
 
   if (page.module === 'home' && /^show (?:me )?(?:my )?(?:pending |open )?tasks$/.test(t)) { await go('/tasks'); return run('searchTasks', { filter: 'pending' }) }
 
-  return (await notes(t, text, page, run)) ?? (await tasks(t, page, ctx, run)) ?? (await videos(t, page, run)) ?? (await music(t, page, ctx, run))
+  return (await lifeFlow(t, page, run)) ?? (await peopleFlow(t, page, run)) ?? (await studioFlow(t, page, run)) ?? (await notes(t, text, page, run)) ?? (await tasks(t, page, ctx, run)) ?? (await videos(t, page, run)) ?? (await music(t, page, ctx, run))
 }
