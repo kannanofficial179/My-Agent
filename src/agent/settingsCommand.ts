@@ -6,7 +6,7 @@
 import type { Settings } from '@/db/types'
 import { useApp } from '@/store/app'
 
-type Flag = { [K in keyof Settings]: Settings[K] extends boolean ? K : never }[keyof Settings]
+type Flag = { [K in keyof Settings]-?: Settings[K] extends boolean ? K : never }[keyof Settings]
 type Target = Flag | 'bobo' | 'shareData'
 const FLAGS: [Target, string, string][] = [
   ['agentAutoFetch', 'Auto-fetch songs', 'web ?fetch|auto[ -]?fetch(?: songs?)?(?: from youtube)?|auto(?:nomous|matic)?[ -]?(?:song |youtube )?se?a?rch|auto(?:matic)? song fetch(?:ing)?'],

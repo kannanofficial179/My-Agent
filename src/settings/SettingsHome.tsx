@@ -14,7 +14,7 @@ export function SettingsHome() {
   const user = useAuth((a) => a.user)
   const phase = useStore(updater.store, (u) => u.phase)
   const status: Partial<Record<SectionId, string>> = {
-    appearance: s.theme === 'dark' ? 'Dark' : 'Light',
+    appearance: s.theme === 'system' ? 'System' : s.theme === 'dark' ? 'Dark' : 'Light',
     notifications: { granted: 'Allowed', denied: 'Blocked', default: 'Off', unsupported: 'Unsupported' }[sysNotifyState()],
     account: user ? 'Signed in' : 'Not signed in',
     modules: s.streamingEnabled ? 'On' : 'Off',

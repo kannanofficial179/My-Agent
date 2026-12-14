@@ -108,7 +108,7 @@ h1, h2, h3, .font-display { letter-spacing: -0.022em; }
   min-width: 0;
   background: var(--surface);
   border: 1px solid color-mix(in srgb, var(--glass-edge) 60%, var(--line));
-  border-radius: 20px;
+  border-radius: calc(20px * var(--corner, 1));
   box-shadow: var(--shadow), inset 0 1px 0 rgba(255, 255, 255, 0.45);
   backdrop-filter: blur(14px) saturate(150%);
   -webkit-backdrop-filter: blur(14px) saturate(150%);
@@ -244,3 +244,78 @@ input:focus-visible + .set-switch { outline: 2px solid var(--accent); outline-of
 input:disabled + .set-switch { opacity: .5; }
 .set-nav { transition: transform .15s ease; }
 .set-nav:active { transform: scale(.99); }
+
+/* ---------- automations: template cards and the workflow canvas ---------- */
+.wf-card { transition: transform .22s ease, box-shadow .22s ease, border-color .22s ease; }
+.wf-card:hover, .wf-card:focus-within { transform: translateY(-3px); box-shadow: var(--shadow-lg); }
+.wf-card.wf-selected { border-color: var(--accent); animation: wf-select .5s ease-out; }
+.wf-node { transform-box: fill-box; transform-origin: center; animation: wf-in .36s ease-out both; }
+.wf-edge { stroke-dasharray: 1; animation: wf-draw .42s ease-out both; }
+.wf-draw { animation: wf-fade .35s ease-out both; }
+.wf-flow { opacity: 0; stroke-dasharray: 0.08 0.92; }
+.wf-active .wf-flow, .wf-flow.wf-on { opacity: .9; animation: wf-travel 1.6s linear infinite; }
+.wf-active .wf-node { filter: drop-shadow(0 1px 3px color-mix(in srgb, var(--c) 55%, transparent)); }
+/* a preview waits at its first frame until it is first seen, and pauses whenever it is off screen */
+.wf-mini:not([data-seen]) :is(.wf-node, .wf-edge), .wf-mini:not([data-inview]) .wf-flow { animation-play-state: paused; }
+.wf-grid { background-image: radial-gradient(color-mix(in srgb, var(--ink) 12%, transparent) 1px, transparent 1px); background-size: 18px 18px; }
+.wf-pop { animation: wf-fade .25s ease-out both; }
+.wf-nodebox { border-color: color-mix(in srgb, var(--c) 45%, var(--line)); box-shadow: var(--shadow); transition: box-shadow .18s ease, border-color .18s ease, scale .18s ease; }
+.wf-nodebox:hover { box-shadow: var(--shadow-lg); }
+.wf-nodebox.wf-selected { border-color: var(--accent); scale: 1.03; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent), var(--shadow); }
+.wf-port { height: 14px; width: 14px; border-radius: 999px; background: var(--bg); border: 2px solid color-mix(in srgb, var(--ink) 35%, transparent); touch-action: none; transition: scale .15s ease, border-color .15s ease; }
+.wf-port::after { content: ''; position: absolute; inset: -8px; border-radius: 999px; }
+.wf-port:hover, .wf-port[aria-pressed='true'], .wf-port.wf-target { border-color: var(--accent); scale: 1.35; }
+@keyframes wf-in { from { opacity: 0; scale: .7 } to { opacity: 1; scale: 1 } }
+@keyframes wf-draw { from { stroke-dashoffset: 1 } to { stroke-dashoffset: 0 } }
+@keyframes wf-fade { from { opacity: 0 } }
+@keyframes wf-travel { from { stroke-dashoffset: 1 } to { stroke-dashoffset: 0 } }
+@keyframes wf-select { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent) } 100% { box-shadow: 0 0 0 10px transparent } }
+.reduce-motion :is(.wf-node, .wf-edge, .wf-draw, .wf-pop, .wf-flow, .wf-card) { animation: none !important; }
+.reduce-motion .wf-flow { opacity: 0 !important; }
+.reduce-motion .wf-card { transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .wf-node, .wf-edge, .wf-draw, .wf-pop, .wf-flow, .wf-card { animation: none !important; }
+  .wf-flow { opacity: 0 !important; }
+  .wf-card:hover, .wf-card:focus-within { transform: none; }
+}
+
+/* ---------- privacy lock ---------- */
+.lock-ring { position: relative; }
+.lock-ring::after { content: ''; position: absolute; inset: -6px; border-radius: 999px; border: 1.5px solid color-mix(in srgb, var(--accent) 45%, transparent); animation: lock-pulse 2.4s ease-out infinite; }
+.lock-busy::after { animation-duration: 1s; }
+@keyframes lock-pulse { 0% { scale: .92; opacity: .9 } 70% { scale: 1.18; opacity: 0 } 100% { opacity: 0 } }
+.reduce-motion .lock-ring::after { animation: none; }
+@media (prefers-reduced-motion: reduce) { .lock-ring::after { animation: none; } }
+
+/* ---------- personalisation (values are set by theme/engine.ts) ----------
+   Unlayered, so these replace Tailwind's radius tokens and sit over utility classes. Each rule only bites once its
+   attribute or variable is set, so the app as designed is unchanged. */
+:root {
+  --corner: 1; --on-accent: #fff;
+  --radius-sm: calc(.25rem * var(--corner)); --radius-md: calc(.375rem * var(--corner)); --radius-lg: calc(.5rem * var(--corner));
+  --radius-xl: calc(.75rem * var(--corner)); --radius-2xl: calc(1rem * var(--corner)); --radius-3xl: calc(1.5rem * var(--corner));
+}
+[data-theme="dark"] { --on-accent: #17181a; }
+:is(.bg-accent, .\!bg-accent).text-white { color: var(--on-accent); }
+
+[data-surface] body::before { background: var(--bg); }
+
+[data-accent] .nav-active { color: var(--accent); }
+[data-accent] .tab-pill { background-color: color-mix(in srgb, var(--accent) 16%, transparent); }
+[data-primary="accent"] :is(button, a).bg-ink { background-color: var(--accent); color: var(--on-accent); }
+
+/* button shape: text buttons only; square icon buttons follow the icon shape below */
+[data-buttons] :is(button, a, select, [role="radiogroup"]).rounded-full:not(.w-7, .w-8, .w-9, .w-10, .w-11, .w-12, .w-14, .w-16, .w-20, .\!w-10, .\!w-14, .size-9, .size-10, .size-11),
+[data-buttons] [role="radio"] { border-radius: var(--r-btn); }
+[data-buttons] .set-btn { border-radius: var(--r-btn) !important; }
+
+[data-icons] :is(button, a, span, div):is(.rounded-full, .rounded-xl, .rounded-2xl):is(.w-8, .w-9, .w-10, .w-11, .w-12, .w-14, .\!w-10, .size-8, .size-9, .size-10, .size-11) { border-radius: var(--r-icon); }
+
+[data-icon-style="light"] svg.lucide { stroke-width: 1.35; }
+[data-icon-style="bold"] svg.lucide { stroke-width: 2.4; }
+[data-icon-style="filled"] svg.lucide:not([fill="currentColor"]) { fill: currentColor; fill-opacity: .2; stroke-width: 2; }
+
+[data-style="flat"] :is(button, select, [role="radio"]):is(.bg-surface-2, .border-line, [aria-checked="true"], .bg-ink, .bg-accent, .\!bg-accent) { background-image: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+[data-style="outline"] :is(button, select, [role="radio"]):is(.bg-surface-2, .border-line, [aria-checked="true"]):not(.aspect-video, .aspect-square) { background-color: transparent; background-image: none; border: 1px solid color-mix(in srgb, var(--ink) 24%, transparent); box-shadow: none; }
+
+.theme-fade, .theme-fade *, .theme-fade *::before { transition: background-color .35s ease, color .35s ease, border-color .35s ease !important; }

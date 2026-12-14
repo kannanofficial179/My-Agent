@@ -16,7 +16,9 @@ export interface Profile {
 }
 
 export interface Settings {
-  theme: 'dark' | 'light'
+  theme: import('@/theme/engine').ThemeMode
+  /** Colours, shapes and icons chosen in Settings → Personalize. Absent means Hobbay as designed. */
+  personal?: import('@/theme/engine').Personalization
   sound: boolean
   volume: number
   boardTheme: 'midnight' | 'classic' | 'emerald' | 'amethyst' | 'walnut'
@@ -66,6 +68,8 @@ export interface Settings {
   learnPrefs: boolean                              // remember preferences (like your language) automatically
   timezone: string                                 // IANA zone used for "tomorrow morning" and schedules
   nightModeTime: string                            // dark mode automation default (HH:MM)
+  automationsPaused: boolean                       // master switch: nothing automatic runs while true
+  savedTemplates: import('@/agent/workflow/templates').Template[]   // the person's own workflow templates
   morningModeTime: string                          // light mode automation default (HH:MM)
   morningReminderTime: string                      // "morning" reminders ring at this time; empty = ask each time
   afternoonReminderTime: string
@@ -85,7 +89,7 @@ export const DEFAULT_SETTINGS: Settings = {
   dailyGoalMinutes: 15, preferredCategories: [], reminders: false, language: 'en',
   agentHistory: true, agentWebSearch: false, agentAutoFetch: false, musicAutoCurate: true, musicAutoRefresh: false, musicAutoAdd: false, musicArtwork: true, musicWifiOnly: false, musicLanguage: 'tamil', agentOnlineEnabled: false, agentOnlineUrl: 'https://api.openai.com/v1', agentOnlineModel: 'gpt-4o-mini', agentShareData: false, agentSpeak: false, agentLang: 'en-US',
   displayMode: 'fullscreen', homeGame: 'chess', alarmSound: true, systemNotifications: false, focusMinutes: 25,
-  replyLang: 'auto', replyStyle: 'friendly', learnPrefs: true, timezone: 'Asia/Kolkata', nightModeTime: '19:00', morningModeTime: '07:00', morningReminderTime: '', afternoonReminderTime: '', eveningReminderTime: '',
+  replyLang: 'auto', replyStyle: 'friendly', learnPrefs: true, timezone: 'Asia/Kolkata', nightModeTime: '19:00', automationsPaused: false, savedTemplates: [], morningModeTime: '07:00', morningReminderTime: '', afternoonReminderTime: '', eveningReminderTime: '',
   streamingEnabled: false, watchHistoryOn: true, continueWatchingOn: true, savePositionOn: true,
 }
 
@@ -189,7 +193,11 @@ export interface AgentContextRow { key: string; value: unknown; updatedAt: numbe
 export type StepStatus = 'pending' | 'running' | 'waiting' | 'completed' | 'failed' | 'paused' | 'cancelled' | 'skipped'
 export interface WorkflowStep {
   id: string; action: string; params: Record<string, unknown>; dependsOn: string[]
-  when?: { source: 'step' | 'query'; ref: string; path?: string; op: 'eq' | 'neq' | 'gt' | 'lt' | 'in'; value: unknown }
+  /** Wait this long after the steps it depends on before running. */ delayMin?: number
+  /** Where branches meet: run once any one of them completed (default: all must). */ join?: 'any'
+  /** The person's own words for a part the app couldn't turn into an action. Blocks activation until replaced. */ unresolved?: string
+  /** Where the canvas drew it. */ pos?: { x: number; y: number }
+  when?: { source: 'step' | 'query' | 'state'; ref: string; path?: string; op: 'eq' | 'neq' | 'gt' | 'lt' | 'in'; value: unknown }
   awaitEvent?: { event: string; filter?: Record<string, unknown> }
   retry?: { max: number; delayMs: number }
   label?: string
@@ -201,10 +209,23 @@ export interface Memory { id: string; kind: 'preference' | 'routine' | 'fact' | 
   /** Passing information is dropped after this time. */ expiresAt?: number
   /** Signed-in account it belongs to; absent means this device. */ owner?: string }
 
-export type WorkflowTrigger = { type: 'manual' } | { type: 'event'; event: string; filter?: Record<string, unknown> } | { type: 'schedule'; time: string; days: number[]; tz?: string } | { type: 'once'; at: number }
-export interface Workflow { id: string; name: string; description?: string; enabled: boolean; trigger: WorkflowTrigger; steps: WorkflowStep[]; createdAt: number; updatedAt: number; nextRunAt?: number; lastRunAt?: number; lastStatus?: string; source?: string }
-export interface StepRun { stepId: string; status: StepStatus; startedAt?: number; finishedAt?: number; attempts: number; result?: unknown; message?: string; error?: string; approval?: boolean; approved?: boolean }
-export interface WorkflowRun { id: string; workflowId: string; workflowName: string; startedAt: number; finishedAt?: number; status: 'running' | 'waiting' | 'paused' | 'completed' | 'failed' | 'cancelled'; steps: StepRun[]; trigger: string; idempotencyKey: string; summary?: string; payload?: unknown; def?: Workflow }
+export type WorkflowTrigger = { type: 'manual' } | { type: 'event'; event: string; filter?: Record<string, unknown> } | { type: 'schedule'; time: string; days: number[]; tz?: string } | { type: 'once'; at: number } | { type: 'monthly'; time: string; day: number; tz?: string }
+export interface Workflow {
+  /** Still being put together: never runs until it is activated. */ draft?: boolean
+  /** Where the canvas drew the trigger. */ triggerPos?: { x: number; y: number }
+  /** Nothing fires before this moment. */ startAt?: number
+  /** When it was last switched on; things that happened earlier never trigger it. */ activatedAt?: number
+  limits?: { maxRunsPerDay?: number; endDate?: string }
+  /** Failed runs in a row; three switch the workflow off (`pausedReason` says why). */ failStreak?: number
+  pausedReason?: string
+  version?: number
+  id: string; name: string; description?: string; enabled: boolean; trigger: WorkflowTrigger; steps: WorkflowStep[]; createdAt: number; updatedAt: number; nextRunAt?: number; lastRunAt?: number; lastStatus?: string; source?: string }
+export interface StepRun { stepId: string; status: StepStatus; startedAt?: number; finishedAt?: number; attempts: number; result?: unknown; message?: string; error?: string; approval?: boolean; approved?: boolean
+  /** What the action was given (long text shortened). */ input?: string
+  /** True when the app independently confirmed the effect. */ verified?: boolean
+  /** A delayed step waits until this moment. */ resumeAt?: number
+  /** Waiting for a plugin to be connected. */ blocked?: boolean }
+export interface WorkflowRun { id: string; workflowId: string; workflowName: string; startedAt: number; finishedAt?: number; status: 'running' | 'waiting' | 'blocked' | 'paused' | 'completed' | 'failed' | 'cancelled'; steps: StepRun[]; trigger: string; idempotencyKey: string; summary?: string; payload?: unknown; def?: Workflow }
 
 // ---------------- music ----------------
 export interface Track {

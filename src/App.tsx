@@ -4,6 +4,8 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { Recover } from './components/Recover'
 import { useApp } from './store/app'
 import { Shell } from './components/Shell'
+import { Guard } from './privacy/ui/Guard'
+import { watchVisibility } from './privacy/store'
 import { AppBackground } from './life/ui/AppBackground'
 import { Spinner } from './components/ui'
 import { LaunchGame } from './components/LaunchGame'
@@ -44,6 +46,7 @@ const Streaming = lazy(() => import('./pages/Streaming'))
 const VideoPlaylist = lazy(() => import('./pages/VideoPlaylist'))
 const MusicAdd = lazy(() => import('./pages/MusicAdd'))
 const Workflows = lazy(() => import('./pages/Workflows'))
+const WorkflowBuilder = lazy(() => import('./pages/WorkflowBuilder'))
 
 export default function App() {
   const { ready, profile, init } = useApp()
@@ -51,6 +54,7 @@ export default function App() {
   const { pathname } = useLocation()
   const [restoredFor, setRestoredFor] = useState<string | null>(null)
   useEffect(() => { void init() }, [init])
+  useEffect(() => watchVisibility(), [])
   // Google session: when someone signs in, merge their cloud copy into this device first (so a new device gets its data
   // before the "create profile" screen), then keep the cloud copy fresh.
   useEffect(() => {
@@ -81,31 +85,34 @@ export default function App() {
         <Shell>
           <LaunchGame />
           <Recover reset={pathname}><Suspense fallback={<div className="grid h-full place-items-center"><Spinner label="Loading…" /></div>}><Routes>
-            <Route path="/" element={<Home />} />
-            <Route path="/notes" element={<Notes />} />
-            <Route path="/tasks" element={<Tasks />} />
-            <Route path="/calendar" element={<CalendarPage />} />
-            <Route path="/progress" element={<ProgressPage />} />
-            <Route path="/hub" element={<Hub />} />
-            <Route path="/training" element={<Training />} />
-            <Route path="/g/:id" element={<GameRoute />} />
-            <Route path="/play" element={<Play />} />
-            <Route path="/versus" element={<Versus />} />
-            <Route path="/puzzles" element={<Puzzles />} />
-            <Route path="/openings" element={<Openings />} />
-            <Route path="/learn" element={<Learn />} />
-            <Route path="/coach" element={<Coach />} />
-            <Route path="/games" element={<Games />} />
-            <Route path="/analysis/:id" element={<Analysis />} />
-            <Route path="/brain" element={<Brain />} />
-            <Route path="/leaderboard" element={<Leaderboard />} />
-            <Route path="/achievements" element={<Achievements />} />
-            <Route path="/profile" element={<Profile />} />
-            <Route path="/music" element={<Music />} />
-            <Route path="/streaming" element={<Streaming />} />
-            <Route path="/streaming/playlist/:id" element={<VideoPlaylist />} />
-            <Route path="/music/add" element={<MusicAdd />} />
-            <Route path="/workflows" element={<Workflows />} />
+            <Route path="/" element={<Guard tabs={{ routines: 'routines' }}><Home /></Guard>} />
+            <Route path="/notes" element={<Guard module="notes"><Notes /></Guard>} />
+            <Route path="/tasks" element={<Guard module="tasks"><Tasks /></Guard>} />
+            <Route path="/calendar" element={<Guard module="calendar"><CalendarPage /></Guard>} />
+            <Route path="/progress" element={<Guard module="progress" tabs={{ people: 'people', rules: 'rules', plan: ['rules', 'routines'] }}><ProgressPage /></Guard>} />
+            <Route path="/hub" element={<Guard module="games"><Hub /></Guard>} />
+            <Route path="/training" element={<Guard module="games"><Training /></Guard>} />
+            <Route path="/g/:id" element={<Guard module="games"><GameRoute /></Guard>} />
+            <Route path="/play" element={<Guard module="games"><Play /></Guard>} />
+            <Route path="/versus" element={<Guard module="games"><Versus /></Guard>} />
+            <Route path="/puzzles" element={<Guard module="games"><Puzzles /></Guard>} />
+            <Route path="/openings" element={<Guard module="games"><Openings /></Guard>} />
+            <Route path="/learn" element={<Guard module="games"><Learn /></Guard>} />
+            <Route path="/coach" element={<Guard module="games"><Coach /></Guard>} />
+            <Route path="/games" element={<Guard module="games"><Games /></Guard>} />
+            <Route path="/analysis/:id" element={<Guard module="games"><Analysis /></Guard>} />
+            <Route path="/brain" element={<Guard module="games"><Brain /></Guard>} />
+            <Route path="/leaderboard" element={<Guard module="games"><Leaderboard /></Guard>} />
+            <Route path="/achievements" element={<Guard module="progress"><Achievements /></Guard>} />
+            <Route path="/profile" element={<Guard module="profile"><Profile /></Guard>} />
+            <Route path="/music" element={<Guard module="music"><Music /></Guard>} />
+            <Route path="/streaming" element={<Guard module="streaming"><Streaming /></Guard>} />
+            <Route path="/streaming/playlist/:id" element={<Guard module="streaming"><VideoPlaylist /></Guard>} />
+            <Route path="/music/add" element={<Guard module="music"><MusicAdd /></Guard>} />
+            <Route path="/workflows" element={<Guard module="automations"><Workflows /></Guard>} />
+            <Route path="/workflows/:id" element={<Guard module="automations"><WorkflowBuilder /></Guard>} />
+            <Route path="/workflows/template/:templateId" element={<Guard module="automations"><WorkflowBuilder /></Guard>} />
+            <Route path="/automations" element={<Navigate to="/workflows" replace />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="/welcome" element={<Welcome />} />
             <Route path="*" element={<Navigate to="/" replace />} />

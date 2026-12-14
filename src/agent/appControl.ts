@@ -14,7 +14,7 @@ export const SCREENS: Screen[] = [
   s('/', 'Home', 'dashboard', 'main screen', 'home screen'),
   s('/settings', 'Settings', 'setting', 'preferences', 'app settings'),
   s('/settings?s=plugins', 'Plugins', 'plugin', 'plugin settings', 'plugins settings', 'integrations', 'integration settings'),
-  s('/settings?s=appearance', 'Appearance', 'appearance settings', 'theme settings', 'display settings'),
+  s('/settings?s=appearance', 'Personalize', 'personalize settings', 'appearance settings', 'theme settings', 'display settings', 'colour settings', 'color settings'),
   s('/settings?s=notifications', 'Notification settings', 'notifications', 'notification'),
   s('/settings?s=play', 'Sound & chess settings', 'sound settings', 'chess settings'),
   s('/settings?s=account', 'Account settings', 'account'),

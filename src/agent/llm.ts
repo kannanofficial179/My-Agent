@@ -40,44 +40,108 @@ export function systemPrompt(now: Date, page: string): string {
   ].join('\n') + personaPrompt()
 }
 
+export type ProviderErrorKind =
+  | 'INVALID_API_KEY' | 'UNAUTHORIZED' | 'FORBIDDEN' | 'INVALID_PROVIDER_URL' | 'INVALID_MODEL' | 'CORS_ERROR' | 'NETWORK_ERROR'
+  | 'TIMEOUT' | 'RATE_LIMITED' | 'PROVIDER_UNAVAILABLE' | 'INVALID_RESPONSE' | 'CANCELLED' | 'UNKNOWN_ERROR'
+export interface ChatFailure { error: string; kind: ProviderErrorKind; /** No reply ever arrived. */ unreachable?: boolean }
+export interface ChatOptions { signal?: AbortSignal; timeoutMs?: number; /** Extra tries, for passing faults only. */ retries?: number; backoffMs?: number }
+
+/** What the last real request found. Kept in memory only. */
+let health: { at: number; ok: boolean; kind?: ProviderErrorKind } | null = null
+export const providerHealth = () => health
+
+/** Only these are worth asking again: a bad key, a bad address or a spent quota will not fix itself. */
+const PASSING: ProviderErrorKind[] = ['NETWORK_ERROR', 'PROVIDER_UNAVAILABLE']
+
 /** Turns a provider's refusal into something the user can act on. */
-function explainFailure(status: number, code: string, detail: string, model: string): string {
-  if (status === 401) return 'The AI provider rejected your API key. Paste it again in Settings → Assistant.'
-  if (code === 'insufficient_quota' || /exceeded your current quota/i.test(detail)) return 'Your AI account has no credit left. Add billing or credit in your provider’s dashboard (a ChatGPT subscription does not include API credit).'
-  if (status === 429) return `The AI provider is limiting this key (429). Its own explanation: ${detail ? `“${detail.slice(0, 300)}”` : 'none given.'} If this happens on your very first request, check Billing and Limits in the provider’s dashboard.`
-  if (status === 404 || code === 'model_not_found') return `The provider doesn’t offer the model “${model}” to your key. Check the model and URL in Settings → Assistant.`
-  return `The AI provider refused the request (${status})${detail ? `: ${detail.slice(0, 160)}` : '.'}`
+function refusal(status: number, code: string, detail: string, model: string, hasKey: boolean): ChatFailure {
+  const is = (kind: ProviderErrorKind, error: string): ChatFailure => ({ kind, error })
+  if (status === 401) return hasKey ? is('INVALID_API_KEY', 'The AI provider rejected your API key. Paste it again in Settings → Assistant.') : is('UNAUTHORIZED', 'The AI provider needs an API key and none is saved. Paste one in Settings → Assistant.')
+  if (status === 403) return is('FORBIDDEN', `The AI provider does not allow this key to do that (403)${detail ? `: ${detail.slice(0, 160)}` : '.'} Check the key’s permissions and project in the provider’s dashboard.`)
+  if (code === 'insufficient_quota' || /exceeded your current quota/i.test(detail)) return is('RATE_LIMITED', 'Your AI account has no credit left. Add billing or credit in your provider’s dashboard (a ChatGPT subscription does not include API credit).')
+  if (status === 429) return is('RATE_LIMITED', `The AI provider is limiting this key (429). Its own explanation: ${detail ? `“${detail.slice(0, 300)}”` : 'none given.'} Wait a minute and try again; if it happens on your very first request, check Billing and Limits in the provider’s dashboard.`)
+  if (code === 'model_not_found' || (status === 404 && /model/i.test(detail))) return is('INVALID_MODEL', `The provider doesn’t offer the model “${model}” to your key. Check the model in Settings → Assistant.`)
+  if (status === 404) return is('INVALID_PROVIDER_URL', 'Nothing was found at the provider address (404). Check the URL in Settings → Assistant; it usually ends in /v1.')
+  if (status === 408) return is('TIMEOUT', 'The AI provider took too long to answer. Try again.')
+  if (status >= 500) return is('PROVIDER_UNAVAILABLE', `The AI provider is having trouble (${status}). Try again in a little while.`)
+  return is('UNKNOWN_ERROR', `The AI provider refused the request (${status})${detail ? `: ${detail.slice(0, 160)}` : '.'}`)
 }
 
-async function chat(system: string, user: string, f: typeof fetch): Promise<{ text: string } | { error: string; unreachable?: boolean }> {
+function badAddress(base: string): string {
+  let u: URL
+  try { u = new URL(base) } catch { return 'The provider URL isn’t a web address. Check it in Settings → Assistant, for example https://api.openai.com/v1.' }
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') return 'The provider URL must start with https://. Check it in Settings → Assistant.'
+  if (u.protocol === 'http:' && !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(u.hostname) && typeof location !== 'undefined' && location.protocol === 'https:') return 'This app is served over https, so the browser blocks an http provider address. Use an https URL.'
+  return ''
+}
+
+/**
+ * A browser gives the same "Failed to fetch" for a dead network and for a reply the page may not read. An opaque request
+ * that carries nothing (no key, no body) tells them apart: if it gets through, the server is there.
+ */
+async function whyNoReply(base: string, f: typeof fetch): Promise<ChatFailure> {
+  if (!isOnline()) return { kind: 'NETWORK_ERROR', unreachable: true, error: 'You appear to be offline, so the AI provider could not be reached. Reconnect and try again.' }
+  const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 5000)
+  try {
+    await f(`${new URL(base).origin}/`, { mode: 'no-cors', credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', signal: ctl.signal })
+    return { kind: 'CORS_ERROR', unreachable: true, error: 'The AI provider could not be reached from this page: its server is there, but the browser did not let the app send the request or read the reply. An ad blocker or privacy extension can cause this; so can a provider that doesn’t accept calls from web pages.' }
+  } catch {
+    return { kind: 'NETWORK_ERROR', unreachable: true, error: 'The AI provider could not be reached: the request got no response at all. Check the provider URL, your connection, and any VPN, firewall or ad blocker.' }
+  } finally { clearTimeout(timer) }
+}
+
+export async function chat(system: string, user: string, f: typeof fetch, o: ChatOptions = {}): Promise<{ text: string } | ChatFailure> {
   const s = useApp.getState().settings; const key = getApiKey(); const model = s.agentOnlineModel.trim() || 'default'
   const base = s.agentOnlineUrl.trim().replace(/\/+$/, ''); const openai = /\/\/api\.openai\.com/i.test(base)
-  if (openai && !key) return { error: 'No API key is saved on this device. Paste it in Settings → Assistant.' }
-  // A browser refuses to send a header containing such characters, which would otherwise look like a connection problem.
-  if (/[^!-~]|\*{3}|\.{3}/.test(key)) return { error: 'The saved key contains characters a real key never has (such as “…” or “*”), so it looks like a shortened or masked copy. Create a new key and use its Copy button.' }
-  let res: Response
-  try {
-    res = await f(`${base}/chat/completions`, {
-      method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer',
-      headers: { 'Content-Type': 'application/json', ...(key ? { Authorization: `Bearer ${key}` } : {}) },
-      // OpenAI's newer models reject `max_tokens` and a custom temperature; other compatible servers expect the older fields.
-      body: JSON.stringify({ model, ...(openai ? { max_completion_tokens: 2000 } : { temperature: 0.3, max_tokens: 700 }), messages: [{ role: 'system', content: system }, { role: 'user', content: user.slice(0, 1500) }] }),
-    })
-  } catch (e) {
-    // OpenAI's refusal of a bad key often arrives without permission for the page to read it, which looks like no connection
-    const likely = openai && (typeof navigator === 'undefined' || navigator.onLine !== false) ? ' This usually means the API key was rejected: paste a new one in Settings → Assistant.' : ''
-    return { error: `The AI provider could not be reached (${e instanceof Error ? e.message : 'no response'}).${likely} Otherwise check the connection, the provider URL, and any ad blocker or VPN.`, unreachable: true }
+  const done = (r: { text: string } | ChatFailure) => {
+    health = 'error' in r ? (r.kind === 'CANCELLED' ? health : { at: Date.now(), ok: false, kind: r.kind }) : { at: Date.now(), ok: true }
+    if ('error' in r && r.kind !== 'CANCELLED') console.warn(`[ai] request failed: ${r.kind}`)      // the kind only: never the key, address or message text
+    return r
   }
-  type Body = { choices?: { message?: { content?: string } }[]; error?: { code?: string; type?: string; message?: string } }
-  const j = (await res.json().catch(() => ({}))) as Body
-  if (!res.ok) return { error: explainFailure(res.status, j.error?.code ?? j.error?.type ?? '', j.error?.message ?? '', model) }
-  const text = j.choices?.[0]?.message?.content?.trim()
-  return text ? { text } : { error: 'The AI provider returned no answer.' }
+  const address = badAddress(base)
+  if (address) return done({ kind: 'INVALID_PROVIDER_URL', error: address })
+  if (openai && !key) return done({ kind: 'UNAUTHORIZED', error: 'No API key is saved on this device. Paste it in Settings → Assistant.' })
+  // A browser refuses to send a header containing such characters, which would otherwise look like a connection problem.
+  if (/[^!-~]|\*{3}|\.{3}/.test(key)) return done({ kind: 'INVALID_API_KEY', error: 'The saved key contains characters a real key never has (such as “…” or “*”), so it looks like a shortened or masked copy. Create a new key and use its Copy button.' })
+
+  const cancelled: ChatFailure = { kind: 'CANCELLED', error: 'The request was cancelled.' }
+  const attempt = async (): Promise<{ text: string } | ChatFailure | null> => {
+    const ctl = new AbortController(); let late = false
+    const timer = setTimeout(() => { late = true; ctl.abort() }, o.timeoutMs ?? 30_000)
+    const cancel = () => ctl.abort(); o.signal?.addEventListener('abort', cancel)
+    try {
+      const res = await f(`${base}/chat/completions`, {
+        method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer', signal: ctl.signal,
+        headers: { 'Content-Type': 'application/json', ...(key ? { Authorization: `Bearer ${key}` } : {}) },
+        // OpenAI's newer models reject `max_tokens` and a custom temperature; other compatible servers expect the older fields.
+        body: JSON.stringify({ model, ...(openai ? { max_completion_tokens: 2000 } : { temperature: 0.3, max_tokens: 700 }), messages: [{ role: 'system', content: system }, { role: 'user', content: user.slice(0, 1500) }] }),
+      })
+      type Body = { choices?: { message?: { content?: string } }[]; error?: { code?: string; type?: string; message?: string } }
+      const j = (await res.json().catch(() => null)) as Body | null
+      if (ctl.signal.aborted) throw new Error('aborted')
+      if (!res.ok) return refusal(res.status, j?.error?.code ?? j?.error?.type ?? '', j?.error?.message ?? '', model, !!key)
+      const text = j?.choices?.[0]?.message?.content?.trim()
+      return text ? { text } : { kind: 'INVALID_RESPONSE', error: 'The AI provider returned no answer this app can read. Check that the URL points to an OpenAI-compatible service.' }
+    } catch {
+      if (o.signal?.aborted) return cancelled
+      if (late) return { kind: 'TIMEOUT', unreachable: true, error: 'The AI provider could not be reached in time: no answer before the time limit. Try again.' }
+      return null                                        // no reply at all
+    } finally { clearTimeout(timer); o.signal?.removeEventListener('abort', cancel) }
+  }
+
+  const retries = o.retries ?? 2
+  for (let i = 0; ; i++) {
+    if (o.signal?.aborted) return done(cancelled)
+    const r = await attempt()
+    const passing = r === null ? isOnline() : 'error' in r && PASSING.includes(r.kind)
+    if (!passing || i >= retries) return done(r ?? (await whyNoReply(base, f)))
+    await new Promise((next) => setTimeout(next, (o.backoffMs ?? 600) * 2 ** i))
+  }
 }
 
 /** One tiny real request, so Settings can say whether the saved key works. */
 export async function testProvider(f: typeof fetch = fetch): Promise<{ ok: boolean; message: string }> {
-  const r = await chat('Reply with the single word OK.', 'ping', f)
+  const r = await chat('Reply with the single word OK.', 'ping', f, { retries: 0 })
   return 'error' in r ? { ok: false, message: r.error } : { ok: true, message: `Connected. ${useApp.getState().settings.agentOnlineModel} answered.` }
 }
 

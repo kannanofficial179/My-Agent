@@ -29,7 +29,7 @@ describe('time rules', () => {
     await say('6 AM'); expect(await times()).toEqual(['06:00'])
   })
   it('morning never becomes PM: with no clock time the morning default is used', async () => { await say('Everyday morning dark theme automatic-ah change aaganum'); const [t] = await times(); expect(t < '12:00').toBe(true) })
-  it('monthly is declined, not faked', async () => { const r = await say('Every month show my tasks at 8 AM'); expect(r.ok).toBe(false); expect(await engine.list()).toHaveLength(0) })
+  it('monthly without a day of the month is asked about, not guessed', async () => { const r = await say('Every month show my tasks at 8 AM'); expect(r.ok).toBe(false); expect(await engine.list()).toHaveLength(0) })
 })
 describe('several actions and follow-ups', () => {
   it('two times make two schedules', async () => { await say('Every morning at 6 light mode and every evening at 6 dark mode'); expect((await times()).sort()).toEqual(['06:00', '18:00']) })

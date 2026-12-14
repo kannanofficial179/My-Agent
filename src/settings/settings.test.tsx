@@ -42,8 +42,8 @@ describe('navigation', () => {
   })
   it('follows a row to its page and back', async () => {
     open()
-    fireEvent.click(screen.getByRole('link', { name: /Appearance/ }))
-    expect(await screen.findByRole('heading', { level: 1, name: 'Appearance' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('link', { name: /Personalize/ }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Personalize' })).toBeTruthy()
     fireEvent.click(screen.getByRole('link', { name: 'All settings' }))
     expect(await screen.findByRole('heading', { level: 1, name: 'Settings' })).toBeTruthy()
   })

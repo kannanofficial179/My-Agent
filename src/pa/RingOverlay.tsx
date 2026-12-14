@@ -1,3 +1,4 @@
+import { useLocked } from '@/privacy/store'
 import { useEffect } from 'react'
 import { motion } from 'framer-motion'
 import { AlarmClock, BellRing, Timer } from 'lucide-react'
@@ -11,10 +12,13 @@ const ICON = { alarm: AlarmClock, reminder: BellRing, focus: Timer }
 /** Full-attention card for ringing alarms, due reminders and finished focus sessions. */
 export function RingOverlay() {
   const rings = usePA((s) => s.rings)
+  const hideReminder = useLocked(['tasks'])
   const sound = useApp((s) => s.settings.alarmSound)
   const audible = rings.some((r) => r.kind !== 'focus')
   useEffect(() => { if (!audible || !sound) return; return startRinging() }, [audible, sound])
-  const r: Ring | undefined = rings[0]
+  const first: Ring | undefined = rings[0]
+  // it still rings; only the words of a locked reminder are held back
+  const r = first && hideReminder && first.kind === 'reminder' ? { ...first, title: 'Reminder', subtitle: 'Unlock Tasks to read it' } : first
   const Icon = r ? ICON[r.kind] : AlarmClock
 
   return (

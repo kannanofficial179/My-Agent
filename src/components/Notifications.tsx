@@ -1,3 +1,5 @@
+import { veil } from '@/privacy/notices'
+import { useLock } from '@/privacy/store'
 import { askConfirm } from './Dialogs'
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -29,6 +31,7 @@ const startOfToday = () => { const d = new Date(); d.setHours(0, 0, 0, 0); retur
 /** The bell. Its badge counts only what has not been read; the list keeps older ones until you clear them. */
 export function Notifications() {
   const notices = useApp((s) => s.notices); const { markNoticeRead, markAllNoticesRead, removeNotice, clearNotices } = useApp.getState()
+  const lock = useLock()
   const [open, setOpen] = useState(false); const [tab, setTab] = useState<'all' | 'unread'>('all'); const openNotice = useOpenNotice()
   const unread = notices.filter((n) => !n.read).length
   const [now, setNow] = useState(Date.now())
@@ -61,8 +64,8 @@ export function Notifications() {
               {groups.map((g) => (
                 <section key={g.label} aria-label={g.label}>
                   <h3 className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-muted">{g.label}</h3>
-                  <ul className="space-y-0.5">{g.items.map((n) => {
-                    const go = !!(n.to || n.assistant)
+                  <ul className="space-y-0.5">{g.items.map((raw) => {
+                    const n = veil(raw, lock); const go = !!(n.to || n.assistant)
                     return (
                       <li key={n.id} className={cx('group flex items-start gap-2 rounded-2xl px-3 py-2.5 transition hover:bg-surface-2', !n.read && 'bg-accent/[0.07]')}>
                         <span aria-hidden className={cx('mt-[7px] h-2 w-2 shrink-0 rounded-full', n.read ? 'bg-transparent' : 'bg-accent')} />

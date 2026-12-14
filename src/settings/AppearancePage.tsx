@@ -3,6 +3,7 @@ import { Segmented } from '@/components/ui'
 import { DisplayModeSetting } from '@/components/DisplayMode'
 import { useApp } from '@/store/app'
 import type { Settings } from '@/db/types'
+import { PersonalizePanel } from '@/theme/PersonalizePanel'
 import { Row, Section, Toggle } from './kit'
 import { saveSettings } from './save'
 
@@ -14,10 +15,11 @@ export function AppearancePage() {
   return (
     <>
       <Section title="Theme & display" icon={Palette}>
-        <Row label="Theme"><Segmented value={s.theme} onChange={(theme) => set({ theme })} label="Theme" options={[{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} /></Row>
+        <Row label="Theme"><Segmented value={s.theme} onChange={(theme) => set({ theme })} label="Theme" options={[{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }, { value: 'system', label: 'System' }]} /></Row>
         <DisplayModeSetting />
         <Toggle label="Reduce motion" desc="Minimise animations across the app." checked={s.reducedMotion} onChange={(reducedMotion) => set({ reducedMotion })} />
       </Section>
+      <PersonalizePanel />
       <Section title="Chess board" icon={Crown}>
         <Row label="Board colours"><Segmented value={s.boardTheme} onChange={(boardTheme) => set({ boardTheme })} label="Board theme" options={BOARDS.map((b) => ({ value: b.value, label: <span className="inline-flex items-center gap-1.5"><Swatch theme={b.value} />{b.label}</span> }))} /></Row>
         <Toggle label="Show coordinates" checked={s.showCoordinates} onChange={(showCoordinates) => set({ showCoordinates })} />

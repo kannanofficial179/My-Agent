@@ -1,9 +1,10 @@
 /** Rules and routines: one store, persisted to IndexedDB on every change. Every write reads back what it saved before saying so. */
 import { create } from 'zustand'
+import { bus } from '@/agent/bus'
 import { getDb } from '@/db/db'
 import { newId } from '@/lib/game'
 import { dateKey } from '@/pa/logic'
-import { completionId, entryId } from './logic'
+import { completionId, entryId, routineDueOn } from './logic'
 import { LIFE_SCHEMA, type PersonalRule, type Routine, type RoutineCompletion, type RuleEntry } from './types'
 
 type Stores = { personalRules: PersonalRule; ruleHistory: RuleEntry; dailyRoutines: Routine; routineCompletions: RoutineCompletion }
@@ -85,8 +86,11 @@ export const useLife = create<LifeState>((set, get_) => ({
     const rule = get_().rules.find((r) => r.id === id); need(rule, 'That rule no longer exists.'); need(day(date), 'Bad date.')
     need(date <= dateKey(new Date()), 'A day that has not happened yet cannot be marked.')
     const row: RuleEntry = { id: entryId(id, date), ruleId: id, ruleTitle: rule.title, date, status, reason: status === 'skipped' ? reason?.trim() || undefined : undefined, at: Date.now() }
+    const before = get_().ruleEntries.find((e) => e.id === row.id)?.status
     await put('ruleHistory', row); need(await get('ruleHistory', row.id), 'That could not be saved.')
-    set({ ruleEntries: upsert(get_().ruleEntries, row) }); return row
+    set({ ruleEntries: upsert(get_().ruleEntries, row) })
+    if (status === 'missed' && before !== 'missed') bus.emit('rule.missed', { id, title: rule.title })
+    return row
   },
   async clearRuleMark(id, date) { await del('ruleHistory', entryId(id, date)); set({ ruleEntries: get_().ruleEntries.filter((e) => e.id !== entryId(id, date)) }) },
 
@@ -127,8 +131,16 @@ export const useLife = create<LifeState>((set, get_) => ({
   async markRoutine(id, date, status, extra = {}) {
     const r = get_().routines.find((x) => x.id === id); need(r, 'That routine no longer exists.'); need(day(date), 'Bad date.')
     const row: RoutineCompletion = { id: completionId(id, date), routineId: id, routineName: r.name, date, status, reason: status === 'skipped' ? extra.reason?.trim() || undefined : undefined, count: extra.count, at: Date.now() }
+    const before = get_().completions.find((c) => c.id === row.id)?.status
     await put('routineCompletions', row); need(await get('routineCompletions', row.id), 'That could not be saved.')
     set({ completions: upsert(get_().completions, row) })
+    if (status === 'done' && before !== 'done') {
+      bus.emit('routine.completed', { id, title: r.name })
+      if (date === dateKey(new Date())) {
+        const due = get_().routines.filter((x) => routineDueOn(x, date))
+        if (due.length && due.every((x) => get_().completions.some((c) => c.routineId === x.id && c.date === date && c.status === 'done'))) bus.emit('routine.all_completed', { date, count: due.length })
+      }
+    }
     // a routine linked to a rule counts as that rule being followed for the day
     if (r.ruleId && status === 'done' && get_().rules.some((x) => x.id === r.ruleId) && date <= dateKey(new Date())) await get_().markRule(r.ruleId, date, 'followed')
     return row

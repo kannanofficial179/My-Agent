@@ -1,6 +1,7 @@
+import { Private } from '@/privacy/ui/Guard'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { Settings as Cog, StickyNote } from 'lucide-react'
+import { Settings as Cog, StickyNote, Zap } from 'lucide-react'
 import { Modal, Segmented } from '@/components/ui'
 import { RoutinesTab } from '@/life/ui/RoutinesTab'
 import { FullscreenReminder } from '@/components/DisplayMode'
@@ -57,20 +58,21 @@ function HomeMain({ tab, setTab }: { tab: 'home' | 'routines'; setTab: (t: 'home
         <ReminderBanner />
         <Greeting onAction={onAction} />
         <div className="home-bento grid grid-cols-2 gap-2.5 md:gap-4 xl:grid-cols-3">
-          <TodayTasks onAdd={() => setQuick('task')} />
-          <QuickNotes ref={noteRef} />
-          <CalendarOverview />
-          <UpcomingReminders onAdd={() => setQuick('reminder')} />
+          <Private modules={['tasks']}><TodayTasks onAdd={() => setQuick('task')} /></Private>
+          <Private modules={['notes']}><QuickNotes ref={noteRef} /></Private>
+          <Private modules={['calendar', 'tasks']}><CalendarOverview /></Private>
+          <Private modules={['tasks']}><UpcomingReminders onAdd={() => setQuick('reminder')} /></Private>
           <AlarmsWidget onAdd={() => setQuick('alarm')} />
-          <DeadlinesWidget />
+          <Private modules={['tasks']}><DeadlinesWidget /></Private>
         </div>
-        <ProductivityTiles />
+        <Private modules={['tasks', 'notes', 'progress']}><ProductivityTiles /></Private>
       </section>
 
-      <div className={only('games')}><GamesSection /></div>
-      <div className={only('overview')}><OverviewSection /></div>
+      <div className={only('games')}><Private modules={['games']}><GamesSection /></Private></div>
+      <div className={only('overview')}><Private modules={['tasks', 'notes', 'calendar', 'progress']}><OverviewSection /></Private></div>
 
       <section aria-label="More" className="grid grid-cols-2 gap-2.5 sm:gap-3">
+        <Link to="/workflows" className="glass col-span-2 flex items-center gap-3 rounded-2xl p-4 transition hover:bg-surface-2"><Zap size={20} strokeWidth={1.75} /><span className="text-[15px] font-medium">Automations</span></Link>
         <Link to="/notes" className="glass flex items-center gap-3 rounded-2xl p-4 transition hover:bg-surface-2"><StickyNote size={20} strokeWidth={1.75} /><span className="text-[15px] font-medium">Notes</span></Link>
         <Link to="/settings" className="glass flex items-center gap-3 rounded-2xl p-4 transition hover:bg-surface-2"><Cog size={20} strokeWidth={1.75} /><span className="text-[15px] font-medium">Settings</span></Link>
       </section>

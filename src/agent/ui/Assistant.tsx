@@ -1,3 +1,5 @@
+import { historyHidden } from '@/privacy/notices'
+import { useLock } from '@/privacy/store'
 import { askConfirm } from '../../components/Dialogs'
 import { useVideo } from '@/streaming/player'
 import { memo, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
@@ -83,7 +85,10 @@ const Bubble = memo(function Bubble({ m, last, onAnswer }: { m: UiMessage; last:
 })
 
 function Panel({ full, compact }: { full: boolean; compact?: boolean }) {
-  const chat = useChat(); const online = typeof navigator === 'undefined' ? true : navigator.onLine
+  const chat = useChat(); const lock = useLock(); const hidden = historyHidden(lock)
+  // what was said before something was locked stays out of sight until it is unlocked
+  const messages = hidden ? chat.messages.filter((m) => m.at >= lock.lockedAt) : chat.messages
+  const online = typeof navigator === 'undefined' ? true : navigator.onLine
   const { settings } = useApp(); const suggestions = useSuggestions(); const workingWith = useWorkingWith()
   const [text, setText] = useState(''); const [listening, setListening] = useState(false); const [voiceMsg, setVoiceMsg] = useState('')
   const endRef = useRef<HTMLDivElement>(null); const inputRef = useRef<HTMLInputElement>(null)
@@ -110,7 +115,7 @@ function Panel({ full, compact }: { full: boolean; compact?: boolean }) {
     if (isListening()) { stopListening(); stopSpeaking(); setListening(false); return }
     stopSpeaking(); listen()
   }
-  const last = chat.messages.length - 1
+  const last = messages.length - 1
   const studio = useStudio()
   useEffect(() => { if (!studio.loaded) void studio.load() }, [studio])
   return (
@@ -121,12 +126,12 @@ function Panel({ full, compact }: { full: boolean; compact?: boolean }) {
           {workingWith && <div className="truncate text-[11px] text-muted" data-testid="working-with">Working with: {workingWith}</div>}
           {!online && <div className="flex items-center gap-1 text-[11px] text-[#b8913f]" role="status"><WifiOff size={11} />Offline — everything local still works</div>}</div>
         <button onClick={() => void chat.newChat()} aria-label="New conversation" className="rounded-full p-2 text-muted hover:bg-surface-2 hover:text-ink"><Plus size={17} /></button>
-        <button onClick={() => chat.setHistoryOpen(!chat.historyOpen)} aria-label="Conversation history" aria-pressed={chat.historyOpen} className={cx('rounded-full p-2 hover:bg-surface-2', chat.historyOpen ? 'text-ink' : 'text-muted')}><History size={17} /></button>
+        <button onClick={() => chat.setHistoryOpen(!chat.historyOpen)} disabled={hidden} title={hidden ? 'Unlock your pages to see history' : undefined} aria-label="Conversation history" aria-pressed={chat.historyOpen} className={cx('rounded-full p-2 hover:bg-surface-2', chat.historyOpen ? 'text-ink' : 'text-muted')}><History size={17} /></button>
         <button onClick={() => chat.setView(full ? 'panel' : 'full')} aria-label={full ? 'Shrink to panel' : 'Open full screen'} className="hidden rounded-full p-2 text-muted hover:bg-surface-2 hover:text-ink sm:block">{full ? <Minimize2 size={17} /> : <Maximize2 size={17} />}</button>
         <button onClick={() => chat.setView('closed')} aria-label="Close assistant" className="rounded-full p-2 text-muted hover:bg-surface-2 hover:text-ink"><X size={18} /></button>
       </header>
 
-      {chat.historyOpen ? (
+      {chat.historyOpen && !hidden ? (
         <div className="flex-1 overflow-y-auto p-3" aria-label="Conversation history">
           <div className="mb-2 flex items-center justify-between px-1"><h2 className="text-[13px] font-semibold">History</h2>{chat.history.length > 0 && <button onClick={() => { void askConfirm('Delete all assistant conversations?', { body: 'They are removed from this device.', yes: 'Delete all', danger: true }).then((ok) => { if (ok) void chat.clearHistory() }) }} className="flex items-center gap-1 text-[12px] text-[#b4506a]"><Trash2 size={12} />Delete all</button>}</div>
           {!settings.agentHistory && <p className="mb-2 rounded-xl bg-surface-2 p-2.5 text-[12.5px] text-muted">History is turned off — new conversations are not saved.</p>}
@@ -134,7 +139,8 @@ function Panel({ full, compact }: { full: boolean; compact?: boolean }) {
         </div>
       ) : (
         <div className="flex-1 space-y-3 overflow-y-auto px-3.5 py-3" role="log" aria-live="polite" aria-label="Conversation">
-          {chat.messages.map((m, i) => <Bubble key={m.id} m={m} last={i === last} onAnswer={(t) => void submit(undefined, t)} />)}
+          {hidden && messages.length < chat.messages.length && <p className="rounded-xl bg-surface-2 p-2.5 text-center text-[12.5px] text-muted">Earlier messages are hidden while a page is locked.</p>}
+          {messages.map((m, i) => <Bubble key={m.id} m={m} last={i === last} onAnswer={(t) => void submit(undefined, t)} />)}
           {chat.typing && <div className="flex w-fit items-center gap-1 rounded-[20px] rounded-bl-md bg-surface-2 px-4 py-3" aria-label="Assistant is typing" role="status">{[0, 1, 2].map((i) => <i key={i} className="thinking-dot h-1.5 w-1.5 rounded-full bg-muted" style={{ animationDelay: `${i * 0.15}s` }} />)}</div>}
           {chat.messages.length <= 1 && !chat.typing && <div className="flex flex-wrap gap-1.5 pt-1" aria-label="Suggestions">{suggestions.map((s) => <button key={s} onClick={() => void submit(undefined, s)} className="rounded-full border border-line bg-surface-1 px-3 py-1.5 text-[12.5px] hover:bg-surface-2">{s}</button>)}</div>}
           <div ref={endRef} />

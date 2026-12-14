@@ -1,3 +1,5 @@
+import { veil } from '@/privacy/notices'
+import { useLock } from '@/privacy/store'
 import { startHealthMonitor } from '@/audit/monitor'
 import { useVideo } from '@/streaming/player'
 import { VideoMini } from '@/streaming/VideoMini'
@@ -7,7 +9,7 @@ import { updater } from '@/update/updater'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   LayoutDashboard, StickyNote, Swords, Users, Puzzle, Library, GraduationCap, Bot, History, ListTodo, Timer, Activity, Dices,
-  Settings as Cog, Music as MusicIcon, WifiOff, X, Crown, Flame,
+  Settings as Cog, Music as MusicIcon, WifiOff, X, Crown, Flame, Zap,
 } from 'lucide-react'
 import { Notifications } from '@/components/Notifications'
 import { useApp } from '@/store/app'
@@ -79,7 +81,7 @@ function Logo({ compact }: { compact?: boolean }) {
 function Sidebar() {
   const tab = useTabNav()
   const link = (to: string, label: string, Icon: typeof Cog, small = false) => (
-    <NavLink key={to} to={to} {...tab(to)} end={to === '/'} className={({ isActive }) => cx('flex items-center gap-3 rounded-xl px-3 transition-colors duration-200', small ? 'py-1.5 text-[13px]' : 'py-2 text-[14px]', isActive ? 'bg-surface-2 font-medium text-ink' : 'text-muted hover:bg-surface-2/70 hover:text-ink')}>
+    <NavLink key={to} to={to} {...tab(to)} end={to === '/'} className={({ isActive }) => cx('flex items-center gap-3 rounded-xl px-3 transition-colors duration-200', small ? 'py-1.5 text-[13px]' : 'py-2 text-[14px]', isActive ? 'nav-active bg-surface-2 font-medium text-ink' : 'text-muted hover:bg-surface-2/70 hover:text-ink')}>
       <Icon size={small ? 16 : 18} strokeWidth={1.75} />{label}
     </NavLink>
   )
@@ -88,7 +90,7 @@ function Sidebar() {
       {PRIMARY.map((n) => link(n.to, n.label, n.icon))}
       <div className="mb-1 mt-4 px-3 text-[11px] font-medium text-muted/80">Chess</div>
       {CHESS.map((n) => link(n.to, n.label, n.icon, true))}
-      <div className="mt-3">{link('/notes', 'Notes', StickyNote)}{link('/settings', 'Settings', Cog)}</div>
+      <div className="mt-3">{link('/workflows', 'Automations', Zap)}{link('/notes', 'Notes', StickyNote)}{link('/settings', 'Settings', Cog)}</div>
     </nav>
   )
 }
@@ -109,11 +111,11 @@ function ProfileChip() {
 }
 
 function Toasts() {
-  const { toasts, dismissToast } = useApp(); const openNotice = useOpenNotice()
+  const { toasts, dismissToast } = useApp(); const openNotice = useOpenNotice(); const lock = useLock()
   return (
     <div className="pointer-events-none fixed inset-x-4 z-[60] flex flex-col items-end gap-2 bottom-[calc(84px+env(safe-area-inset-bottom))] lg:inset-x-auto lg:bottom-6 lg:right-6" aria-live="polite">
       <AnimatePresence>
-        {toasts.map((t) => (
+        {toasts.map((raw) => veil(raw, lock)).map((t) => (
           <motion.div key={t.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 10 }} transition={{ duration: 0.22 }} className="glass glass-strong pointer-events-auto flex w-full max-w-xs items-start gap-3 rounded-2xl px-4 py-3">
             <div className={cx('min-w-0 flex-1', (t.to || t.assistant) && 'cursor-pointer')} onClick={() => { if (t.to || t.assistant) { dismissToast(t.id); openNotice(t) } }}><div className="text-sm font-medium">{t.title}</div>{t.body && <div className="text-xs text-muted">{t.body}</div>}</div>
             <button onClick={() => dismissToast(t.id)} aria-label="Dismiss" className="text-muted hover:text-ink"><X size={14} /></button>
@@ -202,8 +204,8 @@ export function Shell({ children }: { children: ReactNode }) {
       <nav className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-4 lg:hidden" style={{ paddingBottom: 'max(10px, env(safe-area-inset-bottom))' }} aria-label="Quick navigation">
         <div className="glass glass-strong pointer-events-auto grid w-full max-w-md grid-cols-5 rounded-[24px] p-1">
           {PRIMARY.map(({ to, label, icon: Icon }) => (
-            <NavLink key={to} to={to} {...tab(to)} end={to === '/'} className={({ isActive }) => cx('relative flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-[18px] text-[10px] font-medium transition-colors duration-200', isActive ? 'text-ink' : 'text-muted')}>
-              {({ isActive }) => (<>{isActive && <motion.span layoutId="tab-pill" className="absolute inset-0 rounded-[18px] bg-surface-2" transition={{ type: 'spring', stiffness: 520, damping: 42 }} />}<Icon size={20} strokeWidth={isActive ? 2 : 1.75} className="relative" /><span className="relative">{label}</span></>)}
+            <NavLink key={to} to={to} {...tab(to)} end={to === '/'} className={({ isActive }) => cx('relative flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-[18px] text-[10px] font-medium transition-colors duration-200', isActive ? 'nav-active text-ink' : 'text-muted')}>
+              {({ isActive }) => (<>{isActive && <motion.span layoutId="tab-pill" className="tab-pill absolute inset-0 rounded-[18px] bg-surface-2" transition={{ type: 'spring', stiffness: 520, damping: 42 }} />}<Icon size={20} strokeWidth={isActive ? 2 : 1.75} className="relative" /><span className="relative">{label}</span></>)}
             </NavLink>
           ))}
         </div>

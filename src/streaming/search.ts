@@ -102,6 +102,35 @@ export async function search(q: string, o: { type: Kind | 'all'; embeddable?: bo
   return page
 }
 
+/**
+ * The words to look for videos like this one. The API no longer offers "related videos", so they are found by title:
+ * with three or more parts ("Name | Full Movie | Actors") the name is left out, so the answer isn't only the same video.
+ */
+export function relatedQuery(title: string, channel = '') {
+  const parts = title.split(/[|•–—:()\[\]{}]| - /)
+    .map((t) => t.replace(/#\S+/g, ' ').replace(/\b(official|video|hd|uhd|4k|1080p|720p)\b/gi, ' ').replace(/[^\p{L}\p{M}\p{N}' ]+/gu, ' ').replace(/\s+/g, ' ').trim())
+    .filter(Boolean)
+  const words = (parts.length >= 3 ? parts.slice(1) : parts).join(' ').split(' ').filter(Boolean).slice(0, 9)
+  return (words.join(' ') || channel).slice(0, 120)
+}
+const RELATED = 'gm-yt-related'
+/** Videos like this one that can play in the app, a page at a time. About 101 quota units for a new page, then reused for a day. */
+export async function relatedVideos(v: { youtubeVideoId: string; title: string; channel?: string }, pageToken = ''): Promise<{ items: Result[]; next?: string }> {
+  const q = relatedQuery(v.title, v.channel)
+  if (!q) return { items: [] }
+  const slot = pageToken ? `${q}|${pageToken}` : q
+  const cache = read<Record<string, { at: number; items: Result[]; next?: string }>>(RELATED, {})
+  const others = (items: Result[]) => items.filter((i) => i.id !== v.youtubeVideoId && i.embeddable !== false)
+  const hit = cache[slot]
+  if (hit && Date.now() - hit.at < TTL) return { items: others(hit.items), next: hit.next }
+  write(COUNT, { day: quotaDay(), n: searchesToday() + 1 })
+  const r = await api<{ nextPageToken?: string; items: { id: { videoId?: string }; snippet: Snippet }[] }>('search', { part: 'snippet', q, type: 'video', videoEmbeddable: 'true', maxResults: '20', ...(pageToken ? { pageToken } : {}) })
+  const items = await details(r.items.filter((i) => i.id.videoId).map((i) => base('video', i.id.videoId!, i.snippet)))
+  const kept = Object.entries(cache).filter(([, c]) => Date.now() - c.at < TTL).slice(-15)
+  write(RELATED, { ...Object.fromEntries(kept), [slot]: { at: Date.now(), items, next: r.nextPageToken } })
+  return { items: others(items), next: r.nextPageToken }
+}
+
 export async function channelInfo(id: string) {
   const r = await api<{ items: { snippet: Snippet; statistics: { subscriberCount?: string; videoCount?: string } }[] }>('channels', { part: 'snippet,statistics', id })
   const c = r.items[0]

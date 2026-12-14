@@ -66,6 +66,7 @@ export const usePA = create<PAState>((set, get) => {
     const key = `${r.kind}:${r.id}`
     if (get().rings.some((x) => x.key === key)) return
     set((s) => ({ rings: [...s.rings, { ...r, key }] }))
+    if (r.kind === 'reminder') bus.emit('reminder.fired', { id: r.id, title: r.title })
     try { useApp.getState().notify({ title: r.kind === 'alarm' ? `⏰ ${r.title}` : r.title, body: r.subtitle, kind: 'warn', to: '/', focus: r.kind === 'alarm' ? 'alarms' : r.kind === 'reminder' ? 'reminders' : 'focus-section' }) } catch { /* store unavailable */ }
   }
 
@@ -83,7 +84,7 @@ export const usePA = create<PAState>((set, get) => {
     async updateNote(id, patch) { const cur = get().notes.find((x) => x.id === id); if (cur) await put('notes', 'notes', { ...cur, ...patch, updatedAt: Date.now() }) },
     deleteNote: (id) => del('notes', id),
 
-    async addTask(t) { const row: Task = { id: newId(), priority: 'normal', deadline: false, done: false, createdAt: Date.now(), ...t, title: t.title.trim() }; await put('tasks', 'tasks', row); return row },
+    async addTask(t) { const row: Task = { id: newId(), priority: 'normal', deadline: false, done: false, createdAt: Date.now(), ...t, title: t.title.trim() }; await put('tasks', 'tasks', row); bus.emit('task.created', { id: row.id, title: row.title, priority: row.priority }); return row },
     async updateTask(id, patch) { const cur = get().tasks.find((x) => x.id === id); if (cur) await put('tasks', 'tasks', { ...cur, ...patch }) },
     async toggleTask(id) {
       const cur = get().tasks.find((x) => x.id === id); if (!cur) return

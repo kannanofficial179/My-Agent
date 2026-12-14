@@ -4,6 +4,8 @@ export interface Scope {
   payload?: unknown
   steps: Record<string, { ok: boolean; message?: string; data?: unknown }>
   clock: { iso: string; hour: number; weekday: number; today: string; tomorrow: string }
+  /** Real app numbers (open tasks, routines left…), read when a step asks for them. */
+  state?: Record<string, number>
 }
 
 export function getPath(obj: unknown, path?: string): unknown {
@@ -26,7 +28,7 @@ export function resolveValue(v: unknown, scope: Scope): unknown {
 }
 
 export function evalCondition(c: NonNullable<WorkflowStep['when']>, scope: Scope): boolean {
-  const left = c.source === 'step' ? getPath(scope.steps[c.ref], c.path ?? 'ok') : c.ref === 'payload' ? getPath(scope.payload, c.path) : getPath(scope.clock, c.path ?? c.ref)
+  const left = c.source === 'state' ? scope.state?.[c.ref] : c.source === 'step' ? getPath(scope.steps[c.ref], c.path ?? 'ok') : c.ref === 'payload' ? getPath(scope.payload, c.path) : getPath(scope.clock, c.path ?? c.ref)
   const right = c.value
   switch (c.op) {
     case 'eq': return left === right

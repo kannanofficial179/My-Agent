@@ -1,8 +1,12 @@
+import { Guard } from '@/privacy/ui/Guard'
+import { PrivacySettings } from '@/privacy/ui/PrivacySettings'
+import { useLock } from '@/privacy/store'
 import { useEffect, type ReactNode } from 'react'
 import { useSearchParams, useNavigate, Link } from 'react-router-dom'
 import { ChevronLeft, Moon, Sun } from 'lucide-react'
 import { PageHeader } from '@/components/ui'
 import { useApp } from '@/store/app'
+import { resolveTheme } from '@/theme/engine'
 import { GameSettings } from '@/components/GameSettings'
 import { PASettings } from '@/components/PASettings'
 import { PluginCenter } from '@/components/PluginCenter'
@@ -28,6 +32,7 @@ import { SECTIONS, type SectionId } from '@/settings/sections'
 
 const PAGES: Record<SectionId, () => ReactNode> = {
   account: () => <><ProfileCard /><AccountCard /></>,
+  privacy: () => <PrivacySettings />,
   appearance: () => <AppearancePage />,
   notifications: () => <NotificationsPage />,
   assistant: () => <><BoboSettings /><AssistantStudio /><ResearchSettings /><PASettings /><AssistantSettings /></>,
@@ -41,11 +46,16 @@ const PAGES: Record<SectionId, () => ReactNode> = {
   about: () => <><UpdateCard /><AboutCard /></>,
 }
 
+/** These can show or export what a locked page holds. */
+const EXPOSES: SectionId[] = ['data', 'memory']
+
 export default function Settings() {
   const [params] = useSearchParams()
   const navigate = useNavigate()
   const open = SECTIONS.find((x) => x.id === params.get('s'))
-  const theme = useApp((s) => s.settings.theme)
+  const theme = resolveTheme(useApp((s) => s.settings.theme))
+  const anyLocks = useLock((s) => s.config.modules.length > 0)
+  const guarded = open && (open.id === 'privacy' || (anyLocks && EXPOSES.includes(open.id)))
   useEffect(() => { window.scrollTo(0, 0) }, [open?.id])
   return (
     <div className="mx-auto max-w-2xl">
@@ -53,7 +63,7 @@ export default function Settings() {
       {!open ? <SettingsHome /> : (
         <div className="space-y-6">
           <Link to="/settings" replace onClick={(e) => { if (((window.history.state as { idx?: number } | null)?.idx ?? 0) > 0) { e.preventDefault(); navigate(-1) } }} className="inline-flex min-h-10 items-center gap-1 text-[14px] font-medium text-accent"><ChevronLeft size={17} />All settings</Link>
-          <div key={open.id} className="space-y-6">{PAGES[open.id]()}</div>
+          <Guard key={open.id} module={guarded ? 'privacy' : undefined}><div className="space-y-6">{PAGES[open.id]()}</div></Guard>
         </div>
       )}
       <SaveIndicator />

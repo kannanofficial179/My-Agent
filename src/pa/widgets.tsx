@@ -1,3 +1,4 @@
+import { useLocked } from '@/privacy/store'
 import { forwardRef, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { AlarmClock, BellRing, CalendarDays, Check, ChevronLeft, ChevronRight, Flag, ListTodo, Plus, StickyNote, Timer, Trash2, Swords, Pencil, SendHorizontal, Pin, Music2 } from 'lucide-react'
@@ -37,6 +38,7 @@ const ACTIONS = [
 
 export function Greeting({ onAction }: { onAction: (a: (typeof ACTIONS)[number]['id']) => void }) {
   const profile = useApp((s) => s.profile)!
+  const hideCounts = useLocked(['tasks'])
   const now = useNow(1000)
   const tasks = usePA((s) => s.tasks), reminders = usePA((s) => s.reminders), alarms = usePA((s) => s.alarms)
   const today = dateKey(now); const t = tasksToday(tasks, today)
@@ -52,7 +54,7 @@ export function Greeting({ onAction }: { onAction: (a: (typeof ACTIONS)[number][
         <p className="text-[13px] text-muted">{now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
         <div className="shrink-0 text-[24px] font-light leading-none tracking-tight tabular-nums sm:text-[34px]" aria-label="Current time">{now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true })}</div>
       </div>
-      <p className="mt-2 text-[13px] text-muted">{msg}</p>
+      {!hideCounts && <p className="mt-2 text-[13px] text-muted">{msg}</p>}
       <div className="hide-scrollbar -mx-1 mt-3 overflow-x-auto px-1 pb-0.5">
         <div className="flex w-max gap-1.5 sm:w-auto sm:flex-wrap" role="group" aria-label="Quick actions">
           {ACTIONS.map((a) => (

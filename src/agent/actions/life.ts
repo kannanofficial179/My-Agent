@@ -5,6 +5,8 @@ import { adherence, bestStreak, dayProgress, dayRoutines, mostMissed, streak } f
 import { useLife } from '@/life/store'
 import type { PersonalRule, Routine } from '@/life/types'
 import { pageContext } from '../page/context'
+import { patchContext } from '../context'
+import { outbox } from '../outbox'
 import { defineAction, fail, ok, type ActionResult } from './types'
 import { matchScore, once } from './util'
 
@@ -211,6 +213,24 @@ export const rescheduleRoutine = defineAction({
   },
   verify: (_p, r) => { const d = r.data as { id: string; start: string }; return L().routines.find((x) => x.id === d.id)?.start === d.start },
 })
+export const askToReschedule = defineAction({
+  name: 'askToReschedule', group: 'life', risk: 'low', description: 'Ask in the chat whether a missed routine should move to a later time. Nothing changes until the answer.',
+  schema: z.object({ id: z.string().optional() }),
+  async run(p) {
+    await ensure(); const now = new Date(); const today = dateKey(now)
+    const missed = dayRoutines(L().routines, L().completions, today, now.getHours() * 60 + now.getMinutes()).filter((i) => i.state === 'missed')
+    const r = p.id ? L().routines.find((x) => x.id === p.id) : missed[0]?.routine
+    if (!r) return ok('No routine has been missed today, so there was nothing to ask.')
+    const later = Math.ceil((now.getHours() * 60 + now.getMinutes() + 120) / 15) * 15
+    const start = later <= 21 * 60 ? `${String(Math.floor(later / 60)).padStart(2, '0')}:${String(later % 60).padStart(2, '0')}` : undefined
+    const text = start
+      ? `“${r.name}” wasn’t completed. Shall I move it to ${fmtClockTime(start)}? That changes its daily time. Reply yes or no.`
+      : `“${r.name}” wasn’t completed today. If you want a new time for it, tell me, like “move ${r.name} to 7 am”.`
+    if (start) await patchContext({ offer: { action: 'rescheduleRoutine', params: { id: r.id, start }, text: `Move ${r.name}` } })
+    outbox.post({ text })
+    return ok(text, { data: { id: r.id } })
+  },
+})
 export const getRoutineHistory = defineAction({
   name: 'getRoutineHistory', group: 'life', risk: 'low', description: 'Which routines were completed, skipped or missed over the last days.',
   schema: z.object({ days: z.number().int().min(1).max(60).default(7) }),
@@ -223,4 +243,4 @@ export const getRoutineHistory = defineAction({
   },
 })
 
-export const LIFE_ACTIONS = [createRule, updateRule, deleteRule, getRules, completeRule, pauseRule, getRuleHistory, createRoutine, updateRoutine, deleteRoutine, getDailyRoutines, completeRoutine, skipRoutine, rescheduleRoutine, getRoutineHistory]
+export const LIFE_ACTIONS = [askToReschedule, createRule, updateRule, deleteRule, getRules, completeRule, pauseRule, getRuleHistory, createRoutine, updateRoutine, deleteRoutine, getDailyRoutines, completeRoutine, skipRoutine, rescheduleRoutine, getRoutineHistory]

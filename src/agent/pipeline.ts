@@ -1,3 +1,5 @@
+import { modulesForAction, moduleLabel } from '@/privacy/modules'
+import { lockedOf } from '@/privacy/store'
 import { ACTIONS } from './actions/registry'
 import type { Outcome } from './actions/types'
 import { logAction } from './storage'
@@ -22,6 +24,11 @@ export async function runAction(name: string, rawParams: unknown, opts: RunOptio
   if (source !== 'workflow') {
     const gate = assistantMayUse(def.group)
     if (!gate.ok) return { status: 'failed', message: `${gate.who} isn’t allowed to use ${gate.need}. Switch to Bobo, or turn it on for ${gate.who} in Settings → Assistant → My assistants.` }
+  }
+
+  if (source !== 'workflow') {
+    const locked = lockedOf(modulesForAction(name))
+    if (locked.length) return { status: 'failed', message: `${moduleLabel(locked[0])} is locked. Open it and unlock it first.` }
   }
 
   const parsed = def.schema.safeParse(rawParams ?? {})

@@ -57,6 +57,8 @@ export interface AgentContext {
   lastReply?: string
   /** The automation(s) made or changed just now, for "change it to 7" / "also light mode". */
   lastSchedule?: { ids: string[]; at: number }
+  /** The automation draft being built in the chat, for "change the time", "add one more step", "start it". */
+  wfDraft?: { id: string; at: number }
   /** A recurring request waiting for "AM or PM?". */
   pendingSchedule?: { text: string; hour: number }
 }

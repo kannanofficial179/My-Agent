@@ -4,7 +4,7 @@ import { useApp } from '@/store/app'
 import { SaveKey } from '@/components/SaveKey'
 import { Action, Actions, Confirm, Input, NavRow, Section, Select, Status, Toggle, fieldClass } from '@/settings/kit'
 import { saveSettings } from '@/settings/save'
-import { testProvider } from '../llm'
+import { providerHealth, testProvider } from '../llm'
 import { getApiKey, setApiKey } from '../online'
 import { sttSupported, ttsSupported } from '../voice'
 import { useChat } from './chatStore'
@@ -43,6 +43,7 @@ export function AssistantSettings() {
               <div className="flex flex-wrap items-center gap-3">
                 <Action busyLabel="Testing…" onRun={async () => { setTest(null); setTest(await testProvider()) }}>Test connection</Action>
                 {test && <span role="status"><Status tone={test.ok ? 'good' : 'bad'}>{test.message}</Status></span>}
+                {!test && providerHealth() && <Status tone={providerHealth()!.ok ? 'good' : 'bad'}>{`Last request ${providerHealth()!.ok ? 'worked' : 'failed'} at ${new Date(providerHealth()!.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`}</Status>}
               </div>
             </div>
             <Toggle label="Let the provider see my notes and tasks" desc="Even when on, nothing is sent unless you ask a question that needs it." checked={s.agentShareData} onChange={(agentShareData) => void saveSettings({ agentShareData })} />

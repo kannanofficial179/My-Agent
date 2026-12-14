@@ -1,3 +1,4 @@
+import { veil } from '@/privacy/notices'
 import { sysNotify } from '@/lib/sysNotify'
 import { create } from 'zustand'
 import {
@@ -7,6 +8,7 @@ import {
 import { DEFAULT_SETTINGS, type Profile, type Settings } from '@/db/types'
 import { ACHIEVEMENTS, advanceStreak, earnedAchievements, levelFromXp, type AchievementContext } from '@/lib/progress'
 import { configureSound } from '@/lib/sound'
+import { applyAppearance, watchSystemTheme } from '@/theme/engine'
 import { LESSONS } from '@/data/lessons'
 
 export interface Notice { id: number; /** Seen in the notifications list. Unread ones are counted on the bell. */ read?: boolean; title: string; body?: string; kind: 'info' | 'success' | 'gold' | 'warn'; at: number; /** Page opened when the notification is tapped. */ to?: string; /** data-testid of the section to scroll to on that page. */ focus?: string; /** Opens the assistant chat instead of a page. */ assistant?: boolean }
@@ -42,10 +44,10 @@ let nid = Math.max(0, ...loadNotices().map((n) => n.id)) + 1
 const LS_KEY = 'gm-prefs'
 
 function applyTheme(s: Settings) {
-  document.documentElement.dataset.theme = s.theme
+  applyAppearance(s.theme, s.personal, s.reducedMotion)
   document.documentElement.classList.toggle('reduce-motion', s.reducedMotion)
   configureSound(s.sound, s.volume)
-  try { localStorage.setItem(LS_KEY, JSON.stringify({ theme: s.theme, sound: s.sound, reducedMotion: s.reducedMotion })) } catch { /* storage unavailable */ }
+  try { localStorage.setItem(LS_KEY, JSON.stringify({ theme: s.theme, personal: s.personal, sound: s.sound, reducedMotion: s.reducedMotion })) } catch { /* storage unavailable */ }
 }
 
 /** Apply cached theme before React paints (avoids a flash). */
@@ -54,7 +56,7 @@ export function applyCachedTheme() {
     const raw = localStorage.getItem(LS_KEY)
     if (raw) {
       const p = JSON.parse(raw)
-      if (p.theme) document.documentElement.dataset.theme = p.theme
+      if (p.theme) applyAppearance(p.theme, p.personal)
       if (p.reducedMotion) document.documentElement.classList.add('reduce-motion')
     }
   } catch { /* ignore */ }
@@ -189,7 +191,8 @@ export const useApp = create<AppState>((set, get) => ({
     const note: Notice = { ...n, id: nid++, at: Date.now() }
     set((s) => ({ notices: [note, ...s.notices].slice(0, KEEP), toasts: [...s.toasts, note].slice(-2) })); saveNotices(get().notices)
     setTimeout(() => get().dismissToast(note.id), 4500)
-    void sysNotify(n.title, n.body, n.to)
+    const shown = veil(n)
+    void sysNotify(shown.title, shown.body, n.to)
   },
   dismissToast(id) { set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })) },
   clearNotices() { set({ notices: [] }); saveNotices([]) },
@@ -197,3 +200,5 @@ export const useApp = create<AppState>((set, get) => ({
   markAllNoticesRead() { set((s) => ({ notices: s.notices.map((n) => ({ ...n, read: true })) })); saveNotices(get().notices) },
   removeNotice(id) { set((s) => ({ notices: s.notices.filter((n) => n.id !== id) })); saveNotices(get().notices) },
 }))
+
+watchSystemTheme(() => { const s = useApp.getState().settings; if (s.theme === 'system') applyAppearance(s.theme, s.personal, s.reducedMotion) })

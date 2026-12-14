@@ -105,6 +105,36 @@ export const completeTask = defineAction({
   verify: (_p, r) => !!pa().tasks.find((t) => t.id === (r.data as { id: string }).id)?.done,
 })
 
+export const deleteTask = defineAction({
+  name: 'deleteTask', group: 'personal', risk: 'high', description: 'Permanently delete one task (asks for confirmation).',
+  schema: z.object({ id: z.string().optional(), query: z.string().optional() }),
+  confirmText: (p) => { const t = p.id ? pa().tasks.find((x) => x.id === p.id) : pickBest(pa().tasks, (x) => x.title, p.query ?? '').best; return t ? `Delete the task “${cut(t.title)}” permanently?` : 'Delete this task permanently?' },
+  async run(p) {
+    const t = p.id ? pa().tasks.find((x) => x.id === p.id) : pickBest(pa().tasks, (x) => x.title, p.query ?? '').best
+    if (!t) return fail('I could not find a single matching task to delete.')
+    await pa().deleteTask(t.id)
+    return ok(`Deleted “${cut(t.title)}”.`, { data: { id: t.id } })
+  },
+  verify: (_p, r) => !pa().tasks.some((t) => t.id === (r.data as { id: string }).id),
+})
+
+export const remindBeforeTaskDue = defineAction({
+  name: 'remindBeforeTaskDue', group: 'personal', risk: 'normal', description: 'Create a reminder some minutes before a task’s deadline.',
+  schema: z.object({ taskId: z.string().min(1), leadMinutes: z.number().int().min(1).max(10080).default(60), idempotencyKey: z.string().optional() }),
+  async run(p) {
+    if (!pa().loaded) await pa().load()
+    const t = pa().tasks.find((x) => x.id === p.taskId)
+    if (!t) return fail('That task no longer exists.')
+    if (!t.due) return ok(`“${cut(t.title)}” has no deadline, so no reminder was set.`, { data: { id: '' } })
+    const deadline = new Date(`${t.due}T${t.dueTime ?? '18:00'}:00`).getTime()
+    if (deadline <= Date.now()) return ok(`The deadline of “${cut(t.title)}” has already passed, so no reminder was set.`, { data: { id: '' } })
+    const at = Math.max(Date.now() + 60000, deadline - p.leadMinutes * 60000)
+    const { id } = await once(p.idempotencyKey, (i) => pa().reminders.some((r) => r.id === i), () => pa().addReminder({ title: `Due soon: ${t.title}`, at, repeat: 'none' }))
+    return ok(`Reminder for “${cut(t.title)}” set for ${fmtWhen(new Date(at), new Date())}.`, { data: { id }, card: { kind: 'reminder', title: t.title, lines: [fmtWhen(new Date(at), new Date())], link: '/', tone: 'ok' } })
+  },
+  verify: (_p, r) => { const { id } = r.data as { id: string }; return !id || pa().reminders.some((x) => x.id === id) },
+})
+
 export const searchTasks = defineAction({
   name: 'searchTasks', group: 'personal', risk: 'low', description: 'List tasks: pending, today, done or all (optionally matching text).',
   schema: z.object({ filter: z.enum(['pending', 'today', 'done', 'all']).default('pending'), query: z.string().optional() }),
@@ -204,4 +234,4 @@ export const listReminders = defineAction({
   },
 })
 
-export const PERSONAL_ACTIONS = [listReminders, createNote, updateNote, searchNotes, deleteNote, deleteAllNotes, createTask, updateTask, completeTask, searchTasks, createReminder, snoozeReminder, scheduleAlarm, createCalendarEvent, startFocusSession, stopFocusSession]
+export const PERSONAL_ACTIONS = [deleteTask, remindBeforeTaskDue, listReminders, createNote, updateNote, searchNotes, deleteNote, deleteAllNotes, createTask, updateTask, completeTask, searchTasks, createReminder, snoozeReminder, scheduleAlarm, createCalendarEvent, startFocusSession, stopFocusSession]

@@ -1,3 +1,4 @@
+import { usageOf, usageOver } from '@/lib/apiUsage'
 import { z } from 'zod'
 import { getDaily, listDaily, listGames, dayKey } from '@/db/db'
 import { listRuns as listGameRuns, listStats } from '@/db/games'
@@ -6,6 +7,7 @@ import { dateKey, fmtClockTime, productivitySummary, tasksToday, upcomingReminde
 import { weekMinutes } from '@/lib/stats'
 import { GAMES, gameById } from '@/games/registry'
 import { PAGES } from '../nlp/intents'
+import { resolveTheme } from '@/theme/engine'
 import { useApp } from '@/store/app'
 import { clearAllConversations, clearContextRows } from '../storage'
 import { currentPath, go } from '../nav'
@@ -112,7 +114,7 @@ export const changeTheme = defineAction({
   name: 'changeTheme', group: 'application', risk: 'low', description: 'Switch between light and dark mode.',
   schema: z.object({ theme: z.enum(['dark', 'light', 'toggle']) }),
   async run(p) {
-    const cur = useApp.getState().settings.theme; const next = p.theme === 'toggle' ? (cur === 'dark' ? 'light' : 'dark') : p.theme
+    const cur = resolveTheme(useApp.getState().settings.theme); const next = p.theme === 'toggle' ? (cur === 'dark' ? 'light' : 'dark') : p.theme
     await useApp.getState().patchSettings({ theme: next })
     return ok(`Switched to ${next} mode.`, { data: { theme: next } })
   },
@@ -122,7 +124,7 @@ export const changeTheme = defineAction({
 const SAFE_SETTINGS = {
   sound: z.boolean(), gameSound: z.boolean(), hints: z.boolean(), timed: z.boolean(), autoSave: z.boolean(), animations: z.boolean(), reducedMotion: z.boolean(), alarmSound: z.boolean(),
   showCoordinates: z.boolean(), showLegalMoves: z.boolean(), confirmResign: z.boolean(), agentSpeak: z.boolean(),
-  defaultLevel: z.number().int().min(1).max(8), dailyGoalMinutes: z.number().int().min(5).max(240), focusMinutes: z.number().int().min(5).max(120), gameDifficulty: z.enum(['easy', 'medium', 'hard']), theme: z.enum(['dark', 'light']),
+  defaultLevel: z.number().int().min(1).max(8), dailyGoalMinutes: z.number().int().min(5).max(240), focusMinutes: z.number().int().min(5).max(120), gameDifficulty: z.enum(['easy', 'medium', 'hard']), theme: z.enum(['dark', 'light', 'system']),
 } as const
 export const updateSettings = defineAction({
   name: 'updateSettings', group: 'application', risk: 'normal', description: 'Change a safe app setting (a fixed allow-list; no data, privacy or credential settings).',
@@ -161,4 +163,19 @@ export const postAssistantMessage = defineAction({
   async run(p) { outbox.post({ text: p.text }); return ok(p.text) },
 })
 
-export const APP_ACTIONS = [getDailyProgress, getWeeklyProgress, getGameStatistics, getTrainingHistory, showDailySummary, showWeeklyReport, summarizeCompletedTasks, navigateTo, getCurrentPage, changeTheme, updateSettings, searchApplication, clearAssistantHistory, postAssistantMessage]
+export const getApiUsageReport = defineAction({
+  name: 'getApiUsageReport', group: 'application', risk: 'low', description: 'Report the API calls this device made to outside services, and what is left of today’s allowance.',
+  schema: z.object({ days: z.number().int().min(1).max(31).default(7) }),
+  async run(p) {
+    const { since, rows } = usageOver(p.days)
+    if (!since) return ok('API usage: no calls have been counted on this device in that time.', { data: { calls: 0 } })
+    const lines = rows.map(({ service: s, total: t }) => {
+      const today = usageOf(s)
+      const left = s.limit ? ` Today: ${Math.max(0, s.limit - today.used).toLocaleString()} of ${s.limit.toLocaleString()} ${s.unit} left.` : today.left !== undefined && today.of ? ` Provider reports ${today.left.toLocaleString()} of ${today.of.toLocaleString()} left.` : ''
+      return `${s.name}: ${t.calls} call${t.calls === 1 ? '' : 's'}${t.failed ? `, ${t.failed} failed` : ''}${t.tokens ? `, ${t.tokens.toLocaleString()} tokens` : ''}.${left}${today.limited ? ' Limit reached for now.' : ''}`
+    })
+    return ok(`API usage, last ${p.days} day${p.days === 1 ? '' : 's'} (counted on this device since ${since}):\n${lines.join('\n')}`.slice(0, 2000), { data: { calls: rows.reduce((n, r) => n + r.total.calls, 0) } })
+  },
+})
+
+export const APP_ACTIONS = [getApiUsageReport, getDailyProgress, getWeeklyProgress, getGameStatistics, getTrainingHistory, showDailySummary, showWeeklyReport, summarizeCompletedTasks, navigateTo, getCurrentPage, changeTheme, updateSettings, searchApplication, clearAssistantHistory, postAssistantMessage]

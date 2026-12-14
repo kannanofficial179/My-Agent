@@ -33,7 +33,8 @@ export function readClock(text: string, part?: Part): { time?: string; ambiguous
 
 export function readActions(text: string): SchedAction[] {
   const t = clean(text); const out: SchedAction[] = []
-  const rem = /\bremind me (?:about|to|of) (.+?)(?=$|,| and )/.exec(t)
+  // the reminder keeps its whole list ("wake up, drink water and exercise") unless another command starts
+  const rem = /\bremind me (?:about|to|of) (.+?)(?=$|(?:,| and)(?: and)? (?:show|switch|turn|set|tell|give|read|list|change|dark|light)\b)/.exec(t)
   const rest = rem ? t.replace(rem[0], ' ') : t
   if (/\b(mode|theme)\b/.test(rest)) for (const th of new Set([...rest.matchAll(/\b(dark|light)\b/g)].map((x) => x[1] as 'dark' | 'light'))) out.push({ kind: 'theme', theme: th })
   if (/\b(tasks?|work list|to-?do|agenda|my day|daily summary|schedule list)\b/.test(rest) && /\b(show|kaatu|kaattu|kaanbi|list|summary|summari[sz]e|tell|read|display|sollu|give)\b/.test(rest)) out.push({ kind: 'summary' })
@@ -54,7 +55,8 @@ export function parseSchedule(textIn: string): Parsed | null {
   if (!REPEAT.test(t) && !themeAtTime) return null
   if (/\b(cancel|delete|remove|venam|vendam|disable)\b/.test(t)) return null
   const actions = readActions(t)
-  if (/\b(every|each) month\b|\bmonthly\b|\bof every month\b/.test(t) && actions.length) return { unsupported: 'Monthly schedules aren’t supported yet. I can do daily, weekdays, weekends or particular weekdays.' }
+  // monthly schedules are read by the workflow language (nl.ts)
+  if (/\b(every|each) month\b|\bmonthly\b|\bof every month\b/.test(t)) return null
   // "every morning at 6 … and every evening at 6 …" is two schedules
   const parts = t.split(/\s*(?:,|\band\b)\s*(?=(?:every|daily|each)\b)/)
   const slots: Slot[] = parts.map((s) => {

@@ -1,3 +1,5 @@
+import { modulesForMessage, moduleLabel } from '@/privacy/modules'
+import { lockedOf } from '@/privacy/store'
 import type { ChatCard } from '@/db/types'
 import { useApp } from '@/store/app'
 import { getChessBridge } from './bridges'
@@ -20,6 +22,8 @@ import { thanglishFlow, thanglishTitle } from './thanglishFlow'
 import { musicFlow } from './musicFlow'
 import { pluginFlow, route as pluginRoute } from './pluginFlow'
 import { followFlow } from './followFlow'
+import { automationFlow, reviseConfirm } from './workflow/flow'
+import { parseWorkflow } from './workflow/nl'
 import { followUp, recordOutcome } from './followUp'
 import { personalFlow } from './personalMemory'
 import { auditFlow } from './auditFlow'
@@ -63,7 +67,7 @@ async function remember(action: string, o: Outcome) {
   const title = o.result.card?.title ?? ''
   if (!d?.id) return
   if (action === 'createWorkflow') await patchContext({ lastSchedule: { ids: [d.id], at: Date.now() } })
-  else if (/^(create|update)/.test(action)) await patchContext({ lastSchedule: undefined })   // "change it" now means the newer thing
+  else if (/^(create|update)/.test(action)) await patchContext({ lastSchedule: undefined, wfDraft: undefined })   // "change it" now means the newer thing
   if (action === 'createReminder') await patchContext({ lastReminder: { id: d.id, title } })
   else if (action === 'createTask' || action === 'completeTask' || action === 'updateTask') await patchContext({ lastTask: { id: d.id, title } })
   else if (action === 'createNote' || action === 'updateNote') await patchContext({ lastNote: { id: d.id, title } })
@@ -280,6 +284,8 @@ function smallTalkReply(talk: string | undefined, now: Date): Reply {
 
 // ---------------------------------------------------------------- main entry
 export async function handleMessage(textIn: string, opts: HandleOptions = {}): Promise<Reply> {
+  const locked = lockedOf(modulesForMessage(textIn))
+  if (locked.length) return { text: `${moduleLabel(locked[0])} is locked. Open it and unlock it first.`, source: 'local', ok: false }
   const reply = await understand(textIn, opts)
   if (reply.ok && !opts.single && reply.text) await patchContext({ lastReply: redact(reply.text).slice(0, 2000) })
   return reply
@@ -309,6 +315,7 @@ async function understand(textIn: string, opts: HandleOptions): Promise<Reply> {
     const c = ctx.confirm
     if (rec.intent === 'yes') { await patchContext({ confirm: undefined }); return exec(c.action, c.params, { confirmed: true, source }) }
     await patchContext({ confirm: undefined })
+    { const r = await reviseConfirm(c, text, now, exec, source); if (r) return r }
     if (rec.intent === 'no') return say('Okay — I did not do that.')
   }
   // 2. pending offer ("Turn on web search?")
@@ -323,6 +330,12 @@ async function understand(textIn: string, opts: HandleOptions): Promise<Reply> {
     await patchContext({ offer: undefined })
     if (rec.intent === 'no' && o.otherwise) return exec(o.otherwise.action, o.otherwise.params, { source })
     if (rec.intent === 'no') return say(o.action === 'enableWebSearch' ? 'No problem — I will stay offline.' : 'Okay — I did not do that.')
+  }
+  // automations: commands, draft follow-ups, and goals that start with "when / if / after / every time"
+  if (ctx.frame?.asking !== 'title') {
+    let r = await automationFlow(text, now, source, exec)
+    if (!r && preprocessor && /^(?:when(?:ever)?|if i|after i|once i|each time|every time)\b/i.test(text) && ['ready', 'ask'].includes(parseWorkflow(text, now).status)) r = await preprocessor(text, now, { source })
+    if (r) { if (ctx.frame || ctx.pickSong) await patchContext({ frame: undefined, pickSong: undefined }); return r }
   }
   // "optimize now", "fix the first one": the app audit and its checklist
   if (ctx.frame?.asking !== 'title' && !ctx.guidanceAsk) { const r = await auditFlow(text); if (r) { if (ctx.frame || ctx.pickSong) await patchContext({ frame: undefined, pickSong: undefined }); return r } }
