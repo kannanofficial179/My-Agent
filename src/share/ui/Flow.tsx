@@ -7,6 +7,8 @@ import { QrCard, Scanner } from './Qr'
 import { Review } from './Review'
 import { Picker } from './Picker'
 import { acceptReply, answerIncoming, cancelTransfer, clearError, confirmCode, connectPending, finishReview, joinAny, joinByCode, linkFor, pauseTransfer, reset, sendStaged, shareMore, stage, startReceive, startSend, useShare, codeFromText } from '../manager'
+import { Link } from 'react-router-dom'
+import { networkSteps } from '../netHelp'
 import { block, deviceKind, useShareSettings } from '../settings'
 import { cleanCode, prettyCode, CODE_LEN, guessLock, signalingStatus } from '../signaling'
 import { nfcSupport, readTag, writeTag, NfcError } from '../nfc'
@@ -32,6 +34,13 @@ function CodeEntry({ label, onSubmit, hint }: { label: string; onSubmit: (text: 
       {err && <p role="alert" className="text-[13px] text-bad">{err}</p>}
     </div>
   )
+}
+
+function NetHelp({ same, onRetry }: { same: boolean; onRetry: () => void }) {
+  const h = networkSteps(same)
+  return <div className="mx-auto mt-3 max-w-sm rounded-2xl bg-surface-2/70 p-3 text-left"><p className="text-[13.5px] font-semibold">{h.headline}</p>
+    <ul className="mt-1.5 space-y-2">{h.steps.map((st, i) => <li key={i} className="text-[13px] text-ink-2">{st.text}{st.action === 'retry' && <button onClick={onRetry} className="ml-1.5 font-semibold text-accent underline">Try again</button>}{st.action && st.action !== 'retry' && <Link to={`/settings?s=share`} className="ml-1.5 font-semibold text-accent underline">{st.action === 'rename' ? 'Rename' : 'Open settings'}</Link>}</li>)}</ul>
+    <p className="m-meta mt-2">Bluetooth can’t be used: browsers can’t send files over Bluetooth, and a web app can’t turn Wi-Fi or Bluetooth on for you.</p></div>
 }
 
 /** Average speed since the transfer began, measured from real bytes and time. */
@@ -198,6 +207,7 @@ export function Flow({ onHome }: { onHome: () => void }) {
 
         {s.phase === 'failed' && s.error && (
           <Panel className="text-center" ><div role="alert"><h3 className="text-[19px] font-semibold tracking-tight">That didn’t work</h3><p className="m-meta mx-auto mt-1 max-w-xs">{s.error.message}</p>
+            {s.error.code === 'connection-lost' && s.link === 'failed' && <NetHelp same={!!s.peer && s.peer.name === me} onRetry={again} />}
             <div className="mt-4 flex justify-center gap-2">{s.error.retryable && <Button variant="primary" icon={<RefreshCw size={14} />} onClick={again}>Try again</Button>}<Button variant="ghost" onClick={() => { reset(); onHome() }}>Close</Button></div></div></Panel>
         )}
         {['show-code', 'joining', 'found', 'show-reply', 'ready'].includes(s.phase) && <div className="text-center"><Button size="sm" variant="ghost" onClick={() => { reset(); onHome() }}>Stop sharing</Button></div>}

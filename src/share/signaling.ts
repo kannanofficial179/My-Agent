@@ -17,7 +17,7 @@ const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'          // no 0/O/1/I: easy
 export const CODE_LEN = 8
 export const newRoomCode = () => { const b = crypto.getRandomValues(new Uint8Array(CODE_LEN)); return [...b].map((x) => ALPHABET[x % 32]).join('') }
 export const prettyCode = (c: string) => `${c.slice(0, 4)}-${c.slice(4)}`
-export const cleanCode = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1').slice(0, CODE_LEN)
+export const cleanCode = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, CODE_LEN)
 export const validCode = (c: string) => c.length === CODE_LEN && [...c].every((x) => ALPHABET.includes(x))
 
 // ----- guess limiter: five wrong codes locks entering codes on this device for five minutes

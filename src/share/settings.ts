@@ -12,8 +12,9 @@ export interface ShareSettings {
 }
 const KEY = 'gm-share-settings'
 const defaultName = () => { const ua = typeof navigator !== 'undefined' ? navigator.userAgent : ''; return /iPhone/.test(ua) ? 'My iPhone' : /iPad/.test(ua) ? 'My iPad' : /Android/.test(ua) ? 'My Android phone' : /Mac/.test(ua) ? 'My Mac' : /Windows/.test(ua) ? 'My PC' : 'My device' }
+const withTag = (n: string) => `${n} · ${Math.random().toString(36).slice(2, 5).toUpperCase()}`
 function load(): ShareSettings {
-  const base: ShareSettings = { enabled: true, deviceId: randomId(12), deviceName: defaultName(), visibility: 'approved', allowIncoming: true, autoAcceptTrusted: false, trusted: [], blocked: [], maxMB: 100, inviteMinutes: 5, ice: DEFAULT_ICE }
+  const base: ShareSettings = { enabled: true, deviceId: randomId(12), deviceName: withTag(defaultName()), visibility: 'approved', allowIncoming: true, autoAcceptTrusted: false, trusted: [], blocked: [], maxMB: 100, inviteMinutes: 5, ice: DEFAULT_ICE }
   try { const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<ShareSettings> | null; if (raw) return { ...base, ...raw, ice: { ...DEFAULT_ICE, ...raw.ice } } } catch { /* start fresh */ }
   try { localStorage.setItem(KEY, JSON.stringify(base)) } catch { /* private mode */ }
   return base

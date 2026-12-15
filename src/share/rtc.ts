@@ -2,7 +2,7 @@ import type { Invite } from './pairing'
 
 /** WebRTC underneath: STUN for finding a route, optional TURN (the user's own server) when two networks can't reach each other. */
 export interface IceConfig { stun: string[]; turn?: { url: string; username: string; credential: string } }
-export const DEFAULT_ICE: IceConfig = { stun: ['stun:stun.l.google.com:19302'] }
+export const DEFAULT_ICE: IceConfig = { stun: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }
 export const toIceServers = (c: IceConfig): RTCIceServer[] => [...c.stun.filter(Boolean).map((urls) => ({ urls })), ...(c.turn?.url ? [{ urls: c.turn.url, username: c.turn.username, credential: c.turn.credential }] : [])]
 
 export type LinkState = 'new' | 'connecting' | 'connected' | 'unstable' | 'failed' | 'closed'
