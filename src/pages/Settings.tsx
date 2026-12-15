@@ -27,6 +27,7 @@ import { PlayPage } from '@/settings/PlayPage'
 import { DataPage } from '@/settings/DataPage'
 import { SettingsHome } from '@/settings/SettingsHome'
 import { SaveIndicator } from '@/settings/kit'
+import { ShareSettings } from '@/share/ui/ShareSettings'
 import { saveSettings } from '@/settings/save'
 import { SECTIONS, type SectionId } from '@/settings/sections'
 
@@ -38,6 +39,7 @@ const PAGES: Record<SectionId, () => ReactNode> = {
   assistant: () => <><BoboSettings /><AssistantStudio /><ResearchSettings /><PASettings /><AssistantSettings /></>,
   memory: () => <MemorySettings />,
   modules: () => <StreamingSettings />,
+  share: () => <ShareSettings />,
   plugins: () => <PluginCenter />,
   games: () => <GameSettings />,
   play: () => <PlayPage />,

@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
+
+import { fromTasks } from '@/share/serialize'
+import { ShareIcon } from '@/share/ui/ShareButton'
 import { useSearchParams } from 'react-router-dom'
 import { Check, Flag, ListTodo, Pencil, Plus, Search, Trash2 } from 'lucide-react'
 import { Badge, Button, Card, Empty, Modal, PageHeader, Segmented, cx } from '@/components/ui'
@@ -52,6 +55,7 @@ export default function Tasks() {
                 </div>
               </div>
               <button className="grid h-8 w-8 place-items-center rounded-full text-muted hover:bg-surface-2 hover:text-ink" aria-label={`Edit ${t.title}`} onClick={() => setEditing(t)}><Pencil size={15} /></button>
+              <ShareIcon build={() => fromTasks([t])} label={`Share ${t.title}`} />
               <button className="grid h-8 w-8 place-items-center rounded-full text-muted hover:bg-surface-2 hover:text-bad" aria-label={`Delete ${t.title}`} onClick={() => void usePA.getState().deleteTask(t.id)}><Trash2 size={15} /></button>
             </li>
           ))}

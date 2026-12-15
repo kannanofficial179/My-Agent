@@ -3,6 +3,7 @@ import type { Reply } from './dialogue'
 import { usePlayer } from '@/music/player'
 import { getDj } from '@/music/dj'
 import { useRadio } from '@/music/discover'
+import { musicSearchFlow } from './musicSearchFlow'
 import { parseRequest, type Request } from '@/music/request'
 import { trackLanguage } from '@/music/mood'
 import { type Mode } from '@/music/mood'
@@ -33,6 +34,7 @@ const LEAD: Record<Mode, string> = {
 
 /** Runs a DJ / queue / sleep-timer request through the real registered actions. The reply only claims what the action verified. */
 export async function musicFlow(text: string, source: 'chat' | 'voice', exec: Exec): Promise<Reply | null> {
+  const found = await musicSearchFlow(text, source, exec); if (found) return found
   const r = parseRequest(text)
   if (r) { const out = await runRequest(r, source, exec); if (out) return out }
   const c = parseDj(text); if (!c) return null

@@ -12,6 +12,8 @@ import { buildQueue, classifyMood, trackLanguage, LANGS, MODE_LIST, type Lang, t
 import * as radio from '@/music/discover'
 import { setDj } from '@/music/dj'
 import { useApp } from '@/store/app'
+import { searchLibrary } from '@/music/universalSearch'
+import { useSearch, type Shown } from '@/music/searchState'
 import { patchContext } from '../context'
 import { defineAction, fail, ok } from './types'
 import { cut } from './util'
@@ -139,8 +141,23 @@ export const getNowPlaying = defineAction({
   async run() { const c = now().current(); return c ? ok(`${now().status === 'playing' ? 'Playing' : 'Paused'}: ${line(c)}.`, { data: { id: c.id } }) : ok('Nothing is playing right now.') },
 })
 export const searchMusic = defineAction({
-  name: 'searchMusic', group: 'music', risk: 'low', description: 'Search your music library.', schema: z.object({ query: z.string().min(1) }),
-  async run(p) { const t = lib.searchTracks(await lib.listTracks(), p.query).slice(0, 8); return ok(t.length ? `Found ${t.length} track${t.length === 1 ? '' : 's'} for “${p.query}”.` : `Nothing in your library matches “${p.query}”.`, { data: { ids: t.map((x) => x.id) }, card: t.length ? card('Music', t.map(line)) : undefined }) },
+  name: 'searchMusic', group: 'music', risk: 'low', description: 'Search all of your music: songs, singers, composers, albums, film soundtracks, playlists, moods and languages.', schema: z.object({ query: z.string().min(1) }),
+  async run(p) {
+    const [tracks, playlists] = await Promise.all([lib.listTracks(), lib.listPlaylists()])
+    const r = searchLibrary(p.query, tracks, playlists)
+    const items: Shown['items'] = r.songs.length ? r.songs.slice(0, 6).map((hit) => ({ type: 'song' as const, hit }))
+      : [...r.soundtracks, ...r.playlists].slice(0, 6).map((playlist) => ({ type: 'playlist' as const, playlist }))
+    useSearch.getState().setQuery(p.query); useSearch.getState().setShown({ at: Date.now(), query: p.query, items })
+    if (!r.total) return ok(`Nothing in your music matches “${p.query}”. I haven’t guessed any songs.`, { data: { ids: [] } })
+    const lines: string[] = []
+    const who = r.artists[0]
+    if (who) lines.push(`${who.name} — ${who.roles.map((x) => (x === 'singer' ? 'singer' : 'composer')).join(' & ') || 'artist'}, ${who.songs.length} song${who.songs.length === 1 ? '' : 's'} saved`)
+    items.forEach((it, i) => lines.push(`${i + 1}. ${it.type === 'song' ? line(it.hit.track!) : it.type === 'playlist' ? `${it.playlist.name}${it.playlist.kind === 'movie' ? ' (soundtrack)' : ''}` : it.name}`))
+    if (!items.length && r.albums.length) lines.push(...r.albums.slice(0, 4).map((a) => `Album: ${a.name}`))
+    if (r.more.length) lines.push(`${r.more.length} more named on soundtracks but not playable yet`)
+    const parts = [r.songs.length && `${r.songs.length} song${r.songs.length === 1 ? '' : 's'}`, r.artists.length && `${r.artists.length} artist${r.artists.length === 1 ? '' : 's'}`, (r.soundtracks.length + r.albums.length) && `${r.soundtracks.length + r.albums.length} album/soundtrack${r.soundtracks.length + r.albums.length === 1 ? '' : 's'}`, r.playlists.length && `${r.playlists.length} playlist${r.playlists.length === 1 ? '' : 's'}`].filter(Boolean).join(', ')
+    return ok(`For “${p.query}” I found ${parts || 'metadata only'}. Say “play the second one” to play from the list.`, { data: { ids: r.songs.slice(0, 6).map((x) => x.id) }, card: card('Music', lines) })
+  },
 })
 export const favouriteCurrentTrack = defineAction({
   name: 'favouriteCurrentTrack', group: 'music', risk: 'normal', description: 'Add the track that is playing (or one found by name) to your favourites.', schema: z.object({ query: z.string().optional(), value: z.boolean().default(true) }),

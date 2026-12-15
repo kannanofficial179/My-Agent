@@ -10,6 +10,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import {
   LayoutDashboard, StickyNote, Swords, Users, Puzzle, Library, GraduationCap, Bot, History, ListTodo, Timer, Activity, Dices,
   Settings as Cog, Music as MusicIcon, WifiOff, X, Crown, Flame, Zap,
+  Share2,
 } from 'lucide-react'
 import { Notifications } from '@/components/Notifications'
 import { useApp } from '@/store/app'
@@ -90,7 +91,7 @@ function Sidebar() {
       {PRIMARY.map((n) => link(n.to, n.label, n.icon))}
       <div className="mb-1 mt-4 px-3 text-[11px] font-medium text-muted/80">Chess</div>
       {CHESS.map((n) => link(n.to, n.label, n.icon, true))}
-      <div className="mt-3">{link('/workflows', 'Automations', Zap)}{link('/notes', 'Notes', StickyNote)}{link('/settings', 'Settings', Cog)}</div>
+      <div className="mt-3">{link('/workflows', 'Automations', Zap)}{link('/notes', 'Notes', StickyNote)}{link('/share', 'Share', Share2)}{link('/settings', 'Settings', Cog)}</div>
     </nav>
   )
 }

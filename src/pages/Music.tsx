@@ -1,7 +1,10 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { useShareAction } from '@/share/ui/ShareButton'
+import { fromMusic } from '@/share/serialize'
+import { Share2 } from 'lucide-react'
 import { RefreshCw, Crop, ArrowDown, ArrowUp, Heart, ListMusic, ListPlus, Loader2, MoreHorizontal, Pencil, Play, Plus, Search, Shuffle, Trash2, Link2, Music2, WifiOff, X, ChevronLeft, ListEnd, ListStart, Check } from 'lucide-react'
 import type { Playlist, Track } from '@/db/types'
-import { Button, Empty, Modal, Segmented, Spinner, cx } from '@/components/ui'
+import { Button, Empty, Modal, cx } from '@/components/ui'
 import { useApp } from '@/store/app'
 import { coverOf, refreshArtwork } from '@/music/artwork'
 import { imageSrc } from '@/music/posters'
@@ -20,6 +23,7 @@ import { SongDetails } from '@/music/ui/SongDetails'
 import { Cover, Credits, Details, Discovery, Finder, Mixes, TYPE_LABEL } from '@/music/ui/Collections'
 import { CollectionCard, Grid, Group, SyncLine, Tabs } from '@/music/ui/kit'
 import { curate } from '@/music/curator'
+import { SearchView } from '@/music/ui/SearchView'
 
 type Tab = 'library' | 'playlists' | 'search' | 'favourites'
 
@@ -202,7 +206,7 @@ function PlaylistPicker({ track, playlists, onClose, onDone }: { track: Track | 
 }
 
 function TrackSheet({ t, onClose, onPlaylist, onRename, onToast, inPlaylist }: { t: Track | null; onClose: () => void; onPlaylist: (t: Track) => void; onRename: (t: Track) => void; onToast: (m: string) => void; inPlaylist?: { id: string; name: string } }) {
-  const [confirm, setConfirm] = useState(false); useEffect(() => setConfirm(false), [t?.id])
+  const [confirm, setConfirm] = useState(false); useEffect(() => setConfirm(false), [t?.id]); const sh = useShareAction()
   if (!t) return null
   const p = usePlayer.getState()
   const item = (icon: ReactNode, label: string, fn: () => void, danger = false) => <li key={label}><button onClick={fn} className={cx('flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-[15px] hover:bg-surface-2', danger && 'text-[#b4506a]')}>{icon}{label}</button></li>
@@ -213,6 +217,7 @@ function TrackSheet({ t, onClose, onPlaylist, onRename, onToast, inPlaylist }: {
         {item(<ListEnd size={18} />, 'Add to queue', () => { p.addToQueue(t); if (!p.queue.length) void p.playTracks([t]); onToast('Added to the queue.'); onClose() })}
         {item(<ListPlus size={18} />, 'Add to playlist…', () => { onPlaylist(t); onClose() })}
         {inPlaylist && item(<X size={18} />, `Remove from “${inPlaylist.name}”`, async () => { await lib.removeFromPlaylist(inPlaylist.id, t.id); onToast('Removed from the playlist.'); onClose() })}
+        {sh.enabled && item(<Share2 size={18} />, 'Share…', () => { onClose(); void sh.share(() => fromMusic(t.title, [t])) })}
         {item(<Pencil size={18} />, 'Edit details & moods', () => { onRename(t); onClose() })}
         {t.kind === 'youtube' && t.url && <li><a href={t.url} target="_blank" rel="noopener noreferrer" className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-[15px] hover:bg-surface-2"><Link2 size={18} />Open original link</a></li>}
         {!confirm ? item(<Trash2 size={18} />, 'Delete from library', () => setConfirm(true), true) : <li className="mt-1 rounded-2xl bg-[#c4808f]/10 p-3 text-sm"><p className="mb-2">Delete “{t.title}”{t.kind === 'local' ? ' and its audio file from this device' : ''}? This can’t be undone.</p><div className="flex justify-end gap-2"><Button onClick={() => setConfirm(false)}>Keep</Button><Button variant="danger" onClick={async () => { if (usePlayer.getState().current()?.id === t.id) usePlayer.getState().stop(); await lib.deleteTrack(t.id); onToast('Deleted.'); onClose() }}>Delete</Button></div></li>}
@@ -255,7 +260,7 @@ function CropModal({ p, open, onClose }: { p: Playlist; open: boolean; onClose: 
 }
 
 function PlaylistDetail({ p, tracks, onBack, onMenu, toast }: { p: Playlist; tracks: Track[]; onBack: () => void; onMenu: (t: Track, pl: Playlist) => void; toast: (m: string) => void }) {
-  const list = tracksOf(p, tracks)
+  const list = tracksOf(p, tracks); const sh = useShareAction()
   const [sheet, setSheet] = useState(false); const [rename, setRename] = useState(false); const [describe, setDescribe] = useState(false); const [del, setDel] = useState(false); const [adding, setAdding] = useState(false); const [crop, setCrop] = useState(false)
   const play = (shuffle: boolean) => { if (!list.length) return; void usePlayer.getState().playTracks(list, 0, { shuffle }) }
   const missing = fetchable(p).length; const job = useMissing((x) => x.jobs[p.id]); const n = counts(p)
@@ -293,6 +298,7 @@ function PlaylistDetail({ p, tracks, onBack, onMenu, toast }: { p: Playlist; tra
           {action(<Plus size={18} />, 'Add songs', () => setAdding(true))}
           {(missing > 0 || job?.running) && action(<RefreshCw size={18} />, job?.running ? 'Fetching missing songs…' : `Fetch missing songs (${missing})`, fetchNow)}
           {action(<ListMusic size={18} />, 'Edit description', () => setDescribe(true))}
+          {sh.enabled && action(<Share2 size={18} />, 'Share playlist…', () => void sh.share(() => fromMusic(p.name, list, { playlist: p })))}
           {action(<Pencil size={18} />, 'Rename', () => setRename(true))}
           {coverOf(p) && action(<Crop size={18} />, 'Adjust cover', () => setCrop(true))}
           {action(<Trash2 size={18} />, 'Delete playlist', () => setDel(true), { danger: true })}
@@ -320,7 +326,7 @@ export default function Music() {
   const [params, setParams] = useSearchParams(); const wanted = params.get('tab')
   // covers are corrected in the background; browsing and playback never wait for it
   useEffect(() => { if (loaded) void refreshArtwork().catch(() => 0) }, [loaded, playlists.length])
-  const [tab, setTab] = useState<Tab>('library'); const [query, setQuery] = useState(''); const [filter, setFilter] = useState<lib.TrackFilter>('all')
+  const [tab, setTab] = useState<Tab>('library'); 
   const [addYT, setAddYT] = useState(false); const [menu, setMenu] = useState<{ t: Track; pl?: Playlist } | null>(null); const [pick, setPick] = useState<Track | null>(null); const [renameT, setRenameT] = useState<Track | null>(null)
   const [openPl, setOpenPl] = useState<string | null>(null); const [newPl, setNewPl] = useState(false); const [pickPl, setPickPl] = useState<Playlist | null>(null)
   useEffect(() => { setTab(wanted === 'playlists' || wanted === 'favourites' || wanted === 'search' ? wanted : 'library'); setOpenPl(null) }, [wanted])
@@ -345,18 +351,12 @@ export default function Music() {
   }, [todo])   // eslint-disable-line react-hooks/exhaustive-deps
   const toast = (title: string) => notify({ title, kind: 'success' })
   const recentP = useMemo(() => lib.recentlyPlayed(tracks, 10), [tracks]); const recentA = useMemo(() => lib.recentlyAdded(tracks, 10), [tracks])
-  const favs = useMemo(() => tracks.filter((t) => t.favourite), [tracks]); const results = useMemo(() => lib.searchTracks(tracks, query, filter), [tracks, query, filter])
+  const favs = useMemo(() => tracks.filter((t) => t.favourite), [tracks])
   const openedPl = playlists.find((p) => p.id === openPl) ?? null
   const shownPl = tab === 'playlists' ? openedPl : null
   const picked = touched && (!shownPl || shownPl.trackIds.includes(touched.id)) ? touched : null
   usePagePublish('music', shownPl || picked ? { entity: shownPl ? { type: 'playlist', id: shownPl.id, name: shownPl.name } : undefined, selected: picked ? { type: 'song', id: picked.id, name: picked.title } : undefined, workflow: shownPl ? 'playlist-management' : undefined } : null)
   useEffect(() => { if (loaded) rememberOpen('playlist', shownPl?.id ?? null) }, [loaded, shownPl?.id])
-  // collections are listed apart from songs: a film is not a song
-  const foundLists = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    return q ? playlists.filter((p) => `${p.name} ${p.entity ?? ''}`.toLowerCase().includes(q) && (filter !== 'favourites' || p.favourite)).slice(0, 12) : []
-  }, [playlists, query, filter])
-
   const playAll = (shuffle: boolean, list = tracks) => { const p = online ? list : list.filter((t) => t.kind === 'local'); if (p.length) void usePlayer.getState().playTracks(p, 0, { shuffle }) }
 
   return (
@@ -397,23 +397,7 @@ export default function Music() {
         </>
       ))}
 
-      {tab === 'search' && (
-        <>
-          <div className="relative mb-3">
-            <Search size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted" />
-            <input value={query} onChange={(e) => setQuery(e.target.value)} type="search" enterKeyHint="search" aria-label="Search music" placeholder="Search songs, artists or films" className="h-12 w-full rounded-full border border-line bg-surface-1 pl-11 pr-12 text-[16px] outline-none focus:border-accent [&::-webkit-search-cancel-button]:hidden" />
-            {query && <button onClick={() => setQuery('')} aria-label="Clear search" className="absolute right-1.5 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-full text-muted hover:text-ink"><X size={17} /></button>}
-          </div>
-          <div className="mb-4"><Segmented<lib.TrackFilter> label="Filter" value={filter} onChange={setFilter} options={[{ value: 'all', label: 'All' }, { value: 'favourites', label: 'Favourites' }]} /></div>
-          {!loaded ? <Spinner label="Searching…" /> : (
-            <>
-              {foundLists.length > 0 && <Group title={`Playlists & soundtracks (${foundLists.length})`}><Grid>{foundLists.map((p) => <PlaylistCard key={p.id} p={p} tracks={tracks} onOpen={() => { setTab('playlists'); setOpenPl(p.id) }} />)}</Grid></Group>}
-              {results.length > 0 ? <Section title={`Songs (${results.length})`}><TrackList tracks={results} onMenu={(t) => setMenu({ t })} /></Section>
-                : !foundLists.length && <Empty icon={<Search size={26} />} title={query ? `No results for “${query}”` : 'Nothing here yet'}>{query ? 'Try a different word, or change the filter.' : 'Add music to your library first.'}</Empty>}
-            </>
-          )}
-        </>
-      )}
+      {tab === 'search' && <SearchView tracks={tracks} playlists={playlists} loaded={loaded} onOpenPlaylist={(id) => { setTab('playlists'); setOpenPl(id) }} renderTracks={(list) => <TrackList tracks={list} onMenu={(t) => setMenu({ t })} />} tracksOf={(p) => tracksOf(p, tracks)} />}
 
       {loaded && tab === 'favourites' && (favs.length ? <><div className="mb-4 flex gap-2"><Button variant="primary" onClick={() => playAll(false, favs)} icon={<Play size={15} fill="currentColor" />}>Play favourites</Button><Button onClick={() => playAll(true, favs)} icon={<Shuffle size={15} />}>Shuffle</Button></div><TrackList tracks={favs} onMenu={(t) => setMenu({ t })} /></> : <Empty icon={<Heart size={26} />} title="No favourites yet">Tap the heart next to any song — or say “add this song to my favourites” to the assistant.</Empty>)}
 

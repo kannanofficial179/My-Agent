@@ -2,6 +2,26 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     // Each signed-in user can read and write only their own data.
+    // Hobbay Share: short pairing codes. A room holds two encrypted connection descriptions and nothing else, expires in minutes,
+    // can be read only by its exact id (never listed) and claimed once. Files and content never pass through here.
+    match /shareRooms/{code} {
+      allow create: if request.auth != null
+        && request.resource.data.owner == request.auth.uid
+        && request.resource.data.keys().hasOnly(['owner', 'offer', 'claimed', 'exp', 'nonce'])
+        && request.resource.data.claimed == false
+        && request.resource.data.offer is string && request.resource.data.offer.size() < 20000
+        && request.resource.data.exp > request.time && request.resource.data.exp < request.time + duration.value(16, 'm');
+      allow get: if request.auth != null && resource.data.exp > request.time;
+      allow update: if request.auth != null && resource.data.exp > request.time && (
+        // the joiner claims it once ...
+        (resource.data.claimed == false && request.resource.data.claimed == true && request.resource.data.claimer == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['claimed', 'claimer']))
+        // ... and then posts its answer
+        || (resource.data.claimer == request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answer'])
+          && request.resource.data.answer is string && request.resource.data.answer.size() < 20000));
+      allow delete: if request.auth != null && resource.data.owner == request.auth.uid;
+    }
+
     match /users/{uid}/{document=**} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
     }

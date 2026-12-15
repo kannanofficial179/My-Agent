@@ -1,4 +1,7 @@
 import { askConfirm } from '../../components/Dialogs'
+
+import { fromRules } from '@/share/serialize'
+import { ShareIcon } from '@/share/ui/ShareButton'
 import { useEffect, useMemo, useState } from 'react'
 import { Archive, Check, CircleSlash, Flame, Image as ImageIcon, Pause, Pencil, Play, Plus, ShieldCheck, Trash2, X } from 'lucide-react'
 import { Badge, Button, Card, Empty, Modal, Segmented, cx } from '@/components/ui'
@@ -82,6 +85,7 @@ function RuleDetail({ id, onClose }: { id: string; onClose: () => void }) {
           <Button size="sm" icon={<Check size={14} />} onClick={() => run(L.setRuleStatus(id, 'completed'))}>Mark completed</Button>
         </> : <Button size="sm" icon={<Play size={14} />} onClick={() => run(L.setRuleStatus(id, 'active'))}>{rule.status === 'paused' ? 'Resume' : 'Make active'}</Button>}
         {rule.status !== 'archived' && <Button size="sm" variant="ghost" icon={<Archive size={14} />} onClick={() => run(L.setRuleStatus(id, 'archived'))}>Archive</Button>}
+        <ShareIcon build={() => fromRules([rule])} label={`Share ${rule.title}`} />
         <Button size="sm" variant="danger" icon={<Trash2 size={14} />} onClick={() => { void askConfirm(`Delete “${rule.title}”?`, { body: `Its history of ${mine.length} day${mine.length === 1 ? '' : 's'} stays in your records.`, yes: 'Delete', danger: true }).then((ok) => { if (ok) void L.deleteRule(id).then(onClose).catch((e) => setErr(errorText(e))) }) }}>Delete</Button>
       </div>
       {err && <p role="alert" className="text-sm text-bad">{err}</p>}

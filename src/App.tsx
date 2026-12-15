@@ -39,6 +39,7 @@ const Achievements = lazy(() => import('./pages/Achievements'))
 const Profile = lazy(() => import('./pages/Profile'))
 const Training = lazy(() => import('./pages/Training'))
 const Hub = lazy(() => import('./pages/Hub'))
+const Share = lazy(() => import('./pages/Share'))
 const GameRoute = lazy(() => import('./pages/GameRoute'))
 const Settings = lazy(() => import('./pages/Settings'))
 const Music = lazy(() => import('./pages/Music'))
@@ -113,6 +114,9 @@ export default function App() {
             <Route path="/workflows/:id" element={<Guard module="automations"><WorkflowBuilder /></Guard>} />
             <Route path="/workflows/template/:templateId" element={<Guard module="automations"><WorkflowBuilder /></Guard>} />
             <Route path="/automations" element={<Navigate to="/workflows" replace />} />
+            <Route path="/share" element={<Share />} />
+            <Route path="/share/join" element={<Share />} />
+            <Route path="/share/import" element={<Share />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="/welcome" element={<Welcome />} />
             <Route path="*" element={<Navigate to="/" replace />} />

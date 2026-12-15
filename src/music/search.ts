@@ -8,7 +8,7 @@ import { distance } from '@/agent/nlp/fuzzy'
  */
 export interface SongMatch { track: Track; score: number }
 
-const words = (s: string) => s.toLowerCase().normalize('NFKD').replace(/\p{M}+(?<=[a-z]\p{M}+)/gu, '').replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim().split(' ').filter(Boolean)
+export const words = (s: string) => s.toLowerCase().normalize('NFKD').replace(/\p{M}+(?<=[a-z]\p{M}+)/gu, '').replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim().split(' ').filter(Boolean)
 /** How a word sounds, roughly: "Kadhalikka" and "Kadalika" become the same. */
 export const soundKey = (w: string) => w.replace(/ee/g, 'i').replace(/oo/g, 'u').replace(/zh/g, 'l').replace(/([tdkgbpcj])h/g, '$1').replace(/(.)\1+/g, '$1')
 
@@ -16,7 +16,7 @@ const NOISE = new Set(['the', 'a', 'an', 'song', 'songs', 'paatu', 'pattu', 'pat
 export const queryWords = (q: string) => words(q).filter((w) => !NOISE.has(w)).map(soundKey)
 
 /** 1 = same word, lower = looser, 0 = no match. */
-function wordFit(q: string, t: string): number {
+export function wordFit(q: string, t: string): number {
   if (q === t) return 1
   if (q.length >= 4 && t.startsWith(q)) return 0.8
   const allowed = q.length >= 8 ? 2 : q.length >= 5 ? 1 : 0

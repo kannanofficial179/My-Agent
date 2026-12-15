@@ -74,8 +74,8 @@ export default defineConfig({
         name: 'Hobbay',
         short_name: 'Hobbay',
         description: 'Hobbay — your personal AI assistant: tasks, notes, music, games and more.',
-        theme_color: '#1b1639',
-        background_color: '#1b1639',
+        theme_color: '#f6f3ea',
+        background_color: '#f6f3ea',
         // Standalone removes the browser address bar once installed. True full screen is an in-app toggle (Settings → Appearance).
         display: 'fullscreen',
         display_override: ['fullscreen', 'standalone', 'minimal-ui'],

@@ -12,9 +12,10 @@ import type { Research } from '@/research/types'
 import type { LearningCollection, LearningEvent } from '@/research/learning'
 import type { LifePlan } from '@/guidance/types'
 import type { BrainSession } from '@/brain/store'
+import type { ShareRecord } from '@/share/history'
 
 export const DB_NAME = 'grandmaster-ai'
-export const DB_VERSION = 12
+export const DB_VERSION = 13
 
 interface Schema extends DBSchema {
   profile: { key: string; value: Profile }
@@ -66,6 +67,9 @@ interface Schema extends DBSchema {
   learningHistory: { key: string; value: LearningEvent; indexes: { byAt: number } }
   lifePlans: { key: string; value: LifePlan }
   brainSessions: { key: string; value: BrainSession; indexes: { byAt: number } }
+  /** Sharing: what was sent or received (details only), and files received from other devices. Device-only: not in backups or the cloud. */
+  shareHistory: { key: string; value: ShareRecord; indexes: { byAt: number } }
+  sharedFiles: { key: string; value: { id: string; blob: Blob; name: string; mime: string; size: number; root: string; at: number; from: string } }
   /** Personal background pictures. Device-only: not in backups and not mirrored to the cloud. */
   backgroundImages: { key: string; value: { id: string; blob: Blob; name: string; addedAt: number } }
 }
@@ -167,6 +171,10 @@ export function getDb(): Promise<IDBPDatabase<Schema>> {
         db.createObjectStore('learningCollections', { keyPath: 'id' })
         db.createObjectStore('learningHistory', { keyPath: 'id' }).createIndex('byAt', 'at')
         db.createObjectStore('lifePlans', { keyPath: 'id' })
+      }
+      if (oldVersion < 13) {
+        db.createObjectStore('shareHistory', { keyPath: 'id' }).createIndex('byAt', 'at')
+        db.createObjectStore('sharedFiles', { keyPath: 'id' })
       }
       if (oldVersion < 12) db.createObjectStore('brainSessions', { keyPath: 'id' }).createIndex('byAt', 'finishedAt')
     },
@@ -320,5 +328,5 @@ export async function wipeAll() {
   const tx = db.transaction(STORES, 'readwrite')
   for (const s of STORES) await tx.objectStore(s).clear()
   await tx.done
-  await db.clear('musicFiles'); await db.clear('backgroundImages')
+  await db.clear('musicFiles'); await db.clear('backgroundImages'); await db.clear('shareHistory'); await db.clear('sharedFiles')
 }

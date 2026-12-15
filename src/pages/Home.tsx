@@ -1,7 +1,7 @@
 import { Private } from '@/privacy/ui/Guard'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { Settings as Cog, StickyNote, Zap } from 'lucide-react'
+import { Settings as Cog, StickyNote, Zap, Share2 } from 'lucide-react'
 import { Modal, Segmented } from '@/components/ui'
 import { RoutinesTab } from '@/life/ui/RoutinesTab'
 import { FullscreenReminder } from '@/components/DisplayMode'
@@ -73,6 +73,7 @@ function HomeMain({ tab, setTab }: { tab: 'home' | 'routines'; setTab: (t: 'home
 
       <section aria-label="More" className="grid grid-cols-2 gap-2.5 sm:gap-3">
         <Link to="/workflows" className="glass col-span-2 flex items-center gap-3 rounded-2xl p-4 transition hover:bg-surface-2"><Zap size={20} strokeWidth={1.75} /><span className="text-[15px] font-medium">Automations</span></Link>
+        <Link to="/share" className="glass col-span-2 flex items-center gap-3 rounded-2xl p-4 transition hover:bg-surface-2"><Share2 size={20} strokeWidth={1.75} /><span className="text-[15px] font-medium">Share with a nearby device</span></Link>
         <Link to="/notes" className="glass flex items-center gap-3 rounded-2xl p-4 transition hover:bg-surface-2"><StickyNote size={20} strokeWidth={1.75} /><span className="text-[15px] font-medium">Notes</span></Link>
         <Link to="/settings" className="glass flex items-center gap-3 rounded-2xl p-4 transition hover:bg-surface-2"><Cog size={20} strokeWidth={1.75} /><span className="text-[15px] font-medium">Settings</span></Link>
       </section>

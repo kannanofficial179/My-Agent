@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+
+import { fromGame } from '@/share/serialize'
+import { ShareIcon } from '@/share/ui/ShareButton'
 import { useNavigate } from 'react-router-dom'
 import { Search, Upload, Download, Trash2, Microscope, Play, History as HistoryIcon, FileText, Cpu, Users, Eye } from 'lucide-react'
 import { Badge, Button, Card, Empty, Modal, PageHeader, Segmented } from '@/components/ui'
@@ -88,6 +91,7 @@ export default function Games() {
                   {g.status === 'active' ? <Button size="sm" variant="gold" icon={<Play size={14} />} onClick={() => nav(g.mode === 'ai' ? '/play' : '/versus')}>Continue</Button> : null}
                   <Button size="sm" variant="primary" icon={g.analysis ? <Eye size={14} /> : <Microscope size={14} />} onClick={() => nav(`/analysis/${g.id}${g.analysis ? '' : '?run=1'}`)}>{g.analysis ? 'Review' : 'Analyse'}</Button>
                   <Button size="sm" variant="ghost" aria-label="Export PGN" icon={<FileText size={14} />} onClick={() => downloadText(`game-${g.id.slice(0, 8)}.pgn`, g.pgn, 'application/x-chess-pgn')} />
+                  <ShareIcon build={() => fromGame(g)} label="Share game" />
                   <Button size="sm" variant="ghost" aria-label="Delete game" icon={<Trash2 size={14} />} onClick={() => setDel(g)} />
                 </div>
               </Card>

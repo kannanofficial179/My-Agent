@@ -1,4 +1,7 @@
 import { askConfirm } from '../components/Dialogs'
+
+import { fromVideos } from '@/share/serialize'
+import { ShareIcon } from '@/share/ui/ShareButton'
 import { useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { ArrowDown, ArrowLeft, ArrowUp, ListVideo, Play, Plus, RefreshCw, Shuffle, Trash2, X } from 'lucide-react'
@@ -83,6 +86,7 @@ export default function VideoPlaylist() {
               <Button className="flex-1" disabled={!ids.length} onClick={shuffle} icon={<Shuffle size={15} />}>Shuffle</Button>
               <button aria-label="Add saved" title="Add saved videos" onClick={() => setAdding(true)} className={tool}><Plus size={17} /></button>
               {c.sourceListId && <button aria-label="Update playlist" title="Fetch new videos" onClick={() => void refresh()} className={tool}><RefreshCw size={16} /></button>}
+              <ShareIcon build={() => fromVideos(videos, c)} label="Share playlist" className={tool} />
               <button aria-label="Delete" title="Delete playlist" className={cx(tool, 'text-bad')} onClick={() => { void askConfirm(`Delete the playlist “${c.name}”?`, { body: 'The videos stay in your library.', yes: 'Delete', danger: true }).then((ok) => { if (ok) void lib.deleteCollection(c.id).then(() => navigate('/streaming?tab=playlists', { replace: true })) }) }}><Trash2 size={16} /></button>
             </div>
             {note && <p role="status" className="text-[12.5px] text-muted">{note}</p>}

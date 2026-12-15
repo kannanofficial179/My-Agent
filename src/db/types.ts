@@ -177,7 +177,7 @@ export interface GameStats {
 export interface DailyChallengeRow { key: string; date: string; type: string; done: boolean; timeMs: number; accuracy?: number; score?: number; at: number }
 
 // ---------- Personal Assistant ----------
-export interface Note { id: string; title: string; body: string; pinned: boolean; createdAt: number; updatedAt: number }
+export interface Note { id: string; title: string; body: string; /** Photos attached to the note: small JPEG data URLs, kept on this device with the note. */ images?: string[]; pinned: boolean; createdAt: number; updatedAt: number }
 export interface Task { id: string; title: string; details?: string; due?: string; dueTime?: string; priority: 'low' | 'normal' | 'high'; deadline: boolean; done: boolean; doneAt?: number; createdAt: number }
 export interface Reminder { id: string; title: string; at: number; repeat: 'none' | 'daily' | 'weekly'; done: boolean; firedAt?: number; createdAt: number }
 export interface Alarm { id: string; label: string; time: string; days: number[]; enabled: boolean; lastFiredKey?: string; snoozeUntil?: number; createdAt: number }

@@ -1,4 +1,7 @@
 import { askConfirm, askText } from '../../components/Dialogs'
+
+import { fromRoutines } from '@/share/serialize'
+import { ShareIcon } from '@/share/ui/ShareButton'
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowDown, ArrowUp, Check, Clock, Flame, Pause, Pencil, Play, Plus, SkipForward, Sparkles, Sunrise, Sun, Moon, Trash2, Undo2 } from 'lucide-react'
 import { Badge, Button, Card, Empty, Modal, Segmented, cx } from '@/components/ui'
@@ -101,6 +104,7 @@ function Manage({ onEdit }: { onEdit: (r: Routine) => void }) {
         <div className="min-w-0 flex-1 basis-40"><div className="truncate font-medium">{r.name}{r.status === 'paused' && <span className="ml-2 text-xs text-muted">Paused</span>}</div><div className="text-[12.5px] text-muted">{timeText(r)} · {describeSchedule(r.repeat, r.days)} · {r.category}</div></div>
         <Button size="sm" variant="ghost" aria-label={r.status === 'active' ? `Pause ${r.name}` : `Resume ${r.name}`} icon={r.status === 'active' ? <Pause size={14} /> : <Play size={14} />} onClick={() => void L.updateRoutine(r.id, { status: r.status === 'active' ? 'paused' : 'active' })} />
         <Button size="sm" variant="ghost" aria-label={`Edit ${r.name}`} icon={<Pencil size={14} />} onClick={() => onEdit(r)} />
+        <ShareIcon build={() => fromRoutines([r])} label={`Share ${r.name}`} />
         <Button size="sm" variant="ghost" aria-label={`Delete ${r.name}`} icon={<Trash2 size={14} />} onClick={() => { const n = useLife.getState().completions.filter((c) => c.routineId === r.id).length; void askConfirm(`Delete “${r.name}”?`, { body: n ? `Its ${n} completion record${n === 1 ? '' : 's'} stay in your history.` : undefined, yes: 'Delete', danger: true }).then((ok) => { if (ok) void L.deleteRoutine(r.id) }) }} />
       </li>))}</ul>
   )
