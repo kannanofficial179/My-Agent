@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import { actionStatus, atStep, beginTurn, cancelActivity, during, intentStatus, useActivity } from './activity'
+import { actionStatus, atStep, beginTurn, cancelActivity, during, intentStatus, settle, useActivity } from './activity'
 import { ACTIONS } from './actions/registry'
 import { runAction } from './pipeline'
 import { webSearch } from './online'
@@ -12,11 +12,16 @@ afterEach(() => { cancelActivity(); delete ACTIONS.probeAction })
 
 describe('before anything has run', () => {
   it.each([
-    ['why is my api failing', 'Analysing your question…'],
+    ['why is my api failing', 'Thinking about “my api failing”…'],
+    ['who is indira gandhi?', 'Thinking about “indira gandhi”…'],
+    ['Who is the father of computer', 'Thinking about “father of computer”…'],
+    ['who is this', 'Analysing your question…'],
     ['every morning show my tasks', 'Understanding your workflow…'],
     ['where is the theme option here', 'Checking this screen…'],
     ['is gmail connected', 'Checking connection status…'],
     ['try again', 'Resolving your follow-up request…'],
+    ['what time is it', 'Checking the time…'],
+    ['open settings', 'Opening settings…'],
     ['play harris jayaraj songs', 'Understanding your request…'],
   ])('%s', (q, want) => expect(intentStatus(q)).toBe(want))
 
@@ -74,7 +79,7 @@ describe('during real work', () => {
     const slow = during('Searching your inbox…', () => new Promise<void>((r) => { release = r }))
     cancelActivity(); beginTurn('why is it slow')
     release(); await slow; first()
-    expect(text()).toBe('Analysing your question…')
+    expect(text()).toBe('Thinking about “it slow”…')
   })
 
   it('counts the steps of a message with several commands', () => {
@@ -90,7 +95,7 @@ describe('web search', () => {
     const seen: (string | null)[] = []
     const f = (async (url: string) => { seen.push(text()); return { json: async () => (String(url).includes('opensearch') ? ['q', ['Octopus']] : { extract: 'A mollusc.' }) } }) as unknown as typeof fetch
     expect((await webSearch('octopus', f)).ok).toBe(true)
-    expect(seen).toEqual(['Searching Wikipedia…', 'Retrieving the best match…'])
+    expect(seen).toEqual(['Searching Wikipedia for “octopus”…', 'Reading about Octopus…'])
   })
   it('never says it when web search is switched off', async () => {
     await useApp.getState().patchSettings({ agentWebSearch: false })
@@ -150,5 +155,53 @@ describe('Wikipedia answers', () => {
     const f = (async (u: string) => ({ json: async () => (String(u).includes('opensearch') ? ['q', ['India']] : { extract: 'A country.', description: 'Country in South Asia', thumbnail: { source } }) })) as unknown as typeof fetch
     expect(await webSearch('india', f)).toMatchObject({ ok: true, description: 'Country in South Asia', ...(image ? { image } : {}) })
     expect(((await webSearch('india', f)) as { image?: string }).image).toBe(image)
+  })
+})
+
+describe('Wikipedia title choice', () => {
+  it.each([
+    ['indra gandhi', ['Indra Gandhi Airport (Delhi Metro)', 'T. Indragandhi', 'Indira Gandhi'], 'Indira Gandhi'],
+    ['taj mahal', ['Taj Mahal', 'Taj Mahal (musician)'], 'Taj Mahal'],
+    ['sachin tendulker', ['Sachin Tendulkar', 'Sachin Tendulkar Alla'], 'Sachin Tendulkar'],
+    ['virat', ['Virat Kohli', 'Virat Parva'], 'Virat Kohli'],
+  ])('%s → %s', async (q, titles, want) => {
+    const { bestTitle } = await import('./online')
+    expect(bestTitle(q, titles)).toBe(want)
+  })
+})
+
+describe('follow-up questions about the last lookup', () => {
+  it.each([
+    ['who is this', 'Gandhi', 'Gandhi'],
+    ['this', 'Gandhi', 'Gandhi'],
+    ['tell me more about him', 'Gandhi', 'Gandhi'],
+    ['when was he born', 'Gandhi', 'Gandhi'],
+    ['who is this', undefined, null],
+    ['who is indira gandhi', 'Gandhi', 'who is indira gandhi'],
+    ['taj mahal', 'Gandhi', 'taj mahal'],
+  ])('%s (last: %s)', async (q, last, want) => {
+    const { resolveTopic } = await import('./dialogue')
+    expect(resolveTopic(q, last)).toBe(want)
+  })
+})
+
+describe('an action that finishes instantly', () => {
+  it('still shows what was done before the reply appears', async () => {
+    vi.useFakeTimers()
+    try {
+      const done = beginTurn('make an alarm at 7 am')
+      await during('Setting your alarm…', async () => {})
+      const wait = settle()
+      await vi.advanceTimersByTimeAsync(900)
+      expect(text()).toBe('Setting your alarm…')
+      await vi.advanceTimersByTimeAsync(300); await wait; done()
+      expect(text()).toBeNull()
+    } finally { vi.useRealTimers() }
+  })
+  it('Stop ends the wait at once', async () => {
+    beginTurn('hello')
+    const wait = settle(60_000)
+    cancelActivity()
+    await wait
   })
 })

@@ -6,7 +6,7 @@ import { clearAllConversations, deleteConversation, listConversations, listMessa
 import { handleMessage, type Reply } from '../dialogue'
 import { dropContextCache, resetContext } from '../context'
 import { outbox } from '../outbox'
-import { beginTurn, cancelActivity } from '../activity'
+import { beginTurn, cancelActivity, settle } from '../activity'
 
 export type View = 'closed' | 'panel' | 'full'
 export interface UiMessage extends ChatMessage { chips?: string[]; failed?: boolean }
@@ -70,7 +70,11 @@ export const useChat = create<ChatState>((set, get) => {
       let stopped = false
       // a stopped request may still settle later; its reply loses this race and is never shown
       const halt = new Promise<Reply>((resolve) => { giveUp = () => { stopped = true; cancelActivity(); resolve({ text: 'Stopped. Anything already finished stays as it is.', source: 'local', ok: true }) } })
-      try { reply = await Promise.race([handleMessage(t, { source }), halt]) } catch (e) { reply = { text: `Something went wrong: ${e instanceof Error ? e.message : String(e)}`, source: 'local', ok: false } } finally { giveUp = null; finished() }
+      try { reply = await Promise.race([handleMessage(t, { source }), halt]) } catch (e) { reply = { text: `Something went wrong: ${e instanceof Error ? e.message : String(e)}`, source: 'local', ok: false } }
+      // the answer exists from here on: Stop during the hold below only skips the wait
+      giveUp = () => cancelActivity()
+      if (!stopped && reply.signal !== 'new_conversation' && import.meta.env.MODE !== 'test') await settle()
+      giveUp = null; finished()
       set({ typing: false })
       if (stopped) { await push({ role: 'assistant', text: reply.text, source: 'local' }); return null }
       if (reply.signal === 'new_conversation') { await get().newChat(); return reply }

@@ -10,7 +10,7 @@ export function ActivityIndicator() {
   const line = text ?? 'Understanding your request…'
   return (
     <div role="status" aria-live="polite" data-testid="activity" className="activity flex items-center gap-2.5 px-2 py-1.5">
-      <BoboOrb state={orbStateFor(line)} size={20} />
+      <BoboOrb state={orbStateFor(line)} size={22} />
       <span key={line} className="activity-text min-w-0 text-[13.5px] leading-snug">
         {step && <span className="text-muted">Step {step.n} of {step.of} · </span>}
         <span className="activity-shine">{line}</span>

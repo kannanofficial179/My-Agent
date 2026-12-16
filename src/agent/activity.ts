@@ -15,22 +15,41 @@ interface ActivityState {
 export const useActivity = create<ActivityState>(() => ({ text: null, step: null }))
 
 let turn = 0
+/** The last real operation of this turn, and when the turn began. */
+let worked: string | null = null
+let startedAt = 0
 const idle: ActivityState = { text: null, step: null }
 let controller = new AbortController()
 /** Aborted when the user presses Stop. Network calls take it; no further action starts once it has fired. */
 export const turnSignal = () => controller.signal
 export const stopRequested = () => controller.signal.aborted
 
+/** What a question is about, short enough for one status line: "who is indira gandhi?" → "indira gandhi". Null if it names nothing. */
+export function topicOf(message: string): string | null {
+  let t = message.trim().replace(/[?!.\s]+$/, '')
+  for (let prev = ''; prev !== t;) {
+    prev = t
+    t = t.replace(/^(?:please|can you|could you|tell me|explain|describe|define|give me|more|about|who|what|where|when|why|which|how)(?:['’]s)?\b\s*/i, '')
+      .replace(/^(?:is|are|was|were|does|do|did|can i|can|to|the|an?)\b\s*/i, '')
+  }
+  t = t.replace(/\s+/g, ' ')
+  if (!t || /^(?:this|that|it|he|she|him|her|they|them|me|you)$/i.test(t)) return null
+  return t.length > 38 ? `${t.slice(0, 37).trimEnd()}…` : t
+}
+
 /** The wording-based line shown until a real operation reports in. */
 export function intentStatus(message: string): string {
   const t = message.toLowerCase().trim()
+  if (/^what(?:['’]?s| is)? (?:the )?(?:time|date|day)\b/.test(t)) return /time/.test(t) ? 'Checking the time…' : 'Checking the date…'
+  const open = /^(?:open|go to|take me to) (?:the |my )?([\p{L} ]{2,30})$/u.exec(t)
+  if (open) return `Opening ${open[1]}…`
   if (/^(?:try again|retry|again|continue|go on|do it again)\b/.test(t)) return 'Resolving your follow-up request…'
   if (/\b(?:automation|workflow|every (?:day|morning|evening|night|week|month|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|whenever)\b/.test(t)) return 'Understanding your workflow…'
   if (/\b(?:this|current) (?:page|screen)\b|\bwhere (?:is|are|can i)\b|\bhere\b|\bintha\b|\benga\b/.test(t)) return 'Checking this screen…'
   if (/\bconnected\b/.test(t)) return 'Checking connection status…'
   if (/^(?:and|also|now)\b|^(?:\w+ ){0,3}(?:it|that|them)$/.test(t)) return 'Checking the conversation context…'
   if (/(?:\band then\b|\bthen\b|,.*\band\b)/.test(t)) return 'Breaking down your request…'
-  if (/^(?:why|how|what|explain|which|who|when)\b|\?$/.test(t)) return 'Analysing your question…'
+  if (/^(?:why|how|what|explain|which|who|when|where|tell me|define|describe)\b|\?$/.test(t)) { const about = topicOf(message); return about ? `Thinking about “${about}”…` : 'Analysing your question…' }
   return 'Understanding your request…'
 }
 
@@ -94,8 +113,25 @@ export const verifyStatus = (name: string) => (/workflow/i.test(name) ? 'Verifyi
 export function beginTurn(message: string): () => void {
   const mine = ++turn
   controller = new AbortController()
+  worked = null; startedAt = Date.now()
   useActivity.setState({ text: intentStatus(message), step: null })
   return () => { if (mine === turn) useActivity.setState(idle) }
+}
+
+/**
+ * On-device actions finish in milliseconds, before the working line has even faded in. Every reply keeps it up for a
+ * moment, naming the operation that really ran (or the wording-based line if none did). Stop ends the wait at once.
+ */
+export async function settle(min = 1100): Promise<void> {
+  const left = startedAt + min - Date.now()
+  if (left <= 0 || controller.signal.aborted || useActivity.getState().text === null) return
+  if (worked) useActivity.setState({ text: worked })
+  const signal = controller.signal
+  await new Promise<void>((resolve) => {
+    const done = () => { clearTimeout(t); signal.removeEventListener('abort', done); resolve() }
+    const t = setTimeout(done, left)
+    signal.addEventListener('abort', done)
+  })
 }
 /** The conversation was reset or abandoned: drop the line at once. */
 export function cancelActivity() { turn++; controller.abort(); useActivity.setState(idle) }
@@ -105,6 +141,7 @@ export async function during<T>(text: string, work: () => Promise<T>): Promise<T
   const mine = turn, before = useActivity.getState().text
   if (before === null) return work()
   useActivity.setState({ text })
+  if (!/^(?:Verifying|Checking whether)/.test(text)) worked = text
   try { return await work() } finally {
     if (mine === turn && useActivity.getState().text === text) useActivity.setState({ text: before })
   }

@@ -86,7 +86,11 @@ const Bubble = memo(function Bubble({ m, last, onAnswer }: { m: UiMessage; last:
     return () => clearInterval(id)
   }, [shown, body.length])
   // the newest reply grows as it types out, and its buttons appear under it: keep all of it in view
-  useEffect(() => { if (last) box.current?.scrollIntoView?.({ block: 'end' }) }, [last, shown])
+  useEffect(() => {
+    // an older reply can still be typing out under your next message: then it is the working line that must stay in view
+    const target = last ? box.current : box.current?.parentElement?.querySelector('[data-testid=activity]')
+    target?.scrollIntoView?.({ block: 'end' })
+  }, [last, shown])
   return (
     <div ref={box} className={cx('flex flex-col gap-1.5', mine ? 'items-end' : 'items-start')}>
       <div className={cx('max-w-[88%] whitespace-pre-wrap break-words rounded-[20px] px-3.5 py-2.5 text-[14.5px] leading-snug', mine ? 'rounded-br-md bg-ink text-bg' : cx('rounded-bl-md bg-surface-2 text-ink', m.failed && 'ring-1 ring-[#c4808f]/50'))}>

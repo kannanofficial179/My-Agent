@@ -544,7 +544,18 @@ async function explain(topic: string, full: string, now: Date): Promise<Reply> {
   return doSearch(cleanTopic(topic))      // asks for consent first, or searches if already allowed
 }
 
-async function doSearch(query: string): Promise<Reply> {
+/** "who is this" / "when was he born" are about the last thing that was looked up, not about the word "this". null = no idea who. */
+export function resolveTopic(query: string, last?: string): string | null {
+  const bare = query.trim().replace(/[?!.\s]+$/, '').replace(/^(?:(?:who|what|where)(?:['’]?s| is| are| was| were)|tell me (?:more )?about|more about)\s+/i, '')
+  const pointing = /^(?:this|that|it|he|she|him|her|they|them)(?: (?:person|man|woman|guy|lady|one|place))?$/i.test(bare)
+    || (/\b(?:he|she|him|her|his)\b/i.test(bare) && bare.split(/\s+/).length <= 6)
+  if (!pointing) return query
+  return last || null
+}
+
+async function doSearch(asked: string): Promise<Reply> {
+  const query = resolveTopic(asked, (await loadContext()).lastTopic)
+  if (!query) return say('Who or what do you mean? Tell me the name and I’ll look it up.')
   const s = useApp.getState().settings
   if (!s.agentWebSearch) {
     await patchContext({ offer: { action: 'enableWebSearch', params: { query }, text: 'Allow web search' } })
@@ -552,6 +563,7 @@ async function doSearch(query: string): Promise<Reply> {
   }
   const r = await webSearch(query)
   if (!r.ok) return say(r.message, { ok: false })
+  await patchContext({ lastTopic: r.title })
   return { text: `${r.text}\n\nSource: ${r.source} — ${r.url}`, source: 'online', ok: true, cards: [{ kind: 'web', title: r.title, link: r.url, image: r.image, lines: [...(r.description ? [r.description] : []), `Source: ${r.source}`] }] }
 }
 

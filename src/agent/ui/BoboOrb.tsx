@@ -14,25 +14,24 @@ export function orbStateFor(status: string | null): OrbState {
   if (/^(?:Searching|Looking|Discovering|Exploring|Finding)/.test(status)) return 'searching'
   if (/^(?:Retrieving|Reading)/.test(status)) return 'retrieving'
   if (/^(?:Designing|Building|Breaking|Organising|Coordinating|Configuring|Understanding your workflow)/.test(status)) return 'planning'
-  if (/^(?:Understanding|Analysing|Checking|Resolving|Comparing|Evaluating|Reviewing)/.test(status)) return 'analysing'
-  if (/^(?:Preparing a response|Preparing suggestions|Finalising)/.test(status)) return 'responding'
+  if (/^(?:Understanding|Thinking|Analysing|Checking|Resolving|Comparing|Evaluating|Reviewing)/.test(status)) return 'analysing'
+  if (/^(?:Writing|Preparing a response|Preparing suggestions|Finalising)/.test(status)) return 'responding'
   return 'executing'
 }
 
 /**
  * Bobo's thinking animation: a frame strip stepped by CSS (see .orb in index.css). It moves according to `state`.
  * `level` is read once per frame while listening and must come from a real microphone; while speaking, the orb
- * pulses on the speech engine's own word events. Animations stop when it is off screen or the tab is hidden.
+ * pulses on the speech engine's own word events. Animations stop when the tab is hidden.
  */
 export function BoboOrb({ state, size = 48, level }: { state: OrbState; size?: number; level?: () => number }) {
   const ref = useRef<HTMLSpanElement>(null)
   useEffect(() => {
     const el = ref.current; if (!el) return
-    let onScreen = true
-    const sync = () => el.toggleAttribute('data-paused', document.hidden || !onScreen)
-    const io = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(([e]) => { onScreen = e.isIntersecting; sync() })
-    io?.observe(el); document.addEventListener('visibilitychange', sync); sync()
-    return () => { io?.disconnect(); document.removeEventListener('visibilitychange', sync) }
+    // Only a hidden tab pauses it. An on-screen check is not safe here: the row mounts below the fold and is scrolled into view.
+    const sync = () => el.toggleAttribute('data-paused', document.hidden)
+    document.addEventListener('visibilitychange', sync); sync()
+    return () => document.removeEventListener('visibilitychange', sync)
   }, [])
   useEffect(() => {
     const el = ref.current; if (!el) return
@@ -57,8 +56,6 @@ export function BoboOrb({ state, size = 48, level }: { state: OrbState; size?: n
   }, [state, level])
   return (
     <span ref={ref} aria-hidden className="orb" data-state={state} data-testid="bobo-orb" style={{ width: size, height: size }}>
-      <span className="orb-glow" />
-      <span className="orb-wave" /><span className="orb-wave orb-wave-2" />
       <span className="orb-body">
         <img className="orb-frames" src={FRAMES} alt="" draggable={false} />
       </span>
