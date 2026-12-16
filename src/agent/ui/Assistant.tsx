@@ -84,7 +84,7 @@ const Bubble = memo(function Bubble({ m, last, onAnswer }: { m: UiMessage; last:
   )
 })
 
-function Panel({ full, compact }: { full: boolean; compact?: boolean }) {
+function Panel({ full }: { full: boolean }) {
   const chat = useChat(); const lock = useLock(); const hidden = historyHidden(lock)
   // what was said before something was locked stays out of sight until it is unlocked
   const messages = hidden ? chat.messages.filter((m) => m.at >= lock.lockedAt) : chat.messages
@@ -119,7 +119,7 @@ function Panel({ full, compact }: { full: boolean; compact?: boolean }) {
   const studio = useStudio()
   useEffect(() => { if (!studio.loaded) void studio.load() }, [studio])
   return (
-    <div className={cx('glass glass-strong flex flex-col overflow-hidden', full ? 'h-full w-full rounded-none' : compact ? 'h-[min(380px,46dvh)] w-[min(380px,calc(100vw-24px))] rounded-[26px] shadow-2xl' : 'h-[min(620px,78dvh)] w-[min(400px,calc(100vw-24px))] rounded-[26px] shadow-2xl')} role="dialog" aria-label="Hobbay Assistant">
+    <div className={cx('glass glass-strong flex flex-col overflow-hidden', full ? 'h-full w-full rounded-none' : 'h-[min(620px,78dvh)] w-[min(400px,calc(100vw-24px))] rounded-[26px] shadow-2xl')} role="dialog" aria-label="Hobbay Assistant">
       <header className="flex items-center gap-2 border-b border-line px-3.5 pb-2.5 pt-[max(10px,env(safe-area-inset-top))] sm:pt-2.5">
         <AssistantPicker />
         <div className="min-w-0 flex-1 leading-tight"><div className="text-[14.5px] font-semibold">{studio.assistants.find((a) => a.id === studio.currentId)?.name ?? 'Assistant'}</div>
@@ -180,7 +180,7 @@ export function Assistant() {
           <>
             {!inMusic && <motion.div key="scrim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[58] bg-black/20 sm:hidden" onClick={() => setView('closed')} />}
             <motion.div key="panel" initial={{ opacity: 0, y: 24, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 24, scale: 0.97 }} transition={{ type: 'spring', stiffness: 380, damping: 36 }}
-              className="fixed inset-x-3 bottom-[calc(12px+env(safe-area-inset-bottom))] z-[59] flex justify-center sm:inset-x-auto sm:bottom-6 sm:right-6"><Panel full={false} compact={inMusic} /></motion.div>
+              className="fixed inset-x-3 bottom-[calc(12px+env(safe-area-inset-bottom))] z-[59] flex justify-center sm:inset-x-auto sm:bottom-6 sm:right-6"><Panel full={false} /></motion.div>
           </>
         )}
         {view === 'full' && <motion.div key="full" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[70] bg-bg"><Panel full /></motion.div>}

@@ -2,8 +2,9 @@ import { veil } from '@/privacy/notices'
 import { useLock } from '@/privacy/store'
 import { startHealthMonitor } from '@/audit/monitor'
 import { useVideo } from '@/streaming/player'
-import { VideoMini } from '@/streaming/VideoMini'
-import { useEffect, useState, type ReactNode } from 'react'
+import { setStageTop } from '@/streaming/stage'
+import { lockedOf } from '@/privacy/store'
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { updater } from '@/update/updater'
 import { AnimatePresence, motion } from 'framer-motion'
@@ -30,6 +31,8 @@ import { startAgent } from '@/agent'
 import { usePA } from '@/pa/store'
 import { useNow } from '@/pa/hooks'
 import { focusRemaining, fmtMMSS } from '@/pa/logic'
+
+const VideoStage = lazy(() => import('@/streaming/VideoStage'))
 
 /** The five primary destinations — identical in the desktop sidebar and the mobile bottom bar. Notes and Settings live at the bottom of Home. */
 const PRIMARY = [
@@ -149,6 +152,8 @@ export function Shell({ children }: { children: ReactNode }) {
   useEffect(() => startActivityTracking(), [])
   const hasTrack = usePlayer((p) => !!p.queue[p.index])
   const hasVideo = useVideo((s) => !!s.video)
+  const streamingOn = useApp((s) => s.settings.streamingEnabled)
+  const videoLocked = useLock((s) => lockedOf(['streaming'], s).length > 0)
   const online = useOnline()
   const { notify } = useApp()
   const loc = useLocation()
@@ -197,6 +202,8 @@ export function Shell({ children }: { children: ReactNode }) {
       <div className="flex min-w-0 flex-1 flex-col">
         {(!online || usePA.getState().active) && <StatusBar online={online} />}
         <main className={`mx-auto w-full max-w-[1320px] flex-1 px-[max(14px,env(safe-area-inset-left))] pt-4 sm:px-6 lg:px-10 lg:pt-8 ${hasTrack || hasVideo ? 'pb-[calc(184px+env(safe-area-inset-bottom))] lg:pb-28' : 'pb-[calc(92px+env(safe-area-inset-bottom))] lg:pb-14'}`} id="main">
+          <div ref={setStageTop} />
+          {hasVideo && streamingOn && !videoLocked && <Suspense fallback={null}><VideoStage /></Suspense>}
           <motion.div key={loc.pathname} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}>{children}</motion.div>
         </main>
       </div>
@@ -213,7 +220,6 @@ export function Shell({ children }: { children: ReactNode }) {
       </nav>
       <Toasts />
       <MusicDock />
-      <VideoMini />
       <Assistant />
       <BoboIndicator />
       <RingOverlay />

@@ -7,7 +7,7 @@
 import type { Playlist, SoundtrackEntry, Track } from '@/db/types'
 import { distance } from '@/agent/nlp/fuzzy'
 import { GENRES, findArtist, langIn, moodIn, type Role } from './request'
-import { classifyTrack, trackLanguage, MODES, type Lang, type Mode } from './mood'
+import { classifyTrack, trackLanguage, LANGS, MODES, type Lang, type Mode } from './mood'
 import { queryWords, soundKey, words, wordFit, findSongs } from './search'
 
 export type Availability = 'playable' | 'discovered' | 'metadata'
@@ -32,6 +32,14 @@ const TAMIL: [RegExp, string][] = [
   [/பாடல்கள்|பாடல்|பாட்டு|பாடல்/g, 'songs'], [/சோகம்|சோக/g, 'sad'], [/காதல்/g, 'romantic'], [/மெலடி/g, 'melody'], [/தமிழ்/g, 'tamil'], [/இந்தி/g, 'hindi'], [/திரைப்படம்/g, 'movie'],
 ]
 const WORKS = /\b(songs?|tracks?|music|hits|paatu|paattu|pattu|padal|padalgal|paatugal)\b/
+/** Ways people ask for a mood that don't contain the mood's own name. */
+const MOOD_ALSO: [Mode, RegExp][] = [
+  ['sad', /\b(love failure|break ?up|heart ?(break|broken)|emotional|kanneer|dard|bewafa|pirivu)\b/g],
+  ['romantic', /\b(kaadhal|ishq|pyaar)\b/g], ['travel', /\b(travel|road ?trip|long drive|journey)\b/g],
+  ['nostalgia', /\b(old is gold|evergreen|retro|[6-9]0s)\b/g], ['focus', /\b(study|focus)\b/g], ['workout', /\b(running|exercise)\b/g],
+]
+/** "songs", "all songs", "latest songs": the whole library is the answer. */
+const EVERYTHING = /^(?:(all|latest|new|recent|trending|top|best|my)\s+)*(songs?|music|hits|paatu|paattu|pattu|padal)$/
 const GENRE_RE = new RegExp(`\\b(${GENRES.join('|')})\\b`)
 const MOODISH = /\b(mass|massu|melody|melodies|romantic|romance|love|sad|soga|sogam|relax(?:ing)?|calm|chill|kuthu|folk|devotional|motivat\w+|party|dance|workout|instrumental|happy|feel ?good|sleep|lullaby|tamil|hindi|telugu|malayalam|english)\b/g
 export const normalizeQuery = (q: string) => TAMIL.reduce((s, [re, to]) => s.replace(re, ` ${to} `), q.normalize('NFC')).replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim()
@@ -41,14 +49,16 @@ export function parseIntent(raw: string): Intent {
   const empty: Intent = { raw, terms: [], wantAlbums: false, wantSongs: false, wantMovie: false, wantPlaylists: false, kind: 'empty' }
   if (!lower) return empty
   const known = findArtist(lower)
-  const mood = moodIn(lower); const language = langIn(lower); const genre = GENRE_RE.exec(lower)?.[1]
+  // "love failure" is sad, not romantic, so these phrases are read before the single words
+  const mood = MOOD_ALSO.find(([, re]) => lower.search(re) >= 0)?.[0] ?? moodIn(lower); const language = langIn(lower); const genre = GENRE_RE.exec(lower)?.[1]
   const wantAlbums = /\b(albums?|collections?)\b/.test(lower); const wantMovie = /\b(movies?|films?|soundtracks?|ost|padam)\b/.test(lower); const wantPlaylists = /\bplaylists?\b/.test(lower)
   let rest = lower
   if (known) rest = rest.replace(known.re, ' ')
+  for (const [, re] of MOOD_ALSO) rest = rest.replace(re, ' ')
   rest = rest.replace(MOODISH, ' ').replace(GENRE_RE, ' ').replace(/\b(albums?|collections?|playlists?|soundtracks?|ost)\b/g, ' ')
   const terms = queryWords(rest)
   const hasKnown = !!known
-  return { raw, terms, mood, language, genre, wantAlbums, wantSongs: WORKS.test(lower), wantMovie, wantPlaylists, ...(known ? { known: { name: known.name, role: known.role } } : {}), kind: terms.length || hasKnown ? 'name' : mood || language || genre ? 'browse' : 'empty' }
+  return { raw, terms, mood, language, genre, wantAlbums, wantSongs: WORKS.test(lower), wantMovie, wantPlaylists, ...(known ? { known: { name: known.name, role: known.role } } : {}), kind: EVERYTHING.test(lower) ? 'browse' : terms.length || hasKnown ? 'name' : mood || language || genre ? 'browse' : 'empty' }
 }
 
 // ------------------------------------------------------------------ people
@@ -159,13 +169,26 @@ export function searchLibrary(query: string, tracks: Track[], playlists: Playlis
   }
   for (const p of strong.slice(0, 3)) for (const t of p.songs) add(hit(t, Math.min(88, 40 + p.score * 0.5), p.roles.includes('composer') && p.roles.length === 1 ? 'composed by' : undefined))
   if (intent.kind === 'browse' || ((intent.mood || intent.language || intent.genre) && !typed.length)) {
+    // a mood word can also be part of a song's name ("Emotional"), so titles are still searched
+    if (!typed.length && (intent.mood || intent.genre)) for (const m of findSongs(usable, intent.raw)) add(hit(m.track, m.score))
+    const near: SongHit[] = []
     for (const t of usable) {
-      if (intent.language && trackLanguage(t) !== intent.language) continue
+      // a song whose language is unknown is not ruled out; one known to be in another language is
+      const lang = intent.language ? trackLanguage(t) : null
+      if (lang && lang !== intent.language) continue
+      if (intent.language && !lang && !intent.mood && !intent.genre) continue
       if (intent.genre && !new RegExp(`\\b${intent.genre}\\b`, 'i').test(`${t.genre ?? ''} ${(t.tags ?? []).join(' ')} ${t.title}`)) continue
       let why = ''; let s = 50
-      if (intent.mood) { const f = classifyTrack(t, intent.mood); if (f.score <= 0) continue; s = 50 + Math.min(40, f.score * 4); why = f.why ?? '' }
+      if (intent.mood) {
+        const f = classifyTrack(t, intent.mood)
+        if (f.score <= 0) { if (f.nearOnly) near.push(hit(t, 30, 'close to this mood')); continue }
+        s = 50 + Math.min(40, f.score * 4); why = f.why ?? ''
+      }
+      if (intent.language && !lang) s -= 15
       add(hit(t, s, why))
     }
+    // nothing matches the mood itself: offer the nearest moods (melody for sad) instead of an empty page
+    if (!songs.size) near.forEach(add)
   } else if (intent.mood || intent.language) {
     // "romantic arijit": narrow the artist's songs by the mood or language that was also typed
     for (const [id, h] of songs) {
@@ -264,16 +287,22 @@ export interface Online { songs: SongHit[]; error?: string }
  */
 export async function searchOnline(query: string, o: { signal?: AbortSignal; have?: Track[] } = {}): Promise<Online> {
   const { musicVideos } = await import('@/streaming/search')
-  const { fits, isSong } = await import('./discover')
+  const { featuring, fits, isSong, speaks } = await import('./discover')
   const intent = parseIntent(query)
   if (intent.kind === 'empty') return { songs: [] }
   try {
-    const q = [intent.known?.name, ...intent.terms, intent.language, intent.mood && intent.mood !== 'surprise' ? intent.mood : '', 'song'].filter(Boolean).join(' ')
+    // YouTube gets the words as typed: `intent.terms` are sound keys for local matching, not real spelling
+    const typed = normalizeQuery(query)
+    const q = WORKS.test(typed.toLowerCase()) ? typed : `${typed} songs`
     const vids = await musicVideos(q)
     if (o.signal?.aborted) return { songs: [] }
     const have = new Set((o.have ?? []).map((t) => t.ytVideoId).filter(Boolean))
     const wanted = { language: intent.language, mode: intent.mood, artist: intent.known?.name, genre: intent.genre }
-    const songs = vids.filter((v) => isSong(v) && !have.has(v.id) && fits(v, wanted)).map<SongHit>((v, i) => ({ id: `yt-${v.id}`, title: v.title, artist: v.channel, availability: 'discovered', videoId: v.id, score: 40 - i * 0.1, why: 'Found on YouTube. Press Play to add it to your library.' }))
+    // Like other players, a mood search trusts YouTube's own ranking; only non-songs, other artists and other languages are dropped.
+    // Uploads whose details confirm the whole request come first.
+    const elsewhere = (v: (typeof vids)[number]) => !!intent.language && !speaks(v, intent.language) && LANGS.some((l) => l !== intent.language && speaks(v, l))
+    const kept = vids.filter((v) => isSong(v) && !have.has(v.id) && !elsewhere(v) && (!wanted.artist || featuring(v, wanted.artist)))
+    const songs = [...kept.filter((v) => fits(v, wanted)), ...kept.filter((v) => !fits(v, wanted))].map<SongHit>((v, i) => ({ id: `yt-${v.id}`, title: v.title, artist: v.channel, availability: 'discovered', videoId: v.id, score: 40 - i * 0.1, why: 'Found on YouTube. Press Play to add it to your library.' }))
     return { songs }
   } catch (e) { return { songs: [], error: e instanceof Error ? e.message : 'The online search failed.' } }
 }

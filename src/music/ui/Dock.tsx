@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { AnimatePresence, animate, motion, useMotionValue, type MotionValue } from 'framer-motion'
 import { ListMusic, Video, VideoOff, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume1, Volume2, VolumeX, X, ExternalLink, Loader2, Maximize, Minimize, Captions, ListVideo, Star, MoreHorizontal, Menu, Info } from 'lucide-react'
 import { create } from 'zustand'
+import { useShallow } from 'zustand/react/shallow'
 import { cx } from '@/components/ui'
 import { toggleFavourite } from '../library'
 import { installMediaSession, restoreQueue, updatePositionState, usePlayer } from '../player'
@@ -319,11 +320,23 @@ function Slim({ value, onChange, onCommit, label, disabled, tall }: { value: num
   )
 }
 
+function Scrubber() {
+  const position = usePlayer((s) => s.position); const duration = usePlayer((s) => s.duration); const seek = usePlayer((s) => s.seek)
+  const [drag, setDrag] = useState<number | null>(null)
+  const pos = drag ?? position
+  return (
+    <div className="mt-5">
+      <Slim label="Seek" value={duration > 0 ? Math.min(1, pos / duration) : 0} disabled={!duration} onChange={(v) => setDrag(v * duration)} onCommit={(v) => { seek(v * duration); setDrag(null) }} />
+      <div className="-mt-0.5 flex justify-between text-[12px] tabular-nums text-white/55"><span>{fmt(pos)}</span><span>{duration ? `-${fmt(Math.max(0, duration - pos))}` : '--:--'}</span></div>
+    </div>
+  )
+}
+
 function NowPlaying() {
   const slotBar = useBars(usePlayer((p) => p.queue[p.index]?.ytVideoId))
-  const s = usePlayer(); const cur = s.queue[s.index]; const [menu, setMenu] = useState(false)
+  // everything but the position, which changes twice a second and is followed by <Scrubber> alone
+  const s = usePlayer(useShallow(({ position: _, ...rest }) => rest)); const cur = s.queue[s.index]; const [menu, setMenu] = useState(false)
   const slotRef = useRef<HTMLDivElement>(null); const setSlot = useSlot((x) => x.set)
-  const [drag, setDrag] = useState<number | null>(null)
   const poster = usePosters((m) => posterIn(m, cur))
   usePagePublish('now-playing', cur ? { selected: { type: 'song', id: cur.id, name: cur.title }, modal: 'now-playing' } : null)
   const isYT = cur?.kind === 'youtube'; const showVideo = s.showVideo
@@ -350,7 +363,6 @@ function NowPlaying() {
   if (!cur) return null
   const fav = async () => { const n = await toggleFavourite(cur.id); if (n) usePlayer.getState().patchTrack(n) }
   const cover = poster ?? cur.artwork ?? (cur.ytVideoId ? `https://i.ytimg.com/vi/${cur.ytVideoId}/mqdefault.jpg` : undefined)
-  const pos = drag ?? s.position; const frac = s.duration > 0 ? Math.min(1, pos / s.duration) : 0
   // live blur is redrawn with every video frame; what is behind these is already blurred, so it is left off while the video shows
   const blur = isYT && showVideo ? '' : 'backdrop-blur-xl'
   const glass = cx('grid place-items-center rounded-full bg-white/20 text-white transition active:scale-95', blur)
@@ -382,10 +394,7 @@ function NowPlaying() {
 
         {s.error && <div role="alert" className="mt-3 rounded-2xl bg-black/30 px-3.5 py-2.5 text-[13px] ring-1 ring-white/20">{s.error}{isYT && cur.url && /does not allow|removed|private/.test(s.error) && <a href={cur.url} target="_blank" rel="noreferrer" className="ml-1 inline-flex items-center gap-1 underline">Open on YouTube <ExternalLink size={12} /></a>}</div>}
 
-        <div className="mt-5">
-          <Slim label="Seek" value={frac} disabled={!s.duration} onChange={(v) => setDrag(v * s.duration)} onCommit={(v) => { s.seek(v * s.duration); setDrag(null) }} />
-          <div className="-mt-0.5 flex justify-between text-[12px] tabular-nums text-white/55"><span>{fmt(pos)}</span><span>{s.duration ? `-${fmt(Math.max(0, s.duration - pos))}` : '--:--'}</span></div>
-        </div>
+        <Scrubber />
 
         <div className="mt-3 flex items-center justify-between px-6">
           <button onClick={() => void s.prev()} aria-label="Previous track" className="grid h-16 w-16 place-items-center text-white transition active:scale-90"><SkipBack size={38} fill="currentColor" /></button>
@@ -408,7 +417,7 @@ function NowPlaying() {
 }
 
 function QueueDrawer() {
-  const s = usePlayer(); const open = s.queueOpen
+  const s = usePlayer(useShallow(({ position: _, ...rest }) => rest)); const open = s.queueOpen
   const list = useRef<HTMLUListElement>(null); const [dragging, setDragging] = useState<number | null>(null)
   // Hold the ≡ handle and slide: the song moves to whichever row is under the finger. Listeners sit on the window because rows re-render as they swap.
   const startDrag = (index: number) => (e: React.PointerEvent) => {
@@ -453,13 +462,13 @@ function QueueDrawer() {
 /** Mounted once in the app shell: mini-player, full-screen player, queue and the (normally invisible) streaming player. */
 export function MusicDock() {
   const hasTrack = usePlayer((s) => !!s.queue[s.index]); const fullscreen = usePlayer((s) => s.fullscreen)
-  const position = usePlayer((s) => s.position); const status = usePlayer((s) => s.status)
+  const fiveSeconds = usePlayer((s) => Math.floor(s.position / 5000)); const status = usePlayer((s) => s.status)
   const [ready, setReady] = useState(false)
   // one player at a time: an open video used more recently than the music takes this place
   const covered = useVideo((s) => !!s.video && s.front)
   useEffect(() => { setReady(installMediaSession()); void restoreQueue() }, [])
   useEffect(() => installAutoplay(), [])
-  useEffect(() => { if (ready && status === 'playing') updatePositionState() }, [ready, status, Math.floor(position / 5000)])  // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (ready && status === 'playing') updatePositionState() }, [ready, status, fiveSeconds])  // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
       <VideoHost />

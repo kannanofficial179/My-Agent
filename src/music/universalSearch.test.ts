@@ -62,6 +62,17 @@ describe('universal music search', () => {
     expect(searchLibrary('sad songs', tracks, lists).songs.map((s) => s.title)).toEqual(['Kanneer Sogam'])
     expect(searchLibrary('Hindi romantic songs', tracks, lists).songs.map((s) => s.title)).toEqual(['Tum Hi Ho'])
   })
+  it('understands other ways of asking for a mood, and asking for everything', () => {
+    expect(searchLibrary('sad song', tracks, lists).songs.map((s) => s.title)).toEqual(['Kanneer Sogam'])
+    expect(searchLibrary('sad tamil songs', tracks, lists).songs.map((s) => s.title)).toEqual(['Kanneer Sogam'])
+    expect(searchLibrary('love failure songs', tracks, lists).songs.map((s) => s.title)).toEqual(['Kanneer Sogam'])
+    expect(parseIntent('long drive songs').mood).toBe('travel')
+    expect(searchLibrary('latest songs', tracks, lists).songs.length).toBeGreaterThan(4)
+  })
+  it('offers the nearest mood when nothing matches the mood itself', () => {
+    const only = [t('n', 'Soft Melody', {})]
+    expect(searchLibrary('sad songs', only, []).songs).toMatchObject([{ title: 'Soft Melody', why: 'close to this mood' }])
+  })
   it('does not invent: an unknown query is empty, and a known artist with no songs has none', () => {
     expect(searchLibrary('zzqxv', tracks, lists).total).toBe(0)
     const r = searchLibrary('Sid Sriram', tracks, lists)

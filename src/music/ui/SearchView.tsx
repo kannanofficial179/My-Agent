@@ -8,6 +8,7 @@ import * as lib from '@/music/library'
 import { usePlayer } from '@/music/player'
 import { canDiscover } from '@/music/discover'
 import { useSearch } from '@/music/searchState'
+import { youTubeSearchUrl } from '@/music/search'
 import { searchLibrary, searchOnline, suggest, type AlbumHit, type Person, type SongHit, type TopResult } from '@/music/universalSearch'
 import { Artwork, useOnline } from '@/music/ui/parts'
 import { Cover } from '@/music/ui/Collections'
@@ -67,6 +68,13 @@ export function SearchView({ tracks, playlists, loaded, onOpenPlaylist, renderTr
     setNet({ q, state: r.error ? 'error' : 'done', songs: r.songs, error: r.error })
   }
   useEffect(() => () => { run.current++ }, [])
+  // Nothing saved answers this ("sad tamil songs"): look online without another tap, once the typing has stopped.
+  const autoNet = loaded && online && fetchOn && canDiscover() && debounced.trim().length >= 3 && !typing && !res.songs.length
+  useEffect(() => {
+    if (!autoNet) return
+    const id = window.setTimeout(() => void lookOnline(), 900)
+    return () => window.clearTimeout(id)
+  }, [autoNet, debounced])   // eslint-disable-line react-hooks/exhaustive-deps
 
   const playTracks = (list: Track[], shuffle = false) => { if (list.length) void usePlayer.getState().playTracks(online ? list : list.filter((t) => t.kind === 'local'), 0, { shuffle }) }
   const playHit = async (h: SongHit) => {
@@ -90,7 +98,7 @@ export function SearchView({ tracks, playlists, loaded, onOpenPlaylist, renderTr
           className="h-12 w-full rounded-full border border-line bg-surface-1 pl-11 pr-12 text-[16px] outline-none focus:border-accent [&::-webkit-search-cancel-button]:hidden" />
         {query && <button onClick={() => { setQuery(''); setDebounced(''); input.current?.focus() }} aria-label="Clear search" className="absolute right-1.5 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-full text-muted hover:text-ink"><X size={17} /></button>}
         {hints.length > 0 && (
-          <ul id="music-suggest" role="listbox" aria-label="Suggestions" className="absolute inset-x-0 top-[calc(100%+6px)] z-20 overflow-hidden rounded-2xl border border-line bg-surface-1 shadow-lg">
+          <ul id="music-suggest" role="listbox" aria-label="Suggestions" className="absolute inset-x-0 top-[calc(100%+6px)] z-20 overflow-hidden rounded-2xl border border-line bg-bg shadow-lg">
             {hints.map((h) => <li key={h} role="option" aria-selected={false}><button onMouseDown={(e) => e.preventDefault()} onClick={() => pick(h)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-[14px] hover:bg-surface-2"><Search size={14} className="shrink-0 text-muted" /><span className="truncate">{h}</span></button></li>)}
           </ul>
         )}
@@ -102,7 +110,6 @@ export function SearchView({ tracks, playlists, loaded, onOpenPlaylist, renderTr
         ? <section className="mb-6"><div className="mb-2 flex items-center justify-between"><h2 className="m-h2">Recent searches</h2><button onClick={() => forget()} className="m-meta text-muted hover:text-ink">Clear all</button></div>
           <ul className="flex flex-wrap gap-2">{recent.map((r) => <li key={r} className="flex items-center rounded-full bg-surface-2 pl-3.5"><button onClick={() => pick(r)} className="flex items-center gap-1.5 py-1.5 text-[14px]"><Clock size={13} className="text-muted" />{r}</button><button onClick={() => forget(r)} aria-label={`Remove ${r} from recent searches`} className="grid h-8 w-8 place-items-center text-muted hover:text-ink"><X size={13} /></button></li>)}</ul></section>
         : null)}
-      {!hasQuery && <p className="m-meta">Try “Shreya Ghoshal songs”, “Harris Jayaraj”, “96 movie songs”, “sad songs” or “Tamil melody”.</p>}
 
       {hasQuery && !loaded && <Spinner label="Searching…" />}
       {hasQuery && loaded && (
@@ -133,9 +140,10 @@ export function SearchView({ tracks, playlists, loaded, onOpenPlaylist, renderTr
                   : <p className="m-meta">Nothing online matched in a way that could be checked.</p>)}
               </Group>
             )}
-            {hasQuery && !fetchOn && res.total === 0 && <p className="m-meta mb-3">Online search is off. Turn on Web Fetch in the assistant settings to look beyond your library.</p>}
-
-            {res.total === 0 && !typing && <Empty icon={<Search size={26} />} title={`No results for “${debounced.trim()}”`}>Nothing in your library matches. Check the spelling, try a singer, a film or a mood{showNet ? ', or search online' : ''}.</Empty>}
+            {res.total === 0 && !typing && !(net && (net.state === 'loading' || net.songs.length)) && <Empty icon={<Search size={26} />} title={`Nothing saved for “${debounced.trim()}”`}>
+              <p>{!fetchOn ? 'Turn on Web Fetch in the assistant settings to see songs from YouTube right here.' : !canDiscover() ? (online ? 'Add your YouTube search key in Settings → Modules to see songs from YouTube right here.' : 'Connect to the internet to search beyond your library.') : 'Your library has no match.'}</p>
+              {online && <a href={youTubeSearchUrl(debounced.trim())} target="_blank" rel="noreferrer" className="mt-3 inline-flex h-10 items-center gap-2 rounded-full bg-ink px-5 text-sm font-medium text-bg"><Globe size={15} />Search on YouTube</a>}
+            </Empty>}
           </div>
         )
       )}

@@ -11,7 +11,8 @@ import * as lib from '@/streaming/library'
 import * as p from '@/streaming/player'
 import { SearchPanel } from '@/streaming/SearchPanel'
 import { playlistVideos } from '@/streaming/search'
-import { Watch, clock, useData } from './Streaming'
+import { clock, useData } from './Streaming'
+import { AboveVideo } from '@/streaming/stage'
 import { usePagePublish } from '@/agent/page/context'
 
 const tool = 'grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface-2 transition active:scale-95'
@@ -38,7 +39,7 @@ function NewPlaylist() {
 
 export default function VideoPlaylist() {
   const { id } = useParams(); const enabled = useApp((s) => s.settings.streamingEnabled)
-  const data = useData(); const watching = p.useVideo((s) => !!s.video); const current = p.useVideo((s) => s.video?.id); const navigate = useNavigate()
+  const data = useData(); const current = p.useVideo((s) => s.video?.id); const navigate = useNavigate()
   const [adding, setAdding] = useState(false); const [shown, setShown] = useState(100); const [filter, setFilter] = useState(''); const [note, setNote] = useState('')
   const viewing = data?.collections.find((x) => x.id === id)
   usePagePublish('collection', viewing ? { entity: { type: 'collection', id: viewing.id, name: viewing.name } } : null)
@@ -71,8 +72,7 @@ export default function VideoPlaylist() {
 
   return (
     <div>
-      <Link to="/streaming?tab=playlists" className="mb-3 inline-flex items-center gap-1 text-sm font-medium text-accent"><ArrowLeft size={14} />My playlists</Link>
-      {watching && <Watch data={data} />}
+      <AboveVideo><Link to="/streaming?tab=playlists" className="mb-3 inline-flex items-center gap-1 text-sm font-medium text-accent"><ArrowLeft size={14} />My playlists</Link></AboveVideo>
       <div className="grid gap-6 lg:grid-cols-[320px_1fr] lg:items-start">
         <header className="relative overflow-hidden rounded-[28px] shadow-xl lg:sticky lg:top-4">
           {cover && <img src={lib.thumb(cover)} alt="" aria-hidden className="absolute inset-0 h-full w-full scale-125 object-cover opacity-60 blur-2xl" />}

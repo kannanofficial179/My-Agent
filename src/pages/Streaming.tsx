@@ -1,6 +1,8 @@
 import { askConfirm } from '../components/Dialogs'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { useShallow } from 'zustand/react/shallow'
+import { AboveVideo, useStage } from '@/streaming/stage'
 import { ArrowDown, ArrowLeft, ArrowUp, Captions, Check, ChevronDown, Maximize, MoreVertical, Minimize, Search, MoreHorizontal, Play, Pause, Plus, Repeat, RotateCcw, RotateCw, SkipBack, SkipForward, Volume2, VolumeX, X } from 'lucide-react'
 import type { CollectionType, Video, VideoCategory, VideoCollection, WatchEntry } from '@/db/types'
 import { Button, Empty, Modal, cx } from '@/components/ui'
@@ -26,13 +28,26 @@ export function useData() {
   return d
 }
 
+// The only two things that follow the clock, and they exist only while the controls are on screen.
+function TimeLabel() {
+  const position = p.useVideo((s) => Math.floor(s.position)); const duration = p.useVideo((s) => s.duration)
+  return <span className="rounded-full bg-black/55 px-3 py-1 text-[12px] font-medium tabular-nums">{clock(position)} / {duration ? clock(duration) : '--:--'}</span>
+}
+function Timeline() {
+  const position = p.useVideo((s) => Math.floor(s.position)); const duration = p.useVideo((s) => Math.floor(s.duration))
+  return <input type="range" aria-label="Timeline" min={0} max={Math.max(1, duration)} value={position} disabled={!duration} onChange={(e) => p.seek(Number(e.target.value))} className="block h-6 w-full accent-[var(--accent)]" />
+}
+
 /**
  * The app's controls, floating on the picture like any video player's, small or full screen (full screen shows only this
  * element's frame). They cover the whole picture, so no tap ever reaches the embedded player. While playing they fade;
  * a tap brings them back without pressing what was hidden under it, and a double tap on either side skips 10 seconds.
  */
 export function ScreenControls({ more, hasPrevious, onFull, full = false }: { more: boolean; hasPrevious: boolean; onFull: () => void; full?: boolean }) {
-  const s = p.useVideo(); const playing = s.status === 'playing' || s.status === 'buffering'
+  // not the position: that changes every second, and redrawing all of this over the picture each time drops a frame
+  const s = p.useVideo(useShallow((v) => ({ status: v.status, muted: v.muted, volume: v.volume, rate: v.rate, rates: v.rates, captions: v.captions, repeat: v.repeat, title: v.video?.title, id: v.video?.id })))
+  const playing = s.status === 'playing' || s.status === 'buffering'
+  const jump = (by: number) => p.seek(p.useVideo.getState().position + by)
   const [awake, setAwake] = useState(true); const timer = useRef<number | undefined>(undefined)
   const wake = useCallback(() => { setAwake(true); window.clearTimeout(timer.current); timer.current = window.setTimeout(() => setAwake(false), 3500) }, [])
   useEffect(() => { wake(); return () => window.clearTimeout(timer.current) }, [wake])
@@ -45,10 +60,11 @@ export function ScreenControls({ more, hasPrevious, onFull, full = false }: { mo
     const side = x < 0.35 ? -1 : x > 0.65 ? 1 : 0
     const twice = side !== 0 && side === last.current.side && e.timeStamp - last.current.at < 300
     last.current = { at: e.timeStamp, side }
-    if (twice) { p.seek(s.position + side * 10); wake() }
+    if (twice) { jump(side * 10); wake() }
     else if (shown && playing) { window.clearTimeout(timer.current); setAwake(false) } else wake()
   }
-  const round = 'grid shrink-0 place-items-center rounded-full bg-black/45 backdrop-blur-md transition active:scale-90 disabled:opacity-35'
+  // no backdrop blur: over a moving picture it has to be recomputed on every frame
+  const round = 'grid shrink-0 place-items-center rounded-full bg-black/55 transition active:scale-90 disabled:opacity-35'
   const btn = cx(round, full ? 'h-11 w-11' : 'h-9 w-9')
   const side = cx(round, full ? 'h-14 w-14' : 'h-11 w-11')
   const icon = full ? 20 : 16
@@ -56,26 +72,26 @@ export function ScreenControls({ more, hasPrevious, onFull, full = false }: { mo
     <div onClick={tap} onPointerMove={(e) => { if (e.pointerType === 'mouse') wake() }} onKeyDown={wake} onFocus={wake} className={cx('absolute inset-0 z-10 touch-manipulation select-none overflow-hidden text-white', !full && 'rounded-3xl', !shown && 'cursor-none')}>
       <div aria-label="Video controls" role="group" className={cx('relative h-full transition-opacity duration-200', shown ? 'bg-black/30 opacity-100' : 'pointer-events-none opacity-0')}>
         <div className={cx('absolute inset-x-0 top-0 flex items-center justify-end gap-2', full ? 'px-[max(14px,env(safe-area-inset-left))] pt-[max(14px,env(safe-area-inset-top))]' : 'p-2')}>
-          {full && <p className="min-w-0 flex-1 truncate text-[15px] font-medium drop-shadow">{s.video?.title}</p>}
+          {full && <p className="min-w-0 flex-1 truncate text-[15px] font-medium drop-shadow">{s.title}</p>}
           {full && <button className={btn} aria-label={s.muted ? 'Unmute' : 'Mute'} onClick={p.toggleMute}>{s.muted ? <VolumeX size={icon} /> : <Volume2 size={icon} />}</button>}
           {full && <input type="range" aria-label="Video volume" min={0} max={100} value={s.muted ? 0 : s.volume} onChange={(e) => p.setVolume(Number(e.target.value))} className="hidden h-6 w-24 accent-[var(--accent)] sm:block" />}
-          <select aria-label="Playback speed" value={s.rate} onChange={(e) => p.setRate(Number(e.target.value))} className={cx('rounded-full bg-black/45 px-2 text-[13px] backdrop-blur-md [&>option]:text-black', full ? 'h-11' : 'h-9')}>{s.rates.map((r) => <option key={r} value={r}>{r}×</option>)}</select>
+          <select aria-label="Playback speed" value={s.rate} onChange={(e) => p.setRate(Number(e.target.value))} className={cx('rounded-full bg-black/55 px-2 text-[13px] [&>option]:text-black', full ? 'h-11' : 'h-9')}>{s.rates.map((r) => <option key={r} value={r}>{r}×</option>)}</select>
           <button className={cx(btn, s.captions && 'ring-2 ring-accent')} aria-label="Captions" aria-pressed={s.captions} onClick={() => p.setCaptions(!s.captions)}><Captions size={icon} /></button>
           <button className={cx(btn, s.repeat && 'ring-2 ring-accent')} aria-label="Repeat" aria-pressed={s.repeat} onClick={p.toggleRepeat}><Repeat size={icon} /></button>
         </div>
         <div className={cx('pointer-events-none absolute inset-x-0 top-1/2 flex -translate-y-1/2 items-center justify-center [&>button]:pointer-events-auto', full ? 'gap-5 sm:gap-10' : 'gap-3 sm:gap-6', !shown && '[&>button]:!pointer-events-none')}>
           <button className={btn} aria-label="Previous video" disabled={!hasPrevious} onClick={() => void p.step(-1)}><SkipBack size={icon} fill="currentColor" /></button>
-          <button className={side} aria-label="Back 10 seconds" onClick={() => p.seek(s.position - 10)}><RotateCcw size={icon + 2} /></button>
+          <button className={side} aria-label="Back 10 seconds" onClick={() => jump(-10)}><RotateCcw size={icon + 2} /></button>
           <button className={cx(round, full ? 'h-20 w-20' : 'h-14 w-14')} aria-label={playing ? 'Pause video' : 'Play video'} onClick={() => (playing ? p.pause() : p.play())}>{playing ? <Pause size={full ? 36 : 24} fill="currentColor" /> : <Play size={full ? 36 : 24} fill="currentColor" className="ml-1" />}</button>
-          <button className={side} aria-label="Forward 10 seconds" onClick={() => p.seek(s.position + 10)}><RotateCw size={icon + 2} /></button>
+          <button className={side} aria-label="Forward 10 seconds" onClick={() => jump(10)}><RotateCw size={icon + 2} /></button>
           <button className={btn} aria-label="Next video" disabled={!more} onClick={() => void p.step(1)}><SkipForward size={icon} fill="currentColor" /></button>
         </div>
         <div className={cx('absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent', full ? 'px-[max(14px,env(safe-area-inset-left))] pb-[max(12px,env(safe-area-inset-bottom))] pt-8' : 'px-3 pb-1 pt-4')}>
           <div className="flex items-center justify-between">
-            <span className="rounded-full bg-black/45 px-3 py-1 text-[12px] font-medium tabular-nums backdrop-blur-md">{clock(s.position)} / {s.duration ? clock(s.duration) : '--:--'}</span>
+            {shown ? <TimeLabel /> : <span />}
             {!!document.fullscreenEnabled && <button className={btn} aria-label={full ? 'Exit full screen' : 'Fullscreen'} onClick={onFull}>{full ? <Minimize size={icon} /> : <Maximize size={icon} />}</button>}
           </div>
-          <input type="range" aria-label="Timeline" min={0} max={Math.max(1, Math.floor(s.duration))} value={Math.floor(s.position)} disabled={!s.duration} onChange={(e) => p.seek(Number(e.target.value))} className="block h-6 w-full accent-[var(--accent)]" />
+          {shown ? <Timeline /> : <div className="h-6" />}
         </div>
       </div>
     </div>
@@ -87,8 +103,13 @@ export function ScreenControls({ more, hasPrevious, onFull, full = false }: { mo
  * same element in both shapes (only its classes change), so collapsing never reloads or stops the video.
  */
 export function Watch({ data, related = false }: { data: Data; related?: boolean }) {
-  const s = p.useVideo(); const host = useRef<HTMLDivElement>(null); const frame = useRef<HTMLDivElement>(null)
-  const [mini, setMini] = useState(false); const [isFull, setFull] = useState(false)
+  const s = p.useVideo(useShallow((v) => ({ video: v.video, queue: v.queue, collectionId: v.collectionId, status: v.status, error: v.error, notice: v.notice, captions: v.captions, front: v.front, readyAt: v.status === 'ready' ? Math.floor(v.position) : 0 })))
+  const host = useRef<HTMLDivElement>(null); const frame = useRef<HTMLDivElement>(null)
+  const { pathname } = useLocation(); const navigate = useNavigate()
+  const onPage = pathname === '/streaming' || (/^\/streaming\/playlist\/[^/]+$/.test(pathname) && pathname !== '/streaming/playlist/new')
+  const [collapsed, setMini] = useState(false); const [isFull, setFull] = useState(false)
+  const mini = collapsed || !onPage
+  const expand = () => { setMini(false); if (!onPage) navigate('/streaming') }
   useEffect(() => { const on = () => setFull(!!frame.current && document.fullscreenElement === frame.current); document.addEventListener('fullscreenchange', on); return () => document.removeEventListener('fullscreenchange', on) }, [])
   useEffect(() => { if (host.current) p.attach(host.current); return () => p.detach() }, [])
   useEffect(() => setMini(false), [s.video?.id])
@@ -104,6 +125,7 @@ export function Watch({ data, related = false }: { data: Data; related?: boolean
   }
   const toggle = () => (playing ? p.pause() : p.play())
   useEffect(() => {
+    if (!onPage) return
     const key = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest?.('input,textarea,select,button,[role="dialog"]') || e.metaKey || e.ctrlKey || e.altKey) return
       const now = p.useVideo.getState(); const flip = () => (now.status === 'playing' ? p.pause() : p.play())
@@ -115,15 +137,15 @@ export function Watch({ data, related = false }: { data: Data; related?: boolean
       if (fn) { e.preventDefault(); fn() }
     }
     window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key)
-  }, [])
-  const status = s.status === 'ready' && s.position ? `Ready at ${clock(s.position)}` : STATUS[s.status]
+  }, [onPage])
+  const status = s.readyAt ? `Ready at ${clock(s.readyAt)}` : STATUS[s.status]
   const small = 'grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface-2 active:scale-95 disabled:opacity-40'
   return (
     <section aria-label={mini ? 'Video mini player' : 'Video player'} className={mini ? !s.front ? 'hidden' : 'bobo-in pointer-events-none fixed inset-x-0 bottom-[calc(84px+env(safe-area-inset-bottom))] z-[56] flex justify-center px-3 lg:bottom-4 lg:left-60 lg:justify-end lg:px-6' : 'mx-auto mb-5 w-full max-w-2xl'}>
-      <div className={mini ? 'glass glass-strong pointer-events-auto flex w-full max-w-md items-center gap-2 rounded-[22px] p-2' : ''}>
+      <div className={mini ? 'pointer-events-auto flex w-full max-w-md items-center gap-2 rounded-[22px] border border-line bg-bg p-2 shadow-lg' : ''}>
         <div ref={frame} className={cx('relative grid place-items-center bg-transparent [&:fullscreen]:bg-black', mini ? 'w-24 shrink-0 sm:w-28' : 'w-full')}>
           {/* While playing, taps go to the app (pause) instead of waking the embedded player's own interface. */}
-          <div onClick={() => { if (mini) setMini(false); else if (playing) p.pause() }} className={cx('relative aspect-video w-full overflow-hidden bg-black [&_iframe]:h-full [&_iframe]:w-full', mini ? 'cursor-pointer rounded-xl' : isFull ? '!w-[min(100vw,177.78vh)]' : 'rounded-3xl shadow-xl', playing && 'cursor-pointer [&_iframe]:pointer-events-none')}>
+          <div onClick={() => { if (mini) expand(); else if (playing) p.pause() }} className={cx('relative aspect-video w-full overflow-hidden bg-black [&_iframe]:h-full [&_iframe]:w-full', mini ? 'cursor-pointer rounded-xl' : isFull ? '!w-[min(100vw,177.78vh)]' : 'rounded-3xl shadow-xl', playing && 'cursor-pointer [&_iframe]:pointer-events-none')}>
             {/* The owner of this app chose to trim the embed's title and bottom bars: the player is taller than the frame (half a
                 frame, at least 72px, above and below) and only the middle shows. It is kept no taller than that, because a bigger
                 player costs more to draw. YouTube's terms don't allow this; use `top-0 h-full` always to undo it.
@@ -149,7 +171,7 @@ export function Watch({ data, related = false }: { data: Data; related?: boolean
           {(isFull || !mini) && s.video && (isFull || !s.error) && <ScreenControls key={s.video.id} full={isFull} more={more} hasPrevious={at > 0} onFull={() => void full()} />}
         </div>
         {mini ? <>
-          <button onClick={() => setMini(false)} aria-label="Open full video player" className="min-w-0 flex-1 text-left"><span className="block truncate text-sm font-medium">{s.video?.title}</span><span role="status" className="block truncate text-xs text-muted">{status}</span></button>
+          <button onClick={expand} aria-label="Open full video player" className="min-w-0 flex-1 text-left"><span className="block truncate text-sm font-medium">{s.video?.title}</span><span role="status" className="block truncate text-xs text-muted">{status}</span></button>
           <button className={small} aria-label={playing ? 'Pause video' : 'Play video'} onClick={toggle}>{playing ? <Pause size={17} fill="currentColor" /> : <Play size={17} fill="currentColor" />}</button>
           {more && <button className={small} aria-label="Next video" onClick={() => void p.step(1)}><SkipForward size={17} /></button>}
           <button className={small} aria-label="Close video" onClick={p.stop}><X size={17} /></button>
@@ -289,6 +311,11 @@ function Collection({ c, data, onBack, onOpen }: { c: VideoCollection; data: Dat
   )
 }
 
+function WantsRelated({ on }: { on: boolean }) {
+  useEffect(() => { useStage.setState({ related: on }); return () => useStage.setState({ related: false }) }, [on])
+  return null
+}
+
 const SECTIONS: [Tab, string][] = [['home', 'Home'], ['later', 'Watch Later'], ['favourites', 'Favourite Videos'], ['serials', 'My Serials'], ['movies', 'My Movies'], ['playlists', 'My Playlists'], ['history', 'History']]
 const TYPES: Record<'serials' | 'movies' | 'playlists', CollectionType[]> = { serials: ['serial'], movies: ['movie'], playlists: ['playlist', 'custom'] }
 
@@ -323,14 +350,14 @@ export default function Streaming() {
   const go = (t: Tab) => { setQ(''); setParams(t === 'home' ? {} : { tab: t }, { replace: true }); setMore(false) }
   return (
     <div>
-      <header className="mb-4 flex items-center gap-2">
+      <WantsRelated on={tab === 'home' && !showSearch && !q.trim()} />
+      <AboveVideo><header className="mb-4 flex items-center gap-2">
         <Link to="/music" aria-label="Back to Music" className={cx(round, '!h-10 !w-10')}><ArrowLeft size={18} /></Link>
         <h1 className="min-w-0 flex-1 truncate text-[24px] font-semibold tracking-tight sm:text-[30px]">Streaming</h1>
         <button aria-label="Go to search" aria-pressed={showSearch} onClick={() => { if (showSearch) { setSearching(false); if (params.get('q')) setParams({}, { replace: true }) } else { setSearching(true); setTimeout(() => document.querySelector<HTMLInputElement>('input[aria-label="Search YouTube videos"]')?.focus(), 60) } }} className={cx(round, '!h-10 !w-10', showSearch && 'ring-2 ring-accent')}><Search size={17} /></button>
         <button aria-label="More options" onClick={() => setMore(true)} className={cx(round, '!h-10 !w-10')}><MoreVertical size={18} /></button>
         <Button variant="primary" aria-label="Add video" onClick={() => setAdding(true)} icon={<Plus size={15} />}>Add</Button>
-      </header>
-      {watching && <Watch data={data} related={tab === 'home' && !showSearch && !q.trim()} />}
+      </header></AboveVideo>
       <div className={showSearch ? 'bobo-in' : 'hidden'}><SearchPanel collections={data.collections} initial={params.get('q') ?? undefined} onPlay={(id) => openVideo(id, true)} /></div>
       {(q.trim() || tab !== 'home') && <div className="mb-3 flex items-center gap-2"><h2 className="min-w-0 flex-1 truncate text-lg font-semibold">{q.trim() ? `Saved videos matching “${q.trim()}”` : SECTIONS.find(([t]) => t === tab)?.[1]}</h2><button onClick={() => go('home')} className="text-sm font-medium text-accent">Back to Home</button></div>}
       {found ? (found.length ? cards(found) : <Empty title="No saved video matches">Try another word.</Empty>) : <>
