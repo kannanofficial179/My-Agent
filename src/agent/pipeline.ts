@@ -4,6 +4,7 @@ import { ACTIONS } from './actions/registry'
 import type { Outcome } from './actions/types'
 import { logAction } from './storage'
 import { assistantMayUse } from '@/studio/store'
+import { actionStatus, during, stopRequested, verifyStatus } from './activity'
 
 export interface RunOptions {
   source?: 'chat' | 'workflow' | 'voice'
@@ -19,6 +20,7 @@ export async function runAction(name: string, rawParams: unknown, opts: RunOptio
   const source = opts.source ?? 'chat'
   const def = ACTIONS[name]
   if (!def) return { status: 'unknown_action', message: `I don't have an action called “${name}”.` }
+  if (source !== 'workflow' && stopRequested()) return { status: 'failed', message: 'Stopped before this was done.' }
 
   // a custom assistant only reaches what its owner switched on; automations the user built run as themselves
   if (source !== 'workflow') {
@@ -44,9 +46,12 @@ export async function runAction(name: string, rawParams: unknown, opts: RunOptio
   }
 
   try {
-    const result = await def.run(params)
+    // an automation running in the background is not what the chat is doing, so it doesn't report
+    const shown = <T,>(text: string, work: () => Promise<T>) => (source === 'workflow' ? work() : during(text, work))
+    const result = await shown(actionStatus(name, params), () => def.run(params))
     if (result.ok && def.verify) {
-      const verified = await def.verify(params, result)
+      const verify = def.verify
+      const verified = await shown(verifyStatus(name), async () => verify(params, result))
       if (!verified) {
         await logAction({ action: name, risk: def.risk, ok: false, params: safe(params), message: 'verification failed', source })
         return { status: 'failed', message: `I tried to ${def.description.toLowerCase().replace(/\.$/, '')}, but I couldn't confirm it worked.`, result }

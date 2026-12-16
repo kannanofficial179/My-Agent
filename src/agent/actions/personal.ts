@@ -86,7 +86,7 @@ export const updateTask = defineAction({
     const t = p.id ? pa().tasks.find((x) => x.id === p.id) : pickBest(pa().tasks.filter((x) => !x.done), (x) => x.title, p.query ?? '').best
     if (!t) return fail('I could not find a single matching task.')
     await pa().updateTask(t.id, { ...(p.title ? { title: p.title } : {}), ...(p.due ? { due: p.due } : {}), ...(p.dueTime ? { dueTime: p.dueTime } : {}), ...(p.priority ? { priority: p.priority } : {}) })
-    return ok(`Updated the task “${cut(t.title)}”.`, { data: { id: t.id } })
+    return ok(`Updated the task “${cut(p.title || t.title)}”.`, { data: { id: t.id } })
   },
 })
 

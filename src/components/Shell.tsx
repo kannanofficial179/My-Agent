@@ -4,7 +4,7 @@ import { startHealthMonitor } from '@/audit/monitor'
 import { useVideo } from '@/streaming/player'
 import { setStageTop } from '@/streaming/stage'
 import { lockedOf } from '@/privacy/store'
-import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { updater } from '@/update/updater'
 import { AnimatePresence, motion } from 'framer-motion'
@@ -73,6 +73,25 @@ function useOnline() {
   return on
 }
 
+/** Android's Back closes the keyboard but leaves the field focused, which would keep the tab bar hidden. Treat that as done typing. */
+function useBlurOnKeyboardClose() {
+  useEffect(() => {
+    const vv = window.visualViewport
+    if (!vv || !window.matchMedia?.('(pointer: coarse)').matches) return
+    let width = vv.width, tallest = vv.height, open = false
+    const h = () => {
+      if (Math.abs(vv.width - width) > 1) { width = vv.width; tallest = vv.height; open = false; return }   // rotated
+      tallest = Math.max(tallest, vv.height)
+      if (vv.height < tallest - 150) { open = true; return }
+      if (!open || vv.height < tallest - 60) return
+      open = false
+      const el = document.activeElement
+      if (el instanceof HTMLElement && el.matches('input, textarea, [contenteditable="true"]')) el.blur()
+    }
+    vv.addEventListener('resize', h); return () => vv.removeEventListener('resize', h)
+  }, [])
+}
+
 function Logo({ compact }: { compact?: boolean }) {
   return (
     <div className="flex items-center gap-2.5">
@@ -117,7 +136,7 @@ function ProfileChip() {
 function Toasts() {
   const { toasts, dismissToast } = useApp(); const openNotice = useOpenNotice(); const lock = useLock()
   return (
-    <div className="pointer-events-none fixed inset-x-4 z-[60] flex flex-col items-end gap-2 bottom-[calc(84px+env(safe-area-inset-bottom))] lg:inset-x-auto lg:bottom-6 lg:right-6" aria-live="polite">
+    <div className="pointer-events-none fixed inset-x-4 z-[60] flex flex-col items-end gap-2 bottom-[calc(84px+var(--dock,0px)+env(safe-area-inset-bottom))] lg:inset-x-auto lg:bottom-6 lg:right-6" aria-live="polite">
       <AnimatePresence>
         {toasts.map((raw) => veil(raw, lock)).map((t) => (
           <motion.div key={t.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 10 }} transition={{ duration: 0.22 }} className="glass glass-strong pointer-events-auto flex w-full max-w-xs items-start gap-3 rounded-2xl px-4 py-3">
@@ -155,6 +174,8 @@ export function Shell({ children }: { children: ReactNode }) {
   const streamingOn = useApp((s) => s.settings.streamingEnabled)
   const videoLocked = useLock((s) => lockedOf(['streaming'], s).length > 0)
   const online = useOnline()
+  const focusing = usePA((x) => !!x.active)
+  useBlurOnKeyboardClose()
   const { notify } = useApp()
   const loc = useLocation()
   const navigate = useNavigate()
@@ -192,7 +213,7 @@ export function Shell({ children }: { children: ReactNode }) {
   }, [paLoaded])
 
   return (
-    <div className="app-min-h flex">
+    <div className="app-min-h flex" style={{ '--dock': hasTrack || hasVideo ? '72px' : '0px' } as CSSProperties}>
       <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-5 border-r border-line p-4 lg:flex">
         <div className="flex items-center justify-between px-2 pt-1"><Logo /><GameSwitcher /></div>
         <div className="-mx-1 flex-1 overflow-auto px-1"><Sidebar /></div>
@@ -200,16 +221,18 @@ export function Shell({ children }: { children: ReactNode }) {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        {(!online || usePA.getState().active) && <StatusBar online={online} />}
-        <main className={`mx-auto w-full max-w-[1320px] flex-1 px-[max(14px,env(safe-area-inset-left))] pt-4 sm:px-6 lg:px-10 lg:pt-8 ${hasTrack || hasVideo ? 'pb-[calc(184px+env(safe-area-inset-bottom))] lg:pb-28' : 'pb-[calc(92px+env(safe-area-inset-bottom))] lg:pb-14'}`} id="main">
+        {(!online || focusing) && <StatusBar online={online} />}
+        <main className={`mx-auto w-full max-w-[1320px] flex-1 px-[max(14px,env(safe-area-inset-left))] pt-4 sm:px-6 lg:px-10 lg:pt-8 ${hasTrack || hasVideo ? 'pb-[calc(216px+env(safe-area-inset-bottom))] lg:pb-28' : 'pb-[calc(152px+env(safe-area-inset-bottom))] lg:pb-14'}`} id="main">
           <div ref={setStageTop} />
           {hasVideo && streamingOn && !videoLocked && <Suspense fallback={null}><VideoStage /></Suspense>}
           <motion.div key={loc.pathname} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}>{children}</motion.div>
         </main>
       </div>
 
+      {/* Page content fades out behind the floating bars instead of showing through the gaps between them */}
+      <div aria-hidden className={cx('float-chrome pointer-events-none fixed inset-x-0 bottom-0 z-[15] bg-gradient-to-t from-bg from-60% to-transparent lg:hidden', hasTrack || hasVideo ? 'h-[calc(168px+env(safe-area-inset-bottom))]' : 'h-[calc(84px+env(safe-area-inset-bottom))]')} />
       {/* Floating glass tab bar (phones/tablets): exactly five destinations */}
-      <nav className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-4 lg:hidden" style={{ paddingBottom: 'max(10px, env(safe-area-inset-bottom))' }} aria-label="Quick navigation">
+      <nav className="float-chrome pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-4 lg:hidden" style={{ paddingBottom: 'max(10px, env(safe-area-inset-bottom))' }} aria-label="Quick navigation">
         <div className="glass glass-strong pointer-events-auto grid w-full max-w-md grid-cols-5 rounded-[24px] p-1">
           {PRIMARY.map(({ to, label, icon: Icon }) => (
             <NavLink key={to} to={to} {...tab(to)} end={to === '/'} className={({ isActive }) => cx('relative flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-[18px] text-[10px] font-medium transition-colors duration-200', isActive ? 'nav-active text-ink' : 'text-muted')}>

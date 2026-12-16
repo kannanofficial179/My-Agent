@@ -111,11 +111,10 @@ export function useGameSession(initial: GameRecord) {
     const st = gameStatus(r.chess)
     const next: GameRecord = { ...g, sans, fen: r.chess.fen(), clocks, updatedAt: t, durationMs: playMs.current }
     setGame(next)
-    setViewPly(null)
+    if (source === 'human') setViewPly(null)   // the AI replying must not pull the player out of reviewing earlier moves
     setHint(null)
     setDrawNotice(null)
     if (useApp.getState().settings.sound) soundForMove(mv)
-    void source
     if (st.over) void finish(next, st.result, st.reason)
     else void persist(next)
     return true
@@ -150,7 +149,7 @@ export function useGameSession(initial: GameRecord) {
   // ---------- AI turn ----------
   const plyCount = game.sans.length
   useEffect(() => {
-    if (!active || paused || !aiColor || !level || turn !== aiColor || viewPly !== null) return
+    if (!active || paused || !aiColor || !level || turn !== aiColor) return
     const token = ++aiToken.current
     const startedAt = Date.now()
     let cancelled = false
@@ -180,7 +179,7 @@ export function useGameSession(initial: GameRecord) {
       if (uci) applyMove({ uci }, 'ai')
     })()
     return () => { cancelled = true }
-  }, [active, paused, aiColor, level, turn, plyCount, viewPly, personality, applyMove])
+  }, [active, paused, aiColor, level, turn, plyCount, personality, applyMove])
 
   // ---------- actions ----------
   const resign = useCallback((side?: 'w' | 'b') => {

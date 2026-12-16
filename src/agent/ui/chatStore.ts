@@ -6,6 +6,7 @@ import { clearAllConversations, deleteConversation, listConversations, listMessa
 import { handleMessage, type Reply } from '../dialogue'
 import { dropContextCache, resetContext } from '../context'
 import { outbox } from '../outbox'
+import { beginTurn, cancelActivity } from '../activity'
 
 export type View = 'closed' | 'panel' | 'full'
 export interface UiMessage extends ChatMessage { chips?: string[]; failed?: boolean }
@@ -20,6 +21,8 @@ interface ChatState {
   setView: (v: View) => void
   open: () => Promise<void>
   send: (text: string, source?: 'chat' | 'voice') => Promise<Reply | null>
+  /** Gives up on the reply being worked on. */
+  stop: () => void
   newChat: () => Promise<void>
   openConversation: (id: string) => Promise<void>
   removeConversation: (id: string) => Promise<void>
@@ -30,6 +33,7 @@ interface ChatState {
 }
 
 const historyOn = () => useApp.getState().settings.agentHistory
+let giveUp: (() => void) | null = null
 const WELCOME = 'Hi! I can manage your notes, tasks, reminders and calendar, open any game, play chess with you, control your music and run automations — all on this device. What would you like to do?'
 
 export const useChat = create<ChatState>((set, get) => {
@@ -56,22 +60,27 @@ export const useChat = create<ChatState>((set, get) => {
       else await push({ role: 'assistant', text: WELCOME, source: 'local' })
       await get().refreshHistory()
     },
+    stop() { giveUp?.() },
     async send(text, source = 'chat') {
-      const t = text.trim(); if (!t) return null
+      const t = text.trim(); if (!t || get().typing) return null
       await push({ role: 'user', text: t })
+      const finished = beginTurn(t)
       set({ typing: true })
-      await new Promise((r) => setTimeout(r, 180))                 // brief, honest "thinking" beat
       let reply: Reply
-      try { reply = await handleMessage(t, { source }) } catch (e) { reply = { text: `Something went wrong: ${e instanceof Error ? e.message : String(e)}`, source: 'local', ok: false } }
+      let stopped = false
+      // a stopped request may still settle later; its reply loses this race and is never shown
+      const halt = new Promise<Reply>((resolve) => { giveUp = () => { stopped = true; cancelActivity(); resolve({ text: 'Stopped. Anything already finished stays as it is.', source: 'local', ok: true }) } })
+      try { reply = await Promise.race([handleMessage(t, { source }), halt]) } catch (e) { reply = { text: `Something went wrong: ${e instanceof Error ? e.message : String(e)}`, source: 'local', ok: false } } finally { giveUp = null; finished() }
       set({ typing: false })
+      if (stopped) { await push({ role: 'assistant', text: reply.text, source: 'local' }); return null }
       if (reply.signal === 'new_conversation') { await get().newChat(); return reply }
       await push({ role: 'assistant', text: reply.text, cards: reply.cards, source: reply.source, pendingConfirm: reply.pendingConfirm, chips: reply.chips, failed: reply.ok === false })
       const cid = get().conversationId; if (cid && !cid.startsWith('temp-') && historyOn()) { const first = get().messages.find((m) => m.role === 'user'); await touchConversation(cid, first ? first.text.slice(0, 40) : undefined); void get().refreshHistory() }
       return reply
     },
     async newChat() {
-      dropContextCache(); await resetContext()
-      set({ conversationId: null, messages: [], historyOpen: false })
+      giveUp?.(); cancelActivity(); dropContextCache(); await resetContext()
+      set({ conversationId: null, messages: [], typing: false, historyOpen: false })
       await push({ role: 'assistant', text: WELCOME, source: 'local' }); await get().refreshHistory()
     },
     async openConversation(id) { set({ conversationId: id, messages: await listMessages(id), historyOpen: false }) },

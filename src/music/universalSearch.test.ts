@@ -91,5 +91,10 @@ describe('universal music search', () => {
     expect(suggest('shre', tracks, lists)).toContain('Shreya Ghoshal')
     expect(suggest('a', tracks, lists)).toEqual([])
   })
+  it('finds a saved song while its name is still being typed', () => {
+    const saved = [t('k', 'Kannaana Kanney', { artist: 'Sid Sriram' }), t('m', 'Munbe Vaa')]
+    expect(searchLibrary('kann', saved, []).songs.map((s) => s.title)).toEqual(['Kannaana Kanney'])
+    expect(searchLibrary('kanx', saved, []).songs).toEqual([])
+  })
   it('nameFit ranks the full name above a part', () => { expect(nameFit(['rahman'], 'A. R. Rahman')).toBeGreaterThan(0); expect(nameFit(['x'], 'A. R. Rahman')).toBe(0) })
 })

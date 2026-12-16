@@ -21,11 +21,11 @@ export function History({ onRetry }: { onRetry: (r: ShareRecord) => void }) {
           <ul className="space-y-2">{rows.map((r) => (
             <li key={r.id} className="flex items-center gap-3 rounded-2xl border border-line bg-surface-1 p-3">
               <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface-2 text-accent">{r.dir === 'sent' ? <ArrowUpRight size={18} /> : <ArrowDownLeft size={18} />}</span>
-              <div className="min-w-0 flex-1"><p className="m-row-title truncate">{r.title}</p>
-                <p className="m-meta truncate">{r.dir === 'sent' ? 'To' : 'From'} {r.deviceName} · {r.kind} · {size(r.bytes)} · {dur(r.durationMs)} · {new Date(r.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</p>
-                {r.code && <p className="m-meta text-bad">{FAIL_TEXT[r.code]}</p>}</div>
-              <div className="flex shrink-0 flex-col items-end gap-1"><Badge tone={TONE[r.status]}>{r.status === 'verified' ? (r.dir === 'sent' ? 'Verified by receiver' : 'Verified') : r.status}</Badge>
-                {r.dir === 'sent' && r.status !== 'verified' && r.retry && <Button size="sm" onClick={() => onRetry(r)} icon={<RefreshCw size={12} />}>Retry</Button>}</div>
+              <div className="min-w-0 flex-1"><p className="m-row-title line-clamp-2 [overflow-wrap:anywhere]">{r.title}</p>
+                <p className="m-meta [overflow-wrap:anywhere]">{r.dir === 'sent' ? 'To' : 'From'} {r.deviceName} · {r.kind} · {size(r.bytes)} · {dur(r.durationMs)} · {new Date(r.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</p>
+                {r.code && <p className="m-meta text-bad">{FAIL_TEXT[r.code]}</p>}
+              <div className="mt-1.5 flex flex-wrap items-center gap-2"><Badge tone={TONE[r.status]}>{r.status === 'verified' ? (r.dir === 'sent' ? 'Verified by receiver' : 'Verified') : r.status}</Badge>
+                {r.dir === 'sent' && r.status !== 'verified' && r.retry && <Button size="sm" onClick={() => onRetry(r)} icon={<RefreshCw size={12} />}>Retry</Button>}</div></div>
               <button aria-label="Remove from history" onClick={() => void removeRecord(r.id).then(load)} className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-muted hover:text-ink"><Trash2 size={14} /></button>
             </li>))}</ul>
         </>

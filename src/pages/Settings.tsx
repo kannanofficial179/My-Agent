@@ -60,7 +60,7 @@ export default function Settings() {
   const guarded = open && (open.id === 'privacy' || (anyLocks && EXPOSES.includes(open.id)))
   useEffect(() => { window.scrollTo(0, 0) }, [open?.id])
   return (
-    <div className="mx-auto max-w-2xl">
+    <div className="mx-auto max-w-2xl max-lg:pb-16">
       <PageHeader title={open?.label ?? 'Settings'} actions={!open && <button onClick={() => void saveSettings({ theme: theme === 'dark' ? 'light' : 'dark' })} aria-label="Toggle theme" className="grid h-10 w-10 place-items-center rounded-full bg-surface-2 text-muted transition hover:text-ink active:scale-95">{theme === 'dark' ? <Sun size={18} strokeWidth={1.75} /> : <Moon size={18} strokeWidth={1.75} />}</button>} />
       {!open ? <SettingsHome /> : (
         <div className="space-y-6">

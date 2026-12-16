@@ -52,8 +52,8 @@ function Row({ w }: { w: Workflow }) {
     <div className="border-b border-line px-4 py-3.5 last:border-0" data-testid="workflow-card">
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-center gap-2"><span aria-hidden className={cx('h-2 w-2 shrink-0 rounded-full', w.lastStatus === 'failed' ? 'bg-bad' : w.lastStatus === 'completed' ? 'bg-good' : 'bg-surface-3')} /><span className="truncate text-[15px] font-semibold">{w.name}</span>{w.draft && <Badge tone="warn">draft</Badge>}</div>
-          {w.description && <div className="truncate text-[12.5px] text-muted">{w.description}</div>}
+          <div className="flex min-w-0 items-center gap-2"><span aria-hidden className={cx('h-2 w-2 shrink-0 rounded-full', w.lastStatus === 'failed' ? 'bg-bad' : w.lastStatus === 'completed' ? 'bg-good' : 'bg-surface-3')} /><span className="line-clamp-2 min-w-0 break-words text-[15px] font-semibold">{w.name}</span>{w.draft && <Badge tone="warn">draft</Badge>}</div>
+          {w.description && <div className="line-clamp-2 break-words text-[12.5px] text-muted">{w.description}</div>}
           <div className="mt-0.5 text-[12px] text-muted">{describeTrigger(w.trigger)} · {w.steps.length} action{w.steps.length === 1 ? '' : 's'}{w.lastRunAt ? ` · last ${when(w.lastRunAt)} (${w.lastStatus ?? 'ran'})` : ' · never run'}{w.enabled && w.nextRunAt ? ` · next ${when(w.nextRunAt)}` : ''}</div>
           {(w.pausedReason || note) && <div className="mt-0.5 text-[12px] text-bad">{note || w.pausedReason}</div>}
         </div>

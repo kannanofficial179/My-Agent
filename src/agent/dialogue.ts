@@ -30,6 +30,8 @@ import { auditFlow } from './auditFlow'
 import { playlistFlow } from './playlistFlow'
 import { pageContext, type PageContext } from './page/context'
 import { pageFlow } from './page/flow'
+import { screenFlow } from './page/screen'
+import { atStep } from './activity'
 import { redact } from './mailText'
 import { parseApp, runApp } from './appControl'
 import { parseIntegration } from './integrationFlow'
@@ -40,6 +42,7 @@ import { asksStreaming } from '@/music/streaming'
 import { settingsCommand } from './settingsCommand'
 import { parseStreaming } from '@/streaming/commands'
 import { T, replyLang } from './i18n'
+import { chatFlow } from './chatFlow'
 
 export interface Reply {
   text: string
@@ -159,7 +162,8 @@ async function continueFrame(frame: Frame, text: string, rec: Recognized, now: D
   // "Create a reminder" → "tomorrow morning": that is when, not what
   if (frame.asking === 'title' && /^(?=.)(?:(?:today|tonight|tomorrow|next \w+day)?\s*(?:morning|afternoon|evening|night)?\s*(?:at )?(?:\d{1,2}(?:[:.]\d{2})? ?(?:am|pm))?)$/i.test(t)) return askFor({ ...frame, when: mergeWhen(frame.when, parseWhen(t, now)) }, now)
   if (frame.asking === 'title') return schedule(frame.kind, t.replace(/^(to|about|that)\s+/i, ''), frame.when, now, source, frame.hint)
-  const ans = frame.asking === 'date' ? parseWhen(t, now) : parseTimeAnswer(t, now, frame.hint ?? frame.when.partOfDay)
+  const half = frame.asking === 'ampm' && frame.when.ambiguousHour !== undefined ? /^([ap])\.?\s?m\.?$/i.exec(t)?.[1] : undefined
+  const ans = frame.asking === 'date' ? parseWhen(t, now) : parseTimeAnswer(half ? `${frame.when.ambiguousHour} ${half}m` : t, now, frame.hint ?? frame.when.partOfDay)
   const merged = mergeWhen(frame.when, ans)
   if (frame.asking === 'ampm' && ans.time === undefined && ans.ambiguousHour === undefined && /\bam\b/i.test(t)) merged.time = `${String(merged.ambiguousHour! % 12).padStart(2, '0')}:00`
   const progressed = !!(ans.time || ans.date || ans.offsetMs !== undefined || ans.partOfDay || ans.ambiguousHour !== undefined)
@@ -197,6 +201,7 @@ async function compound(text: string, opts: HandleOptions, now: Date): Promise<R
   if (!ok) return null
   const replies: Reply[] = []
   for (const p of parts) {
+    atStep(replies.length + 1, parts.length)
     const r = await handleMessage(p, { ...opts, single: true }); replies.push(r)
     if (r.pendingConfirm || r.chips?.includes('Cancel')) break                                   // waiting for the user: stop here, the rest is not run
   }
@@ -330,6 +335,15 @@ async function understand(textIn: string, opts: HandleOptions): Promise<Reply> {
     await patchContext({ offer: undefined })
     if (rec.intent === 'no' && o.otherwise) return exec(o.otherwise.action, o.otherwise.params, { source })
     if (rec.intent === 'no') return say(o.action === 'enableWebSearch' ? 'No problem — I will stay offline.' : 'Okay — I did not do that.')
+  }
+  // "where is the theme option here", "what is this page": answered from the screen, before any rule that acts on keywords
+  if (ctx.frame?.asking !== 'title' && !ctx.pageAsk) { const r = await screenFlow(text, page); if (r) return r }
+  // conversation: small talk, how-to questions, questions about what is saved, "don't …"
+  if (!ctx.frame && !ctx.pickSong && !ctx.guidanceAsk) {
+    const r = await chatFlow(text, now, ctx, { exec, search: doSearch, help: HELP, source }); if (r) return r
+    // "ok thanks", "okay what can you do": the okay is only a lead-in, not a yes
+    const rest = /^(?:ok(?:ay)?|hey bobo|bobo)[,.!\s]+((?:thanks|thank you|bye|what|how|who|show|tell)\b.*)$/i.exec(text)?.[1]
+    if (rest) return understand(rest, opts)
   }
   // automations: commands, draft follow-ups, and goals that start with "when / if / after / every time"
   if (ctx.frame?.asking !== 'title') {
@@ -487,7 +501,7 @@ async function understand(textIn: string, opts: HandleOptions): Promise<Reply> {
 }
 
 const looksLikeQuestion = (t: string) => /^(how|what|why|when|where|who|which|can|could|is|are|do|does|did|should|would|explain|tell me|teach|define|describe|give me|suggest)\b/i.test(t.trim()) || t.trim().endsWith('?')
-const cleanTopic = (t: string) => t.replace(/\b(works?|working|step by step|please|for me|to me|in simple terms|simply|briefly)\b/gi, ' ').replace(/^(how|what|why)\s+(does|do|is|are|can|did)\s+/i, '').replace(/\s+/g, ' ').trim() || t
+const cleanTopic = (t: string) => t.replace(/\b(works?|working|step by step|please|for me|to me|in simple terms|simply|briefly)\b/gi, ' ').replace(/^(how|what|why|who|where|when)\s+(does|do|is|are|was|were|can|did)\s+/i, '').replace(/\s+/g, ' ').trim() || t
 
 async function knowledgeReply(k: { title: string; text: string; follow?: string[] }): Promise<Reply> {
   await patchContext({ lastTopic: k.title })
@@ -538,6 +552,6 @@ async function doSearch(query: string): Promise<Reply> {
   }
   const r = await webSearch(query)
   if (!r.ok) return say(r.message, { ok: false })
-  return { text: `${r.text}\n\nSource: ${r.source} — ${r.url}`, source: 'online', ok: true, cards: [{ kind: 'web', title: r.title, link: r.url, lines: [`Source: ${r.source}`] }] }
+  return { text: `${r.text}\n\nSource: ${r.source} — ${r.url}`, source: 'online', ok: true, cards: [{ kind: 'web', title: r.title, link: r.url, image: r.image, lines: [...(r.description ? [r.description] : []), `Source: ${r.source}`] }] }
 }
 

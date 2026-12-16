@@ -59,6 +59,14 @@ function Field({ saved }: { saved: State | null }) {
     press.current.long = false
     if (e.pointerType === 'touch' || e.pointerType === 'pen') press.current.t = setTimeout(() => { press.current.long = true; doFlag(i); navigator.vibrate?.(15) }, 420)
   }
+  // the browser took the touch for scrolling: that is not a long-press
+  const onPointerCancel = () => { if (press.current.t) { clearTimeout(press.current.t); press.current.t = null } press.current.long = false }
+  // Android fires contextmenu for the same long-press the timer handles; flagging twice would undo the flag
+  const onMenu = (i: number) => {
+    if (press.current.long) return
+    if (press.current.t) { clearTimeout(press.current.t); press.current.t = null; press.current.long = true }
+    doFlag(i)
+  }
   const onPointerUp = (i: number, e: React.PointerEvent) => {
     if (press.current.t) { clearTimeout(press.current.t); press.current.t = null }
     if (e.button === 2 || press.current.long) { press.current.long = false; return }
@@ -81,7 +89,7 @@ function Field({ saved }: { saved: State | null }) {
             const lostHit = s.board.hit === i
             return (
               <button key={i} role="gridcell" aria-label={`Cell ${(i % cfg.w) + 1}, ${Math.floor(i / cfg.w) + 1}: ${st === FLAGGED ? 'flagged' : st === HIDDEN ? 'hidden' : mine ? 'mine' : n || 'empty'}`}
-                onPointerDown={(e) => onPointerDown(i, e)} onPointerUp={(e) => onPointerUp(i, e)} onContextMenu={(e) => { e.preventDefault(); doFlag(i) }}
+                onPointerDown={(e) => onPointerDown(i, e)} onPointerUp={(e) => onPointerUp(i, e)} onPointerCancel={onPointerCancel} onContextMenu={(e) => { e.preventDefault(); onMenu(i) }}
                 onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flagMode ? doFlag(i) : doReveal(i) } else if (e.key.toLowerCase() === 'f') doFlag(i) }}
                 className={cx('grid h-7 w-7 place-items-center rounded-[7px] text-[14px] font-semibold transition-colors', st === HIDDEN || st === FLAGGED ? 'bg-surface hover:bg-bg' : 'bg-bg/70', lostHit && 'bg-bad/40')}>
                 {st === FLAGGED ? <Flag size={14} className={cx('text-accent', s.board.status === 'lost' && !mine && 'text-bad')} /> : st === REVEALED ? (mine ? <Bomb size={14} className="text-bad" /> : n ? <span style={{ color: NUM_COLOR[n] }}>{n}</span> : null) : null}

@@ -23,13 +23,13 @@ export function Section({ title, icon: Icon, description, footer, children, clas
   )
 }
 
-function Text({ label, desc, descId }: { label: ReactNode; desc?: ReactNode; descId?: string }) {
-  return <span className="min-w-0 flex-1"><span className="block text-[14px] font-medium">{label}</span>{desc && <span id={descId} className="mt-0.5 block text-[12.5px] leading-snug text-muted">{desc}</span>}</span>
+function Text({ label, desc, descId, className = 'min-w-0' }: { label: ReactNode; desc?: ReactNode; descId?: string; className?: string }) {
+  return <span className={cx('flex-1', className)}><span className="block text-[14px] font-medium">{label}</span>{desc && <span id={descId} className="mt-0.5 block text-[12.5px] leading-snug text-muted">{desc}</span>}</span>
 }
 
 /** Label on the left, control on the right; the control wraps below on narrow screens. */
 export function Row({ label, desc, children }: { label: ReactNode; desc?: ReactNode; children?: ReactNode }) {
-  return <div className="flex min-h-[56px] flex-wrap items-center justify-between gap-3 py-3"><Text label={label} desc={desc} />{children}</div>
+  return <div className="flex min-h-[56px] flex-wrap items-center justify-between gap-3 py-3"><Text label={label} desc={desc} className="min-w-[min(100%,9rem)]" />{children}</div>
 }
 
 export function Switch({ checked, onChange, label, disabled, describedBy }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean; describedBy?: string }) {
@@ -115,7 +115,7 @@ export function NavRow({ to, icon: Icon, label, desc, status }: { to: string; ic
   return (
     <Link to={to} className="set-nav flex min-h-[60px] items-center gap-3 py-2.5">
       <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-accent/10 text-accent"><Icon size={18} strokeWidth={1.75} /></span>
-      <span className="min-w-0 flex-1"><span className="block text-[15px] font-semibold">{label}</span>{desc && <span className="block truncate text-[12.5px] text-muted">{desc}</span>}</span>
+      <span className="min-w-0 flex-1"><span className="block text-[15px] font-semibold">{label}</span>{desc && <span className="line-clamp-2 text-[12.5px] leading-snug text-muted">{desc}</span>}</span>
       {status && <span className="max-w-[38%] shrink-0 truncate text-[12.5px] text-muted">{status}</span>}
       <ChevronRight size={17} className="shrink-0 text-muted" />
     </Link>
@@ -187,7 +187,7 @@ export function SaveIndicator() {
   const { state, message } = useSaving()
   if (state === 'idle' || state === 'saving') return null
   return createPortal(
-    <div role={state === 'error' ? 'alert' : 'status'} className="pointer-events-none fixed inset-x-4 bottom-[calc(env(safe-area-inset-bottom)+88px)] z-[80] flex justify-center lg:bottom-8">
+    <div role={state === 'error' ? 'alert' : 'status'} className="pointer-events-none fixed inset-x-4 bottom-[calc(env(safe-area-inset-bottom)+var(--dock,0px)+88px)] z-[80] flex justify-center lg:bottom-8">
       <span className={cx('set-in glass glass-strong pointer-events-auto flex max-w-full items-center gap-2 rounded-2xl px-4 py-2 text-[13px] font-medium', state === 'error' ? 'text-bad' : 'text-good')}>
         {state === 'error' ? <AlertTriangle size={15} className="shrink-0" /> : <Check size={15} className="shrink-0" />}{message}
         {state === 'error' && <button type="button" aria-label="Dismiss" onClick={dismissSaving} className="ml-1 rounded-md p-1"><X size={14} /></button>}

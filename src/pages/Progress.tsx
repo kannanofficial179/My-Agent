@@ -11,7 +11,7 @@ import { BrainProgress } from './Training'
 import { ProductivityTiles } from '@/pa/widgets'
 import { usePA } from '@/pa/store'
 import { useNow } from '@/pa/hooks'
-import { dateKey, focusMinutesByDay, tasksCompletedByDay } from '@/pa/logic'
+import { dateKey, focusMinutesByDay, parseKey, tasksCompletedByDay } from '@/pa/logic'
 import { listGames, listPuzzleAttempts } from '@/db/db'
 import type { GameRecord, PuzzleAttempt } from '@/db/types'
 import { THEME_LABEL } from '@/data/puzzles'
@@ -20,6 +20,8 @@ import { useApp } from '@/store/app'
 
 const tip = { background: 'var(--surface-2)', border: '1px solid var(--line)', borderRadius: 8, color: 'var(--ink)', fontSize: 12 }
 const axis = { fill: 'var(--muted)', fontSize: 11 }
+// two weeks hold every weekday twice, so these charts are labelled by date
+const dayTick = (k: unknown) => parseKey(String(k)).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
 
 function ChessProgress() {
   const profile = useApp((s) => s.profile)!
@@ -38,7 +40,7 @@ function ChessProgress() {
       <div className="grid gap-5 lg:grid-cols-3">
         <Card className="p-6"><h3 className="mb-4 font-medium">Chess rating</h3>{rh.length > 1 ? <div className="h-44"><ResponsiveContainer width="100%" height="100%"><AreaChart data={rh} margin={{ left: -20, right: 8 }}><defs><linearGradient id="cr" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--accent)" stopOpacity={0.22} /><stop offset="100%" stopColor="var(--accent)" stopOpacity={0} /></linearGradient></defs><CartesianGrid stroke="var(--line)" vertical={false} /><XAxis dataKey="i" hide /><YAxis domain={['dataMin - 20', 'dataMax + 20']} tick={axis} tickLine={false} axisLine={false} /><Tooltip contentStyle={tip} /><Area dataKey="rating" stroke="var(--accent)" strokeWidth={2} fill="url(#cr)" /></AreaChart></ResponsiveContainer></div> : <Empty title="Play a rated game">Your rating curve appears after your first rated game.</Empty>}</Card>
         <Card className="p-6"><h3 className="mb-4 font-medium">Puzzle rating</h3>{ph.length > 1 ? <div className="h-44"><ResponsiveContainer width="100%" height="100%"><AreaChart data={ph} margin={{ left: -20, right: 8 }}><CartesianGrid stroke="var(--line)" vertical={false} /><XAxis dataKey="i" hide /><YAxis domain={['dataMin - 20', 'dataMax + 20']} tick={axis} tickLine={false} axisLine={false} /><Tooltip contentStyle={tip} /><Area dataKey="rating" stroke="var(--gold)" strokeWidth={2} fill="var(--accent)" fillOpacity={0.08} /></AreaChart></ResponsiveContainer></div> : <Empty title="Solve a few puzzles" />}</Card>
-        <Card className="p-6"><h3 className="mb-4 font-medium">Tactical skills</h3>{themes.all.some((t) => t.attempts) ? <div className="space-y-3 text-sm">{[...themes.weakest, ...themes.strongest].map((t) => <div key={t.theme}><div className="flex justify-between"><span>{THEME_LABEL[t.theme] ?? t.theme}</span><span className="tabular-nums text-muted">{t.pct}%</span></div><Bar2 className="mt-1 h-1" value={t.pct} tone={themes.strongest.includes(t) ? 'good' : 'accent'} /></div>)}{!themes.weakest.length && !themes.strongest.length && <p className="text-muted">Needs ≥3 attempts per theme.</p>}</div> : <Empty title="No puzzle data yet" />}</Card>
+        <Card className="p-6"><h3 className="mb-4 font-medium">Tactical skills</h3>{themes.all.some((t) => t.attempts) ? <div className="space-y-3 text-sm">{[...themes.weakest.filter((t) => !themes.strongest.includes(t)), ...themes.strongest].map((t) => <div key={t.theme}><div className="flex justify-between"><span>{THEME_LABEL[t.theme] ?? t.theme}</span><span className="tabular-nums text-muted">{t.pct}%</span></div><Bar2 className="mt-1 h-1" value={t.pct} tone={themes.strongest.includes(t) ? 'good' : 'accent'} /></div>)}{!themes.weakest.length && !themes.strongest.length && <p className="text-muted">Needs ≥3 attempts per theme.</p>}</div> : <Empty title="No puzzle data yet" />}</Card>
       </div>
     </div>
   )
@@ -62,7 +64,7 @@ export default function ProgressPage() {
         <ProductivityTiles />
         <div className="grid gap-5 lg:grid-cols-2">
           {[{ t: 'Tasks completed · 14 days', d: done, k: 'count' }, { t: 'Focus minutes · 14 days', d: mins, k: 'minutes' }].map((c) => (
-            <Card key={c.t} className="p-6"><h3 className="mb-4 font-medium">{c.t}</h3><div className="h-44"><ResponsiveContainer width="100%" height="100%"><BarChart data={c.d as unknown as Record<string, unknown>[]} margin={{ left: -24, right: 4 }}><CartesianGrid stroke="var(--line)" vertical={false} /><XAxis dataKey="label" tick={axis} tickLine={false} axisLine={false} interval={1} /><YAxis allowDecimals={false} tick={axis} tickLine={false} axisLine={false} /><Tooltip contentStyle={tip} cursor={{ fill: 'rgba(120,120,120,.08)' }} /><Bar dataKey={c.k} fill="var(--accent)" radius={[5, 5, 0, 0]} /></BarChart></ResponsiveContainer></div></Card>
+            <Card key={c.t} className="p-6"><h3 className="mb-4 font-medium">{c.t}</h3><div className="h-44"><ResponsiveContainer width="100%" height="100%"><BarChart data={c.d as unknown as Record<string, unknown>[]} margin={{ left: -24, right: 4 }}><CartesianGrid stroke="var(--line)" vertical={false} /><XAxis dataKey="day" tickFormatter={dayTick} tick={axis} tickLine={false} axisLine={false} interval="preserveEnd" minTickGap={14} /><YAxis allowDecimals={false} tick={axis} tickLine={false} axisLine={false} /><Tooltip contentStyle={tip} labelFormatter={dayTick} cursor={{ fill: 'rgba(120,120,120,.08)' }} /><Bar dataKey={c.k} fill="var(--accent)" radius={[5, 5, 0, 0]} /></BarChart></ResponsiveContainer></div></Card>
           ))}
         </div>
       </section>

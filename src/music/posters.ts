@@ -43,12 +43,12 @@ export function posterMap(playlists: Playlist[]): Posters {
 const NOISE = /\b(video|songs?|full|lyrics?|lyrical|official|audio|hd|4k|tamil|movie|film|jukebox)\b/gi
 /** The film an upload's own title names, as in "Bairavaa Video Songs | …" — only if that points to one poster. */
 function inTitle(m: Posters, title: string) {
-  const found = new Set(title.split(/[|\-–—()[\]"“”]+/).map((part) => m.albums.get(nameKey(part.replace(NOISE, ' ')))).filter(Boolean))
+  const found = new Set(title.split(/[|_\-–—()[\]"“”]+/).map((part) => m.albums.get(nameKey(part.replace(NOISE, ' ')))).filter(Boolean))
   return found.size === 1 ? [...found][0] : undefined
 }
 export const posterIn = (m: Posters, t: Partial<Pick<Track, 'id' | 'album' | 'artwork' | 'title'>> | null | undefined): string | undefined =>
   !t || t.artwork ? undefined                                                    // a file's own cover stays
-    : (t.id ? m.songs.get(t.id) : undefined) ?? (t.album ? m.albums.get(nameKey(t.album)) : t.title ? inTitle(m, t.title) : undefined)
+    : (t.id ? m.songs.get(t.id) : undefined) ?? (t.album ? m.albums.get(nameKey(t.album)) : undefined) ?? (t.title ? inTitle(m, t.title) : undefined)
 
 export const usePosters = create<Posters>(() => ({ songs: new Map(), albums: new Map() }))
 let watching = false

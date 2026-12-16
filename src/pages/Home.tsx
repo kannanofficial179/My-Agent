@@ -4,7 +4,6 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-do
 import { Settings as Cog, StickyNote, Zap, Share2 } from 'lucide-react'
 import { Modal, Segmented } from '@/components/ui'
 import { RoutinesTab } from '@/life/ui/RoutinesTab'
-import { FullscreenReminder } from '@/components/DisplayMode'
 import { ReminderBanner } from '@/components/game-hub/ReminderBanner'
 import { AlarmsWidget, CalendarOverview, DeadlinesWidget, Greeting, ProductivityTiles, QuickNotes, TodayTasks, UpcomingReminders } from '@/pa/widgets'
 import { QuickAddModal, type QuickKind } from '@/pa/forms'
@@ -54,7 +53,6 @@ function HomeMain({ tab, setTab }: { tab: 'home' | 'routines'; setTab: (t: 'home
       </div>
 
       <section aria-label="Personal assistant" data-testid="pa-section" className={`space-y-3 md:space-y-4 ${only('today')}`}>
-        <FullscreenReminder />
         <ReminderBanner />
         <Greeting onAction={onAction} />
         <div className="home-bento grid grid-cols-2 gap-2.5 md:gap-4 xl:grid-cols-3">
@@ -71,7 +69,7 @@ function HomeMain({ tab, setTab }: { tab: 'home' | 'routines'; setTab: (t: 'home
       <div className={only('games')}><Private modules={['games']}><GamesSection /></Private></div>
       <div className={only('overview')}><Private modules={['tasks', 'notes', 'calendar', 'progress']}><OverviewSection /></Private></div>
 
-      <section aria-label="More" className="grid grid-cols-2 gap-2.5 sm:gap-3">
+      <section aria-label="More" className="grid grid-cols-2 gap-2.5 max-lg:pb-16 sm:gap-3">
         <Link to="/workflows" className="glass col-span-2 flex items-center gap-3 rounded-2xl p-4 transition hover:bg-surface-2"><Zap size={20} strokeWidth={1.75} /><span className="text-[15px] font-medium">Automations</span></Link>
         <Link to="/share" className="glass col-span-2 flex items-center gap-3 rounded-2xl p-4 transition hover:bg-surface-2"><Share2 size={20} strokeWidth={1.75} /><span className="text-[15px] font-medium">Share with a nearby device</span></Link>
         <Link to="/notes" className="glass flex items-center gap-3 rounded-2xl p-4 transition hover:bg-surface-2"><StickyNote size={20} strokeWidth={1.75} /><span className="text-[15px] font-medium">Notes</span></Link>

@@ -82,7 +82,11 @@ export function alarmState(a: Alarm, now: Date): AlarmState {
   return now.getTime() - target.getTime() <= FIRE_WINDOW_MS ? 'due' : 'missed'
 }
 /** After the user stops (or dismisses) an alarm. One-time alarms switch themselves off. */
-export const acknowledgeAlarm = (a: Alarm, now: Date): Alarm => ({ ...a, lastFiredKey: alarmFireKey(dateKey(now), a.time), snoozeUntil: undefined, enabled: a.days.length ? a.enabled : false })
+export const acknowledgeAlarm = (a: Alarm, now: Date): Alarm => {
+  // the ring being stopped is the most recent one: before today's time, that was yesterday's
+  const today = dateKey(now), rang = now < targetOn(today, a.time) ? addDays(today, -1) : today
+  return { ...a, lastFiredKey: alarmFireKey(rang, a.time), snoozeUntil: undefined, enabled: a.days.length ? a.enabled : false }
+}
 export const snoozeAlarm = (a: Alarm, now: Date, minutes = 5): Alarm => ({ ...a, snoozeUntil: now.getTime() + minutes * 60000 })
 
 /** The next time this alarm will ring (null if disabled). */

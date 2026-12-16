@@ -35,7 +35,7 @@ function TimeLabel() {
 }
 function Timeline() {
   const position = p.useVideo((s) => Math.floor(s.position)); const duration = p.useVideo((s) => Math.floor(s.duration))
-  return <input type="range" aria-label="Timeline" min={0} max={Math.max(1, duration)} value={position} disabled={!duration} onChange={(e) => p.seek(Number(e.target.value))} className="block h-6 w-full accent-[var(--accent)]" />
+  return <input type="range" aria-label="Timeline" min={0} max={Math.max(1, duration)} value={position} disabled={!duration} onChange={(e) => p.seek(Number(e.target.value))} className="block h-6 w-full accent-[var(--accent)] drop-shadow-[0_1px_2px_rgba(0,0,0,0.6)]" />
 }
 
 /**
@@ -63,6 +63,7 @@ export function ScreenControls({ more, hasPrevious, onFull, full = false }: { mo
     if (twice) { jump(side * 10); wake() }
     else if (shown && playing) { window.clearTimeout(timer.current); setAwake(false) } else wake()
   }
+  // no shade over the picture (it visibly changed the video's colours); each button carries its own dark circle.
   // no backdrop blur: over a moving picture it has to be recomputed on every frame
   const round = 'grid shrink-0 place-items-center rounded-full bg-black/55 transition active:scale-90 disabled:opacity-35'
   const btn = cx(round, full ? 'h-11 w-11' : 'h-9 w-9')
@@ -70,7 +71,7 @@ export function ScreenControls({ more, hasPrevious, onFull, full = false }: { mo
   const icon = full ? 20 : 16
   return (
     <div onClick={tap} onPointerMove={(e) => { if (e.pointerType === 'mouse') wake() }} onKeyDown={wake} onFocus={wake} className={cx('absolute inset-0 z-10 touch-manipulation select-none overflow-hidden text-white', !full && 'rounded-3xl', !shown && 'cursor-none')}>
-      <div aria-label="Video controls" role="group" className={cx('relative h-full transition-opacity duration-200', shown ? 'bg-black/30 opacity-100' : 'pointer-events-none opacity-0')}>
+      <div aria-label="Video controls" role="group" className={cx('relative h-full transition-opacity duration-200', shown ? 'opacity-100' : 'pointer-events-none opacity-0')}>
         <div className={cx('absolute inset-x-0 top-0 flex items-center justify-end gap-2', full ? 'px-[max(14px,env(safe-area-inset-left))] pt-[max(14px,env(safe-area-inset-top))]' : 'p-2')}>
           {full && <p className="min-w-0 flex-1 truncate text-[15px] font-medium drop-shadow">{s.title}</p>}
           {full && <button className={btn} aria-label={s.muted ? 'Unmute' : 'Mute'} onClick={p.toggleMute}>{s.muted ? <VolumeX size={icon} /> : <Volume2 size={icon} />}</button>}
@@ -86,7 +87,7 @@ export function ScreenControls({ more, hasPrevious, onFull, full = false }: { mo
           <button className={side} aria-label="Forward 10 seconds" onClick={() => jump(10)}><RotateCw size={icon + 2} /></button>
           <button className={btn} aria-label="Next video" disabled={!more} onClick={() => void p.step(1)}><SkipForward size={icon} fill="currentColor" /></button>
         </div>
-        <div className={cx('absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent', full ? 'px-[max(14px,env(safe-area-inset-left))] pb-[max(12px,env(safe-area-inset-bottom))] pt-8' : 'px-3 pb-1 pt-4')}>
+        <div className={cx('absolute inset-x-0 bottom-0', full ? 'px-[max(14px,env(safe-area-inset-left))] pb-[max(12px,env(safe-area-inset-bottom))] pt-8' : 'px-3 pb-1 pt-4')}>
           <div className="flex items-center justify-between">
             {shown ? <TimeLabel /> : <span />}
             {!!document.fullscreenEnabled && <button className={btn} aria-label={full ? 'Exit full screen' : 'Fullscreen'} onClick={onFull}>{full ? <Minimize size={icon} /> : <Maximize size={icon} />}</button>}
@@ -109,7 +110,7 @@ export function Watch({ data, related = false }: { data: Data; related?: boolean
   const onPage = pathname === '/streaming' || (/^\/streaming\/playlist\/[^/]+$/.test(pathname) && pathname !== '/streaming/playlist/new')
   const [collapsed, setMini] = useState(false); const [isFull, setFull] = useState(false)
   const mini = collapsed || !onPage
-  const expand = () => { setMini(false); if (!onPage) navigate('/streaming') }
+  const expand = () => { setMini(false); if (!onPage) navigate('/streaming'); window.scrollTo({ top: 0 }) }
   useEffect(() => { const on = () => setFull(!!frame.current && document.fullscreenElement === frame.current); document.addEventListener('fullscreenchange', on); return () => document.removeEventListener('fullscreenchange', on) }, [])
   useEffect(() => { if (host.current) p.attach(host.current); return () => p.detach() }, [])
   useEffect(() => setMini(false), [s.video?.id])
@@ -141,9 +142,9 @@ export function Watch({ data, related = false }: { data: Data; related?: boolean
   const status = s.readyAt ? `Ready at ${clock(s.readyAt)}` : STATUS[s.status]
   const small = 'grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface-2 active:scale-95 disabled:opacity-40'
   return (
-    <section aria-label={mini ? 'Video mini player' : 'Video player'} className={mini ? !s.front ? 'hidden' : 'bobo-in pointer-events-none fixed inset-x-0 bottom-[calc(84px+env(safe-area-inset-bottom))] z-[56] flex justify-center px-3 lg:bottom-4 lg:left-60 lg:justify-end lg:px-6' : 'mx-auto mb-5 w-full max-w-2xl'}>
+    <section aria-label={mini ? 'Video mini player' : 'Video player'} className={mini ? !s.front ? 'hidden' : 'float-chrome bobo-in pointer-events-none fixed inset-x-0 bottom-[calc(84px+env(safe-area-inset-bottom))] z-[56] flex justify-center px-3 lg:bottom-4 lg:left-60 lg:justify-end lg:px-6' : 'mx-auto mb-5 w-full max-w-2xl'}>
       <div className={mini ? 'pointer-events-auto flex w-full max-w-md items-center gap-2 rounded-[22px] border border-line bg-bg p-2 shadow-lg' : ''}>
-        <div ref={frame} className={cx('relative grid place-items-center bg-transparent [&:fullscreen]:bg-black', mini ? 'w-24 shrink-0 sm:w-28' : 'w-full')}>
+        <div ref={frame} className={cx('relative grid place-items-center bg-transparent [&:fullscreen]:bg-black', mini ? 'w-20 shrink-0 sm:w-28' : 'w-full')}>
           {/* While playing, taps go to the app (pause) instead of waking the embedded player's own interface. */}
           <div onClick={() => { if (mini) expand(); else if (playing) p.pause() }} className={cx('relative aspect-video w-full overflow-hidden bg-black [&_iframe]:h-full [&_iframe]:w-full', mini ? 'cursor-pointer rounded-xl' : isFull ? '!w-[min(100vw,177.78vh)]' : 'rounded-3xl shadow-xl', playing && 'cursor-pointer [&_iframe]:pointer-events-none')}>
             {/* The owner of this app chose to trim the embed's title and bottom bars: the player is taller than the frame (half a
@@ -173,7 +174,7 @@ export function Watch({ data, related = false }: { data: Data; related?: boolean
         {mini ? <>
           <button onClick={expand} aria-label="Open full video player" className="min-w-0 flex-1 text-left"><span className="block truncate text-sm font-medium">{s.video?.title}</span><span role="status" className="block truncate text-xs text-muted">{status}</span></button>
           <button className={small} aria-label={playing ? 'Pause video' : 'Play video'} onClick={toggle}>{playing ? <Pause size={17} fill="currentColor" /> : <Play size={17} fill="currentColor" />}</button>
-          {more && <button className={small} aria-label="Next video" onClick={() => void p.step(1)}><SkipForward size={17} /></button>}
+          {more && <button className={cx(small, 'max-[419px]:hidden')} aria-label="Next video" onClick={() => void p.step(1)}><SkipForward size={17} /></button>}
           <button className={small} aria-label="Close video" onClick={p.stop}><X size={17} /></button>
         </> : (
           <div className="mt-3 px-1">
@@ -213,8 +214,8 @@ function VideoCard({ v, entry, onOpen, onMenu }: { v: Video; entry?: WatchEntry;
         {pc !== null && <span className="absolute inset-x-0 bottom-0 h-1 bg-black/40"><span className="block h-full bg-accent" style={{ width: `${pc}%` }} /></span>}
       </button>
       <div className="mt-1.5 flex items-start gap-1">
-        <div className="min-w-0 flex-1"><div className="line-clamp-2 text-[13.5px] font-medium leading-snug">{v.title}</div><div className="truncate text-[12px] text-muted">{pc === 100 ? 'Watched' : entry?.positionSec ? `At ${clock(entry.positionSec)}` : v.channel ?? ''}</div></div>
-        <button onClick={onMenu} aria-label={`Options for ${v.title}`} className="rounded-full p-1 text-muted hover:bg-surface-2"><MoreHorizontal size={16} /></button>
+        <div className="min-w-0 flex-1"><div className="line-clamp-2 break-words text-[13.5px] font-medium leading-snug">{v.title}</div><div className="truncate text-[12px] text-muted">{pc === 100 ? 'Watched' : entry?.positionSec ? `At ${clock(entry.positionSec)}` : v.channel ?? ''}</div></div>
+        <button onClick={onMenu} aria-label={`Options for ${v.title}`} className="-mr-1.5 -mt-1.5 shrink-0 rounded-full p-2.5 text-muted hover:bg-surface-2"><MoreHorizontal size={16} /></button>
       </div>
     </div>
   )
@@ -281,10 +282,10 @@ function Collection({ c, data, onBack, onOpen }: { c: VideoCollection; data: Dat
         <input aria-label="Description" key={`d${c.description}`} defaultValue={c.description} placeholder="Description" onBlur={(e) => { if (e.target.value !== (c.description ?? '')) void lib.saveCollection({ ...c, description: e.target.value }) }} className={field} />
         <p className="text-[13px] text-muted">{watched} of {c.items.length} watched</p>
         <div className="flex flex-wrap gap-2">
-          <Button variant="primary" disabled={!c.items.length} onClick={() => onOpen(c.items[0].videoId, true, c)}>Play all</Button>
+          <Button variant="primary" disabled={!c.items.length} onClick={() => onOpen((c.items.find((i) => !byId.get(i.videoId)?.blocked) ?? c.items[0]).videoId, true, c)}>Play all</Button>
           <Button disabled={!next} onClick={() => next && onOpen(next, false, c)}>{c.type === 'serial' ? 'Next episode' : 'Continue'}</Button>
           <Button onClick={() => setAdding(true)} icon={<Plus size={14} />}>Add videos</Button>
-          {c.items.length > 0 && <select aria-label="Cover image" value={c.coverVideoId ?? ''} onChange={(e) => void lib.saveCollection({ ...c, coverVideoId: e.target.value || undefined })} className="max-w-[12rem] rounded-full bg-surface-2 px-3 text-sm"><option value="">Cover: first video</option>{c.items.map((i) => <option key={i.videoId} value={i.videoId}>{byId.get(i.videoId)?.title}</option>)}</select>}
+          {c.items.length > 0 && <select aria-label="Cover image" value={c.coverVideoId ?? ''} onChange={(e) => void lib.saveCollection({ ...c, coverVideoId: e.target.value || undefined })} className="h-10 max-w-[12rem] rounded-full bg-surface-2 px-3 text-sm"><option value="">Cover: first video</option>{c.items.map((i) => <option key={i.videoId} value={i.videoId}>{byId.get(i.videoId)?.title}</option>)}</select>}
           <Button variant="danger" onClick={() => { void askConfirm(`Delete the collection “${c.name}”?`, { body: 'The videos stay in your library.', yes: 'Delete', danger: true }).then((ok) => { if (ok) { void lib.deleteCollection(c.id); onBack() } }) }}>Delete collection</Button>
         </div>
       </div>
@@ -294,8 +295,8 @@ function Collection({ c, data, onBack, onOpen }: { c: VideoCollection; data: Dat
           const e = data.history.find((h) => h.videoId === v.id)
           return (
             <li key={v.id} className="card flex flex-wrap items-center gap-2 !p-2">
-              <button onClick={() => onOpen(v.id, false, c)} className="flex min-w-0 flex-1 basis-52 items-center gap-3 text-left"><img src={lib.thumb(v)} alt="" className="h-12 w-20 shrink-0 rounded-lg object-cover" /><span className="min-w-0"><span className="line-clamp-2 text-sm font-medium">{v.title}</span><span className="text-xs text-muted">{e?.completed ? 'Watched' : e?.positionSec ? `At ${clock(e.positionSec)}` : 'Unwatched'}{c.lastVideoId === v.id ? ' · last watched' : ''}</span></span></button>
-              {c.type === 'serial' && <><input aria-label={`Season of ${v.title}`} type="number" min={1} placeholder="S" key={`s${it.season}`} defaultValue={it.season} onBlur={(ev) => num(v.id, 'season', ev.target.value)} className={cx(small, 'w-14')} /><input aria-label={`Episode number of ${v.title}`} type="number" min={1} placeholder="Ep" key={`e${it.episode}`} defaultValue={it.episode} onBlur={(ev) => num(v.id, 'episode', ev.target.value)} className={cx(small, 'w-16')} /></>}
+              <button onClick={() => onOpen(v.id, false, c)} className="flex min-w-0 flex-1 basis-52 items-center gap-3 text-left"><img src={lib.thumb(v)} alt="" className="h-12 w-20 shrink-0 rounded-lg object-cover" /><span className="min-w-0"><span className="line-clamp-2 break-words text-sm font-medium">{v.title}</span><span className="text-xs text-muted">{e?.completed ? 'Watched' : e?.positionSec ? `At ${clock(e.positionSec)}` : 'Unwatched'}{c.lastVideoId === v.id ? ' · last watched' : ''}</span></span></button>
+              {c.type === 'serial' && <span className="flex items-center gap-3 text-xs text-muted max-sm:basis-full"><label className="flex items-center gap-1.5">Season<input aria-label={`Season of ${v.title}`} type="number" min={1} placeholder="S" key={`s${it.season}`} defaultValue={it.season} onBlur={(ev) => num(v.id, 'season', ev.target.value)} className={cx(small, 'w-14 text-ink')} /></label><label className="flex items-center gap-1.5">Episode<input aria-label={`Episode number of ${v.title}`} type="number" min={1} placeholder="Ep" key={`e${it.episode}`} defaultValue={it.episode} onBlur={(ev) => num(v.id, 'episode', ev.target.value)} className={cx(small, 'w-16 text-ink')} /></label></span>}
               <button aria-label={`Mark ${v.title} ${e?.completed ? 'unwatched' : 'watched'}`} aria-pressed={!!e?.completed} onClick={() => void lib.setWatched(v.id, !e?.completed)} className={cx('rounded-full p-1.5', e?.completed ? 'text-accent' : 'text-muted')}><Check size={16} /></button>
               <button aria-label={`Move ${v.title} up`} disabled={i === 0} onClick={() => void lib.moveItem(c.id, i, i - 1)} className="rounded-full p-1.5 text-muted disabled:opacity-30"><ArrowUp size={16} /></button>
               <button aria-label={`Move ${v.title} down`} disabled={i === c.items.length - 1} onClick={() => void lib.moveItem(c.id, i, i + 1)} className="rounded-full p-1.5 text-muted disabled:opacity-30"><ArrowDown size={16} /></button>
@@ -321,10 +322,11 @@ const TYPES: Record<'serials' | 'movies' | 'playlists', CollectionType[]> = { se
 
 export default function Streaming() {
   const settings = useApp((s) => s.settings); const data = useData(); const watching = p.useVideo((s) => !!s.video)
-  const navigate = useNavigate()
+  const navigate = useNavigate(); const { state: navState } = useLocation()
   const [params, setParams] = useSearchParams(); const tab = (params.get('tab') ?? 'home') as Tab
-  const [q, setQ] = useState(''); const [searching, setSearching] = useState(false); const [more, setMore] = useState(false); const muted = p.useVideo((s) => s.muted); const volume = p.useVideo((s) => s.volume); const [adding, setAdding] = useState(false); const [menu, setMenu] = useState<string | null>(null); const [openId, setOpenId] = useState<string | null>(null); const [name, setName] = useState('')
-  useEffect(() => setOpenId(null), [tab])
+  const [q, setQ] = useState(''); const [searching, setSearching] = useState(false); const [more, setMore] = useState(false); const muted = p.useVideo((s) => s.muted); const volume = p.useVideo((s) => s.volume); const [adding, setAdding] = useState(false); const [menu, setMenu] = useState<string | null>(null); const openId = params.get('c'); const [name, setName] = useState('')
+  const openCollection = (id: string) => navigate({ search: `?tab=${tab}&c=${encodeURIComponent(id)}` }, { state: { fromList: true } })
+  const closeCollection = () => { if ((navState as { fromList?: boolean } | null)?.fromList) navigate(-1); else setParams({ tab }, { replace: true }) }
   const viewing = data?.collections.find((c) => c.id === openId)
   usePagePublish('collection', viewing ? { entity: { type: 'collection', id: viewing.id, name: viewing.name } } : null)
   if (!settings.streamingEnabled) return <Navigate to="/music" replace />
@@ -356,7 +358,7 @@ export default function Streaming() {
         <h1 className="min-w-0 flex-1 truncate text-[24px] font-semibold tracking-tight sm:text-[30px]">Streaming</h1>
         <button aria-label="Go to search" aria-pressed={showSearch} onClick={() => { if (showSearch) { setSearching(false); if (params.get('q')) setParams({}, { replace: true }) } else { setSearching(true); setTimeout(() => document.querySelector<HTMLInputElement>('input[aria-label="Search YouTube videos"]')?.focus(), 60) } }} className={cx(round, '!h-10 !w-10', showSearch && 'ring-2 ring-accent')}><Search size={17} /></button>
         <button aria-label="More options" onClick={() => setMore(true)} className={cx(round, '!h-10 !w-10')}><MoreVertical size={18} /></button>
-        <Button variant="primary" aria-label="Add video" onClick={() => setAdding(true)} icon={<Plus size={15} />}>Add</Button>
+        <Button variant="primary" aria-label="Add video" onClick={() => setAdding(true)} icon={<Plus size={15} />}><span className="max-sm:hidden">Add</span></Button>
       </header></AboveVideo>
       <div className={showSearch ? 'bobo-in' : 'hidden'}><SearchPanel collections={data.collections} initial={params.get('q') ?? undefined} onPlay={(id) => openVideo(id, true)} /></div>
       {(q.trim() || tab !== 'home') && <div className="mb-3 flex items-center gap-2"><h2 className="min-w-0 flex-1 truncate text-lg font-semibold">{q.trim() ? `Saved videos matching “${q.trim()}”` : SECTIONS.find(([t]) => t === tab)?.[1]}</h2><button onClick={() => go('home')} className="text-sm font-medium text-accent">Back to Home</button></div>}
@@ -367,17 +369,17 @@ export default function Streaming() {
           <Section title="All videos">{cards(data.videos)}</Section>
         </>)}
         {(tab === 'later' || tab === 'favourites') && (() => { const n = tab === 'later' ? 'Watch Later' : 'Favourite Videos'; const saved = pickVideos(data.collections.find((c) => c.name === n)?.items.map((i) => i.videoId) ?? []); return saved.length ? cards(saved) : <Empty title={`Nothing in ${n} yet`}>Open a video’s menu and choose “Add to {n}”.</Empty> })()}
-        {section && (opened ? <Collection c={opened} data={data} onBack={() => setOpenId(null)} onOpen={openVideo} /> : <>
-          {section === 'playlists' ? <div className="mb-4"><Link to="/streaming/playlist/new"><Button variant="primary" icon={<Plus size={15} />}>New playlist</Button></Link></div> : <form onSubmit={(e) => { e.preventDefault(); if (name.trim()) void lib.createCollection(name, section === 'serials' ? 'serial' : section === 'movies' ? 'movie' : 'custom').then((c) => { setName(''); setOpenId(c.id) }) }} className="mb-4 flex gap-2"><input aria-label="New collection name" value={name} onChange={(e) => setName(e.target.value)} placeholder="New collection name" className={field} /><Button type="submit">Create</Button></form>}
+        {section && (opened ? <Collection c={opened} data={data} onBack={closeCollection} onOpen={openVideo} /> : <>
+          {section === 'playlists' ? <div className="mb-4"><Link to="/streaming/playlist/new"><Button variant="primary" icon={<Plus size={15} />}>New playlist</Button></Link></div> : <form onSubmit={(e) => { e.preventDefault(); if (name.trim()) void lib.createCollection(name, section === 'serials' ? 'serial' : section === 'movies' ? 'movie' : 'custom').then((c) => { setName(''); openCollection(c.id) }) }} className="mb-4 flex gap-2"><input aria-label="New collection name" value={name} onChange={(e) => setName(e.target.value)} placeholder="New collection name" className={field} /><Button type="submit">Create</Button></form>}
           <Grid>{data.collections.filter((c) => TYPES[section].includes(c.type)).map((c) => {
             const cover = byId.get(c.coverVideoId ?? c.items[0]?.videoId ?? '')
-            return <button key={c.id} onClick={() => (section === 'playlists' ? navigate(`/streaming/playlist/${c.id}`) : setOpenId(c.id))} className="min-w-0 text-left"><span className="block aspect-video overflow-hidden rounded-2xl bg-surface-2">{cover && <img src={lib.thumb(cover)} alt="" className="h-full w-full object-cover" />}</span><span className="mt-1.5 block truncate text-sm font-medium">{c.name}</span><span className="text-xs text-muted">{c.items.length} video{c.items.length === 1 ? '' : 's'}</span></button>
+            return <button key={c.id} onClick={() => (section === 'playlists' ? navigate(`/streaming/playlist/${c.id}`) : openCollection(c.id))} className="min-w-0 text-left"><span className="block aspect-video overflow-hidden rounded-2xl bg-surface-2">{cover && <img src={lib.thumb(cover)} alt="" className="h-full w-full object-cover" />}</span><span className="mt-1.5 block truncate text-sm font-medium">{c.name}</span><span className="text-xs text-muted">{c.items.length} video{c.items.length === 1 ? '' : 's'}</span></button>
           })}</Grid>
           {categoryVideos.length > 0 && <div className="mt-6"><Section title={section === 'serials' ? 'Serial videos' : 'Movie videos'}>{cards(categoryVideos)}</Section></div>}
         </>)}
         {tab === 'history' && (watched.length ? <>
           <div className="mb-3"><Button variant="danger" onClick={() => { void askConfirm('Clear all watch history?', { body: 'Your videos and collections stay.', yes: 'Clear', danger: true }).then((ok) => { if (ok) void lib.clearWatchHistory() }) }}>Clear history</Button></div>
-          <ul className="space-y-2">{watched.map((v) => { const e = entry(v.id)!; return <li key={v.id} className="card flex items-center gap-3 !p-2"><button onClick={() => openVideo(v.id)} className="flex min-w-0 flex-1 items-center gap-3 text-left"><img src={lib.thumb(v)} alt="" className="h-12 w-20 rounded-lg object-cover" /><span className="min-w-0"><span className="line-clamp-2 text-sm font-medium">{v.title}</span><span className="text-xs text-muted">{new Date(e.lastWatchedAt).toLocaleDateString()} · {e.completed ? 'Completed' : lib.percent(e) === null ? `At ${clock(e.positionSec)}` : `${lib.percent(e)}% watched`}</span></span></button><button aria-label={`Remove ${v.title} from history`} onClick={() => void lib.removeEntry(v.id)} className="rounded-full p-2 text-muted"><X size={16} /></button></li> })}</ul>
+          <ul className="space-y-2">{watched.map((v) => { const e = entry(v.id)!; return <li key={v.id} className="card flex items-center gap-3 !p-2"><button onClick={() => openVideo(v.id)} className="flex min-w-0 flex-1 items-center gap-3 text-left"><img src={lib.thumb(v)} alt="" className="h-12 w-20 shrink-0 rounded-lg object-cover" /><span className="min-w-0"><span className="line-clamp-2 break-words text-sm font-medium">{v.title}</span><span className="text-xs text-muted">{new Date(e.lastWatchedAt).toLocaleDateString()} · {e.completed ? 'Completed' : lib.percent(e) === null ? `At ${clock(e.positionSec)}` : `${lib.percent(e)}% watched`}</span></span></button><button aria-label={`Remove ${v.title} from history`} onClick={() => void lib.removeEntry(v.id)} className="rounded-full p-2 text-muted"><X size={16} /></button></li> })}</ul>
         </> : <Empty title="Nothing watched yet">Videos you watch appear here.</Empty>)}
       </>}
       <Modal open={more} onClose={() => setMore(false)} title="Streaming options">

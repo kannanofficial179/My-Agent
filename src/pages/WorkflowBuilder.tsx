@@ -18,6 +18,15 @@ import { BLOCK_TYPE, GAP, NODE_H, positions } from '@/agent/workflow/ui/position
 import { Label, inputClass } from '@/agent/workflow/ui/shared'
 
 const MAX_STEPS = 12
+/** Edits that have not been saved yet, kept for this session so the phone's Back button doesn't throw them away. */
+const unsavedKey = (id: string) => `hobbay-wf-unsaved:${id}`
+function readUnsaved(x: Workflow): Partial<Workflow> | null {
+  try {
+    const kept = JSON.parse(sessionStorage.getItem(unsavedKey(x.id)) ?? 'null') as { base: number; edits: Partial<Workflow> } | null
+    return kept?.base === x.updatedAt ? kept.edits : null      // saved somewhere else since: the stored one wins
+  } catch { return null }
+}
+const dropUnsaved = (id: string) => { try { sessionStorage.removeItem(unsavedKey(id)) } catch { /* private mode */ } }
 /** The first step has nothing to follow, which is not the same as “run regardless”: restore its link before moving it. */
 const linked = (steps: WorkflowStep[]) => steps.map((s, i) => (i === 0 ? { ...s, dependsOn: ['previous'] } : s))
 /** Each step follows the one before it, unless it was marked to run regardless. */
@@ -69,25 +78,35 @@ export default function WorkflowBuilder() {
   const [busy, setBusy] = useState(false)
   const [view, setView] = useState<'canvas' | 'list'>('canvas')
   const [selected, setSelected] = useState<string | null>(null)
+  const [dirty, setDirty] = useState(false); const [restored, setRestored] = useState(false)
 
   // a template being previewed is only a copy in memory until it is used
   useEffect(() => {
     let on = true
-    setSelected(null); setErrors([]); setMissing(false)
+    setSelected(null); setErrors([]); setMissing(false); setDirty(false); setRestored(false)
     if (templateId) {
       const t = [...TEMPLATES, ...(useApp.getState().settings.savedTemplates ?? [])].find((x) => x.id === templateId)
       if (t) setW(fromTemplate(t)); else setMissing(true)
       return
     }
     // after "Use template" the route changes to the saved id: keep what is already on screen
-    void engine.get(id!).then((x) => { if (!on) return; if (x) setW((cur) => (cur?.id === x.id ? cur : x)); else setMissing(true) })
+    void engine.get(id!).then((x) => { if (!on) return; if (!x) { setMissing(true); return }
+      const kept = readUnsaved(x)
+      if (kept) { setDirty(true); setRestored(true) }
+      setW((cur) => (cur?.id === x.id ? cur : { ...x, ...kept }))
+    })
     return () => { on = false }
   }, [id, templateId])
+  useEffect(() => {
+    if (!w || !dirty || templateId) return
+    const { name, description, trigger, triggerPos, steps, startAt, limits } = w
+    try { sessionStorage.setItem(unsavedKey(w.id), JSON.stringify({ base: w.updatedAt, edits: { name, description, trigger, triggerPos, steps, startAt, limits } })) } catch { /* private mode */ }
+  }, [w, dirty, templateId])
 
   if (missing) return <div className="mx-auto max-w-2xl"><PageHeader title="Not found" /><p className="text-sm text-muted">That automation or template no longer exists. <Link className="underline" to="/workflows">Back to automations</Link></p></div>
   if (!w) return <Spinner label="Opening…" />
 
-  const edit = (patch: Partial<Workflow>) => { setW((cur) => ({ ...cur!, ...patch })); setSaved(''); setErrors([]) }
+  const edit = (patch: Partial<Workflow>) => { setDirty(true); setW((cur) => ({ ...cur!, ...patch })); setSaved(''); setErrors([]) }
   const setSteps = (steps: WorkflowStep[]) => edit({ steps })
   const linear = isLinear(w.steps)
   const setList = (steps: WorkflowStep[]) => setSteps(linear ? chain(steps) : steps)
@@ -112,6 +131,7 @@ export default function WorkflowBuilder() {
     try {
       const r = await engine.save({ ...cleaned(), ...patch })
       if (!r.ok) { setErrors(r.errors); return false }
+      dropUnsaved(r.workflow.id); setDirty(false); setRestored(false)
       setW(r.workflow); setErrors([]); setSaved(done)
       if (templateId) nav(`/workflows/${r.workflow.id}`, { replace: true })
       return true
@@ -127,6 +147,8 @@ export default function WorkflowBuilder() {
     const t = toTemplate(cleaned())
     await patchSettings({ savedTemplates: [...(myTemplates ?? []).filter((x) => x.name !== t.name), t] }); setSaved(`“${t.name}” is in your saved templates.`)
   }
+
+  const discardEdits = async () => { dropUnsaved(w.id); setDirty(false); setRestored(false); setSelected(null); setErrors([]); const x = await engine.get(w.id); if (x) setW(x) }
 
   const details = (
     <div className="space-y-3">
@@ -153,11 +175,12 @@ export default function WorkflowBuilder() {
       <Link to={templateId ? '/workflows?t=templates' : '/workflows'} className="mb-3 inline-flex items-center gap-1.5 text-[13px] text-muted hover:text-ink"><ArrowLeft size={14} />{templateId ? 'Templates' : 'Automations'}</Link>
       <PageHeader title={templateId ? w.name : w.draft ? 'Draft' : 'Edit automation'} subtitle={templateId ? 'Template preview. Change anything; nothing is saved until you use it.' : w.enabled ? 'This automation is on. Saved changes apply to its next run.' : 'Not running'}
         actions={<Segmented label="Editor view" value={view} onChange={setView} options={[{ value: 'canvas', label: 'Canvas' }, { value: 'list', label: 'List' }]} />} />
+      {restored && <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-warn/12 px-4 py-2.5 text-[13px]"><span>These are your changes from before. They aren’t saved yet.</span><Button size="sm" onClick={() => void discardEdits()}>Discard changes</Button></div>}
 
       {view === 'canvas' ? (
         <div className="grid gap-3 xl:grid-cols-[170px_minmax(0,1fr)_290px]">
           <Palette onAdd={addBlock} />
-          <Canvas w={w} selected={selected} onSelect={setSelected} onChange={edit} onDropBlock={(bid, at) => { const b = BLOCK_GROUPS.flatMap((g) => g.blocks).find((x) => x.id === bid); if (b) addBlock(b, at) }} />
+          <Canvas w={w} selected={selected} onSelect={setSelected} onEdit={() => document.querySelector('[data-testid="config-panel"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} onChange={edit} onDropBlock={(bid, at) => { const b = BLOCK_GROUPS.flatMap((g) => g.blocks).find((x) => x.id === bid); if (b) addBlock(b, at) }} />
           <Card className="h-fit min-w-0 p-4 xl:max-h-[min(66dvh,620px)] xl:overflow-y-auto" data-testid="config-panel">
             {step ? (
               <div className="space-y-4">
@@ -182,7 +205,7 @@ export default function WorkflowBuilder() {
                 <Card className="p-4" data-testid="builder-step">
                   <div className="mb-3 flex items-center gap-2">
                     <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-surface-2 text-[12px] font-semibold">{i + 1}</span>
-                    <span className="min-w-0 flex-1 truncate text-[14px] font-medium">{stepLabel(s)}</span>
+                    <span className="line-clamp-2 min-w-0 flex-1 break-words text-[14px] font-medium">{stepLabel(s)}</span>
                     {linear && <>
                       <button type="button" aria-label={`Move step ${i + 1} up`} disabled={i === 0} onClick={() => { const a = linked(w.steps); [a[i], a[i - 1]] = [a[i - 1], a[i]]; setSteps(chain(a)) }} className="rounded-lg p-1.5 text-muted hover:text-ink disabled:opacity-30"><ArrowUp size={15} /></button>
                       <button type="button" aria-label={`Move step ${i + 1} down`} disabled={i === w.steps.length - 1} onClick={() => { const a = linked(w.steps); [a[i], a[i + 1]] = [a[i + 1], a[i]]; setSteps(chain(a)) }} className="rounded-lg p-1.5 text-muted hover:text-ink disabled:opacity-30"><ArrowDown size={15} /></button>

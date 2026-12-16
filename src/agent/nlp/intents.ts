@@ -28,7 +28,7 @@ export const GAME_ALIASES: [string, RegExp][] = [
 export const GAME_NAMES: Record<string, string> = { chess: 'Chess', sudoku: 'Sudoku', minesweeper: 'Minesweeper', '2048': '2048', 'memory-match': 'Memory Match', nonogram: 'Nonogram', hanoi: 'Tower of Hanoi', sliding: 'Sliding Puzzle', 'lights-out': 'Lights Out', sequence: 'Sequence Challenge', river: 'River Crossing', spatial: 'Spatial Reasoning' }
 
 export const PAGES: [string, string, RegExp][] = [
-  ['/music', 'Music', /\b(music|music library|music player|my songs)\b/], ['/workflows', 'Workflows', /\b(workflows?|automations?|routines?)\b/], ['/games', 'Chess history', /\b(chess history|game history|my past games|past games)\b/], ['/tasks', 'Tasks', /\b(tasks?|to-?dos?|todo list)\b/],
+  ['/share', 'Share', /\b(share|sharing)\b/], ['/music', 'Music', /\b(music|music library|music player|my songs)\b/], ['/workflows', 'Workflows', /\b(workflows?|automations?|routines?)\b/], ['/games', 'Chess history', /\b(chess history|game history|my past games|past games)\b/], ['/tasks', 'Tasks', /\b(tasks?|to-?dos?|todo list)\b/],
   ['/notes', 'Notes', /\bnotes?\b/], ['/settings', 'Settings', /\b(settings?|preferences|options)\b/], ['/calendar', 'Calendar', /\b(calendar|schedule|agenda)\b/], ['/progress', 'Progress', /\b(progress|statistics|stats|analytics)\b/],
   ['/hub', 'Games', /\b(game hub|games hub|all games|games)\b/], ['/puzzles', 'Puzzles', /\bpuzzles?\b/], ['/openings', 'Openings', /\bopenings?\b/], ['/learn', 'Lessons', /\blessons?\b/], ['/coach', 'AI Coach', /\b(coach|ai coach)\b/],
   ['/leaderboard', 'Leaderboard', /\bleaderboard\b/], ['/achievements', 'Achievements', /\bachievements?\b/], ['/profile', 'Profile', /\bprofile\b/], ['/', 'Home', /\b(home|dashboard|main screen|home screen)\b/],
@@ -109,7 +109,7 @@ export function recognize(raw: string, now: Date, ctx: RecognizeContext = {}): R
     const r = smallTalk(bare); if (r) return done('smalltalk', 0.9, { talk: r }) }
 
   // ---- planning a day (an instruction — "how can I organise my day?" is a question and goes to the knowledge base)
-  if (/\b(plan|organi[sz]e|schedule|structure|arrange|map out|sort out)\b.*\b(my |the )?(day|today|tomorrow|morning|afternoon|evening)\b/.test(t) && !/^(how|what|why|when|can you explain|explain|tips|any tips|give me tips|teach)\b/.test(t)) return done('plan_day', 0.9)
+  if (/\b(plan|organi[sz]e|schedule|structure|arrange|map out|sort out)\b.*\b(my |the )?(day|today|tomorrow|morning|afternoon|evening)\b/.test(t) && !/^(how|what|why|when|can you explain|explain|tips|any tips|give me tips|teach)\b|\b(meeting|appointment|event|class|interview|call with)\b/.test(t)) return done('plan_day', 0.9)
 
   // ---- destructive note requests (always high risk)
   if (/\b(delete|remove|erase|wipe|clear|trash)\b.*\b(all|every)( of)?( my)? notes?\b|\b(delete|remove|erase|wipe|clear)\b( all)? my notes\b/.test(t)) return done('delete_notes', 0.95, { scope: 'all' })
@@ -173,7 +173,7 @@ export function recognize(raw: string, now: Date, ctx: RecognizeContext = {}): R
   // ---- notes
   if (/\b(show|find|search|look for|look up|open|see|get)\b.*\bnotes?\b.*\b(about|on|for|containing|with|regarding)\b/.test(t)) { const m = /\b(?:about|on|for|containing|with|regarding)\s+(.+)$/.exec(t); return done('search_notes', 0.85, { query: m ? clean(m[1]) : undefined }) }
   if (/\b(show|find|search|look for)\b.*\b(that|the last|my last|the) note\b|\bshow that note\b|\bopen that note\b/.test(t)) return done('search_notes', 0.7, { ref: 'note' })
-  if (/\b(create|make|add|write|take|save|start|new|jot|put)\b.*\bnotes?\b|\bjot (this )?down\b|\bwrite (this |that )?down\b|\bnote (to self|that|:)/.test(t) && !/\b(show|list|my notes|open|go to|take me)\b/.test(t.replace(/take (a )?note/, ''))) {
+  if (/\b(create|make|add|write|take|save|start|new|jot|put)\b.*\bnotes?\b|\bjot (this )?down\b|\bwrite (this |that )?down\b|\bnote (to self|that)|^note\s*:/.test(t) && !/\b(show|list|my notes|open|go to|take me)\b/.test(t.replace(/take (a )?note/, ''))) {
     const m = /\bnotes?\s*(?:about|on|for|called|titled|named|regarding|that says|saying|:|that)\s*(.+)$/.exec(t) ?? /\b(?:jot|write) (?:this |that )?down:?\s*(.+)$/.exec(t) ?? /\bnotes?\s+(.+)$/.exec(t)
     const raw0 = m ? clean(m[1]) : ''
     const content = /^(and |then )?(save|store|keep|write|add|put)( it| this| that)?( down| too| there)?$/.test(raw0) ? '' : raw0
@@ -185,15 +185,15 @@ export function recognize(raw: string, now: Date, ctx: RecognizeContext = {}): R
   if (/\b(show|list|what are|what'?s|see|view|get|display|find|check|give me|tell me|do i have|any)\b.*\b(tasks?|to-?dos?)\b|\b(unfinished|incomplete|outstanding|undone|open|remaining) (work|things|items)\b|\bwhat do i (have|need) to do\b|\bwhat'?s on my (list|plate)\b|\bmy pending\b|\bpending tasks\b/.test(t)) {
     return done('list_tasks', 0.9, { filter: /\btoday\b|today'?s\b/.test(t) ? 'today' : /\ball\b/.test(t) ? 'all' : 'pending' })
   }
-  if (/\b(mark|set)\b.*\b(done|complete|completed|finished)\b|\b(complete|finish|tick off|check off|cross off)\b( the)?( task)?\b|\bi (just )?(finished|completed|did)\b/.test(t) && !/\bfocus|sudoku|chess\b/.test(t)) {
-    const m = /\b(?:mark|set)(?: the)?(?: task)?\s+(.+?)\s+(?:as )?(?:done|complete|completed|finished)\b/.exec(t) ?? /\b(?:complete|finish|tick off|check off|cross off)(?: the)?(?: task)?\s*(.*)$/.exec(t) ?? /\bi (?:just )?(?:finished|completed|did)\s+(.*)$/.exec(t)
+  if (/\b(mark|set)\b.*\b(done|complete|completed|finished)\b|\b(complete|finish|tick off|check off|cross off)\b( the)?( task)?\b|\bi (just )?(finished|completed|did)\b/.test(t) && !/\bfocus|sudoku|chess\b|^(please )?(add|new|create|make)( a| another)? (task|to-?do)\b|\bi (just )?did (nothing|not)\b/.test(t)) {
+    const m = /\b(?:mark|set)(?: the)?(?: task)?\s+(.+?)\s+(?:as )?(?:done|complete|completed|finished)\b/.exec(t) ?? /\b(?:complete|finish|tick off|check off|cross off)\b(?: the)?(?: task)?\s*(.*)$/.exec(t) ?? /\bi (?:just )?(?:finished|completed|did)\s+(.*)$/.exec(t)
     const q = m ? clean(m[1]).replace(/^(the|my|that)\s+/, '') : ''
     const isRef = /^(that|it|this|that task|the task|the one i (just )?(created|added))?$/.test(q) || /\bthat\b/.test(t)
     return done('complete_task', 0.85, { query: isRef ? undefined : q || undefined, ref: isRef ? 'task' : undefined })
   }
-  if (/\b(add|create|make|new)\b.*\b(tasks?|to-?dos?)\b|\badd\b.*\bto (my )?(tasks|to-?do|todo)( list)?\b|\bi need to\b|\btask:/.test(t) && !/\bshow|list\b/.test(t)) {
+  if (/\b(add|create|make|new)\b.*\b(tasks?|to-?dos?)\b|\badd\b.*\bto (my )?((tasks|to-?do|todo)( list)?|list)\b|\bi need to\b|\btask:/.test(t) && !/\bshow\b|^list\b|\blist (my|all|the)\b/.test(t)) {
     const w = parseWhen(t, now)
-    const m = /\bi need to\s+(.+)$/.exec(t) ?? /\badd\s+(.+?)\s+to (?:my )?(?:tasks|to-?do|todo)(?: list)?\b/.exec(t) ?? /\b(?:tasks?|to-?dos?)\s*(?:to|called|named|for|about|:)\s*(.+)$/.exec(t) ?? /\b(?:add|create|make|new)(?: a| another)? (?:tasks?|to-?dos?)\s+(.+)$/.exec(t)
+    const m = /\bi need to\s+(.+)$/.exec(t) ?? /\badd\s+(.+?)\s+to (?:my )?(?:(?:tasks|to-?do|todo)(?: list)?|list)\b/.exec(t) ?? /\b(?:tasks?|to-?dos?)\s*(?:to|called|named|for|about|:)\s*(.+)$/.exec(t) ?? /\b(?:add|create|make|new)(?: a| another)? (?:tasks?|to-?dos?)\s+(.+)$/.exec(t)
     const title = m ? stripWhen(m[1], w).replace(/^(to|for|about)\s+/, '') : ''
     return done('create_task', 0.9, { title: title ? cap(title) : undefined, when: w })
   }

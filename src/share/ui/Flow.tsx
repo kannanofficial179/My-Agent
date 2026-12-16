@@ -20,7 +20,7 @@ function useCountdown(until: number | null) {
   return until ? Math.max(0, Math.round((until - now) / 1000)) : null
 }
 const Title = ({ title, sub }: { title: string; sub?: string }) => <div className="mb-3 text-center"><h2 className="text-[19px] font-semibold tracking-tight">{title}</h2>{sub && <p className="m-meta mt-0.5">{sub}</p>}</div>
-const Panel = ({ children, className }: { children: React.ReactNode; className?: string }) => <div className={cx('rounded-[26px] border border-white/70 bg-white/60 p-4 shadow-[0_14px_40px_-26px_rgba(90,68,26,.5)] backdrop-blur-xl', className)}>{children}</div>
+const Panel = ({ children, className }: { children: React.ReactNode; className?: string }) => <div className={cx('rounded-[26px] border border-line bg-surface-1 p-4 shadow-[0_14px_40px_-26px_rgba(90,68,26,.5)] backdrop-blur-xl', className)}>{children}</div>
 
 function CodeEntry({ label, onSubmit, hint }: { label: string; onSubmit: (text: string) => Promise<string | null>; hint?: string }) {
   const [text, setText] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false)
@@ -131,7 +131,7 @@ export function Flow({ onHome }: { onHome: () => void }) {
         {s.role === 'send' && s.phase === 'show-code' && s.code && (<>
           <Title title="Looking for nearby devices…" sub={s.shortCode ? 'Waiting for the other device — it will connect by itself' : `Discovery: ${methods}`} />
           <div role="tablist" aria-label="Pairing method" className="mx-auto flex w-fit gap-1 rounded-full bg-surface-2/80 p-1">
-            {([['nfc', 'NFC', NfcIcon], ['qr', 'QR code', QrIcon]] as const).map(([id, text, Icon]) => <button key={id} role="tab" aria-selected={method === id} disabled={id === 'nfc' && !nfc.ok} onClick={() => setMethod(id)} className={cx('flex items-center gap-1.5 rounded-full px-4 py-1.5 text-[13px] font-medium transition disabled:opacity-40', method === id ? 'bg-white text-ink shadow-sm' : 'text-muted')}><Icon size={13} />{text}</button>)}
+            {([['nfc', 'NFC', NfcIcon], ['qr', 'QR code', QrIcon]] as const).map(([id, text, Icon]) => <button key={id} role="tab" aria-selected={method === id} disabled={id === 'nfc' && !nfc.ok} onClick={() => setMethod(id)} className={cx('flex items-center gap-1.5 rounded-full px-4 py-1.5 text-[13px] font-medium transition disabled:opacity-40', method === id ? 'bg-ink text-bg shadow-sm' : 'text-muted')}><Icon size={13} />{text}</button>)}
           </div>
           {!nfc.ok && <p className="m-meta text-center">{nfc.message}</p>}
           {s.shortCode && !s.expired && <Panel className="text-center"><p className="m-label">Pairing code</p><p aria-label={`Pairing code ${s.shortCode.split('').join(' ')}`} className="mt-1 font-mono text-[34px] font-semibold tracking-[.18em] text-accent">{prettyCode(s.shortCode)}</p><p className="m-meta">Type this on the other device{left !== null ? ` · expires in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : ''}</p><Button size="sm" className="mt-2" onClick={() => void copy(s.shortCode!)} icon={copied ? <Check size={13} /> : <Copy size={13} />}>{copied ? 'Copied' : 'Copy code'}</Button></Panel>}
@@ -144,7 +144,7 @@ export function Flow({ onHome }: { onHome: () => void }) {
         {s.role === 'receive' && s.phase === 'joining' && (<>
           <Title title="Looking for nearby devices…" sub={`Discovery: ${methods}`} />
           <div role="tablist" aria-label="Pairing method" className="mx-auto flex w-fit gap-1 rounded-full bg-surface-2/80 p-1">
-            {([['nfc', 'NFC', NfcIcon], ['qr', 'Scan / paste', QrIcon]] as const).map(([id, text, Icon]) => <button key={id} role="tab" aria-selected={method === id} disabled={id === 'nfc' && !nfc.ok} onClick={() => setMethod(id)} className={cx('flex items-center gap-1.5 rounded-full px-4 py-1.5 text-[13px] font-medium transition disabled:opacity-40', method === id ? 'bg-white text-ink shadow-sm' : 'text-muted')}><Icon size={13} />{text}</button>)}
+            {([['nfc', 'NFC', NfcIcon], ['qr', 'Scan / paste', QrIcon]] as const).map(([id, text, Icon]) => <button key={id} role="tab" aria-selected={method === id} disabled={id === 'nfc' && !nfc.ok} onClick={() => setMethod(id)} className={cx('flex items-center gap-1.5 rounded-full px-4 py-1.5 text-[13px] font-medium transition disabled:opacity-40', method === id ? 'bg-ink text-bg shadow-sm' : 'text-muted')}><Icon size={13} />{text}</button>)}
           </div>
           {!nfc.ok && <p className="m-meta text-center">{nfc.message}</p>}
           {method === 'nfc' && nfc.ok ? <NfcStep onUnavailable={() => setMethod('qr')} /> : <><Panel><ShortCodeEntry /></Panel><Panel><CodeEntry label="Find device" onSubmit={joinAny} hint="Or open the QR code with your camera app — Hobbay opens by itself." /></Panel></>}
@@ -169,6 +169,7 @@ export function Flow({ onHome }: { onHome: () => void }) {
 
         {s.phase === 'ready' && (<>
           <Title title={`Connected to ${s.peer?.name}`} sub={s.staged ? 'Review, then send' : 'Send something, or wait — they may send you something'} />
+          {s.error && <p role="alert" className="rounded-2xl bg-bad/10 p-3 text-center text-[13px] text-bad">{s.error.message || 'That wasn’t sent. You can try again.'}</p>}
           {s.staged ? (
             <Panel className="text-center"><p className="m-label">Ready to send</p><h3 className="m-h2 mt-0.5 break-words">{s.staged.offer.title}</h3><p className="m-meta">{s.staged.offer.summary} · {size(s.staged.offer.totalBytes)}</p>
               <ul className="mx-auto mt-2 max-w-xs space-y-0.5 text-left text-[12.5px] text-muted">{s.staged.offer.parts.filter((p) => p.role === 'file').slice(0, 4).map((p) => <li key={p.name} className="flex justify-between gap-3"><span className="truncate">{p.name}</span><span className="shrink-0">{size(p.size)}</span></li>)}</ul>
@@ -180,7 +181,7 @@ export function Flow({ onHome }: { onHome: () => void }) {
 
         {s.phase === 'incoming' && s.incoming && (
           <Panel><p className="m-label">Incoming from</p><h3 className="text-[20px] font-semibold tracking-tight">{s.peer?.name}</h3>
-            <dl className="my-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[14px]"><dt className="text-muted">Content</dt><dd className="break-words font-medium">{s.incoming.title}</dd><dt className="text-muted">Type</dt><dd>{s.incoming.kind}</dd><dt className="text-muted">Items</dt><dd>{s.incoming.summary}</dd><dt className="text-muted">Size</dt><dd>{size(s.incoming.totalBytes)}</dd></dl>
+            <dl className="my-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-[14px]"><dt className="text-muted">Content</dt><dd className="font-medium [overflow-wrap:anywhere]">{s.incoming.title}</dd><dt className="text-muted">Type</dt><dd>{s.incoming.kind}</dd><dt className="text-muted">Items</dt><dd>{s.incoming.summary}</dd><dt className="text-muted">Size</dt><dd>{size(s.incoming.totalBytes)}</dd></dl>
             {s.incoming.sensitive && <p className="mb-3 flex items-start gap-2 rounded-xl bg-warn/10 p-2.5 text-[13px] text-warn"><ShieldAlert size={15} className="mt-0.5 shrink-0" />Personal content — it is only saved if you choose to after reviewing.</p>}
             <div className="flex flex-wrap gap-2"><Button variant="primary" onClick={() => answerIncoming(true)}>Accept</Button><Button onClick={() => answerIncoming(false)}>Decline</Button><Button variant="ghost" onClick={() => { if (s.peer) block(s.peer); answerIncoming(false) }}>Block device</Button></div></Panel>
         )}

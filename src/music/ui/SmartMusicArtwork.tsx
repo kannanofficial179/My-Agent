@@ -23,8 +23,9 @@ export const position = (f: Focal) => `${Math.round(f.x * 100)}% ${Math.round(f.
  * won't load, the plain address is tried; only then the stand-in shows, and it is tried again when back online.
  */
 export function SmartMusicArtwork({ url, className, focal, fallback = null }: { url: string; className: string; focal?: Focal; fallback?: ReactNode }) {
-  const [step, setStep] = useState(0); const [ready, setReady] = useState(false)
-  useEffect(() => { setStep(0); setReady(false); const again = () => setStep(0); window.addEventListener('online', again); return () => window.removeEventListener('online', again) }, [url])
+  // which picture has loaded, not a flag reset in an effect: a saved copy can finish loading before effects run
+  const [step, setStep] = useState(0); const [loaded, setLoaded] = useState<string | null>(null)
+  useEffect(() => { setStep(0); const again = () => setStep(0); window.addEventListener('online', again); return () => window.removeEventListener('online', again) }, [url])
   const at = useFocal(imageSrc(url), focal)
   // the picture saved on this device comes first; the network only when there is none
   const [copy, setCopy] = useState(() => ({ url, src: knownCopy(imageSrc(url)) }))
@@ -33,6 +34,8 @@ export function SmartMusicArtwork({ url, className, focal, fallback = null }: { 
   if (step > 1) return <>{fallback}</>
   if (mine === undefined) return <span aria-hidden className={cx(className, 'aspect-square')} />
   const saved = step ? null : mine
-  return <img key={step} src={saved ?? (step ? url : imageSrc(url))} crossOrigin={step || saved ? undefined : 'anonymous'} alt="" width={500} height={500} loading="lazy" decoding="async" draggable={false}
-    onLoad={() => setReady(true)} onError={() => setStep(step + 1)} style={{ objectPosition: position(at) }} className={cx(className, 'aspect-square object-cover transition-opacity duration-300', ready ? 'opacity-100' : 'opacity-0')} />
+  const src = saved ?? (step ? url : imageSrc(url))
+  const ready = loaded === src
+  return <img key={step} src={src} crossOrigin={step || saved ? undefined : 'anonymous'} alt="" width={500} height={500} loading="lazy" decoding="async" draggable={false}
+    onLoad={() => setLoaded(src)} onError={() => setStep(step + 1)} style={{ objectPosition: position(at) }} className={cx(className, 'aspect-square object-cover transition-opacity duration-300', ready ? 'opacity-100' : 'opacity-0')} />
 }

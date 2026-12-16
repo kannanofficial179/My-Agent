@@ -18,6 +18,8 @@ describe('song posters', () => {
     const m = posterMap([film('Bairavaa', '/b.jpg', []), film('Bairavaa', undefined, []), composer])
     expect(posterIn(m, { id: 'q' })).toBe('/b.jpg')
     expect(posterIn(m, { id: 'n', title: 'Bairavaa Video Songs | Azhagiya Soodana Poovey' })).toBe('/b.jpg')
+    expect(posterIn(m, { id: 'n', title: 'Azhagiya_FULL VIDEO_Bairavaa_HD' })).toBe('/b.jpg')
+    expect(posterIn(m, { id: 'n', album: 'Venkatesh Studios', title: 'Azhagiya | Bairavaa' })).toBe('/b.jpg')
     expect(posterIn(m, { id: 'n', title: 'Some Other Song | Bairavan' })).toBeUndefined()
   })
   it('keeps a file’s own cover, and ignores songs you added to a film playlist yourself', () => {

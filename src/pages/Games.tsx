@@ -75,7 +75,7 @@ export default function Games() {
             const o = outcome(g)
             const opp = g.mode === 'ai' ? (g.playerColor === 'w' ? g.black : g.white) : null
             return (
-              <Card key={g.id} className="flex flex-wrap items-center gap-4 p-4">
+              <Card key={g.id} data-share-host className="flex flex-wrap items-center gap-4 p-4">
                 <div className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl text-xs font-bold ${o === 'win' ? 'bg-good/15 text-good' : o === 'loss' ? 'bg-bad/15 text-bad' : o === 'draw' ? 'bg-warn/15 text-warn' : 'bg-surface-3 text-muted'}`}>
                   {o === 'win' ? 'WIN' : o === 'loss' ? 'LOSS' : o === 'draw' ? 'DRAW' : o === 'live' ? 'LIVE' : g.result}
                 </div>

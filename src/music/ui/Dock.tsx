@@ -228,7 +228,7 @@ function MiniPlayer() {
   const pct = duration ? Math.min(100, (position / duration) * 100) : 0
   return (
     <motion.div initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 40, opacity: 0 }} transition={{ type: 'spring', stiffness: 420, damping: 38 }}
-      className="pointer-events-none fixed inset-x-0 bottom-[calc(84px+env(safe-area-inset-bottom))] z-[56] flex justify-center px-3 lg:bottom-4 lg:left-60 lg:justify-end lg:px-6">
+      className="float-chrome pointer-events-none fixed inset-x-0 bottom-[calc(84px+env(safe-area-inset-bottom))] z-[56] flex justify-center px-3 lg:bottom-4 lg:left-60 lg:justify-end lg:px-6">
       <motion.div style={{ x: swipeX, touchAction: 'pan-y' }} {...swipe}
         className="glass glass-strong pointer-events-auto relative w-full max-w-md cursor-grab select-none overflow-hidden rounded-[22px] active:cursor-grabbing lg:max-w-sm [&_img]:pointer-events-none" role="region" aria-label="Mini player — swipe left or right to close">
         <div className="flex items-center gap-3 p-2 pr-3">
@@ -236,7 +236,7 @@ function MiniPlayer() {
             <Artwork track={cur} className="h-11 w-11" rounded="rounded-xl" playing={status === 'playing'} />
             <TrackMeta t={cur} sub={status === 'error' ? 'Can’t play — tap for details' : status === 'loading' ? 'Loading…' : cur.artist ?? ''} />
           </button>
-          <VideoToggle size={17} className="h-9 w-9" />
+          <VideoToggle size={17} className="h-9 w-9 max-[419px]:hidden" />
           <PlayButton size={40} />
           <button onClick={() => void next()} aria-label="Next track" className={cx(btn, 'h-9 w-9 text-ink hover:bg-surface-2')}><SkipForward size={18} fill="currentColor" /></button>
         </div>

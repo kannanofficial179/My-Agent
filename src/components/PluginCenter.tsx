@@ -19,7 +19,7 @@ function Row({ p, onOpen }: { p: PluginDef; onOpen: () => void }) {
   return (
     <button onClick={onOpen} className={cx('flex w-full items-center gap-3 py-3 text-left transition active:scale-[0.99]', s === 'planned' && 'opacity-60')}>
       <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-accent/10 text-accent"><Icon size={19} strokeWidth={1.75} /></span>
-      <span className="min-w-0 flex-1"><span className="block truncate text-[15px] font-semibold">{p.name}</span><span className="block truncate text-[12.5px] text-muted">{p.description}</span></span>
+      <span className="min-w-0 flex-1"><span className="block truncate text-[15px] font-semibold">{p.name}</span><span className="line-clamp-2 text-[12.5px] leading-snug text-muted">{p.description}</span></span>
       <span className={cx('shrink-0 text-[11.5px] font-medium', TONE[s])}>{LABEL[s]}</span><ChevronRight size={16} className="shrink-0 text-muted" />
     </button>
   )

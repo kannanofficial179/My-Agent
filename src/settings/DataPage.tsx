@@ -1,3 +1,4 @@
+import { dateKey } from '@/pa/logic'
 import { useRef, useState } from 'react'
 import { Archive, Download, FileText, Trash2, Upload } from 'lucide-react'
 import { Segmented } from '@/components/ui'
@@ -12,7 +13,7 @@ import { useApp } from '@/store/app'
 import { Action, Actions, Confirm, ErrorState, Section } from './kit'
 
 async function exportBackup() {
-  downloadText(`hobbay-backup-${new Date().toISOString().slice(0, 10)}.json`, await createBackup())
+  downloadText(`hobbay-backup-${dateKey(new Date())}.json`, await createBackup())
   localStorage.setItem('gm-backups', String(Number(localStorage.getItem('gm-backups') ?? 0) + 1))
   useApp.getState().notify({ title: 'Backup exported', body: 'Keep the file somewhere safe — it contains all your data.', kind: 'success' })
   void useApp.getState().checkAchievements()

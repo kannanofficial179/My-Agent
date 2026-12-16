@@ -10,6 +10,13 @@ export function Label({ text, children, className }: { text: string; children: R
   return <label className={cx('block min-w-0 text-[12.5px] font-medium text-muted', className)}>{text}<div className="mt-1 font-normal">{children}</div></label>
 }
 
+/** A number box that can be empty while it is being retyped. Binding it straight to the number turns a cleared "15" into 0, then "020". */
+export function NumberInput({ value, onChange, ...rest }: { value: number; onChange: (n: number) => void; min?: number; max?: number }) {
+  const [text, setText] = useState(String(value))
+  useEffect(() => { setText((t) => (t !== '' && Number(t) === value ? t : String(value))) }, [value])
+  return <input {...rest} type="number" inputMode="numeric" className={inputClass} value={text} onChange={(e) => { setText(e.target.value); if (e.target.value !== '') onChange(Number(e.target.value)) }} onBlur={() => setText(String(value))} />
+}
+
 export const when = (at: number) => new Date(at).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true })
 
 export function useEngine() {
@@ -35,8 +42,8 @@ export function RunRow({ r }: { r: WorkflowRun }) {
   return (
     <div className="border-b border-line last:border-0" data-testid="run-card">
       <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="flex w-full items-center gap-3 px-4 py-3 text-left">
-        <span className="min-w-0 flex-1"><span className="block truncate text-[14px] font-medium">{r.workflowName}</span><span className="block truncate text-[12px] text-muted">{when(r.startedAt)}{r.summary ? ` · ${r.summary}` : ''}</span></span>
-        <Badge tone={RUN_TONE[r.status]}>{needsMe(r) && r.status !== 'blocked' ? 'needs approval' : r.status}</Badge>
+        <span className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-3"><span className="block min-w-0 sm:flex-1"><span className="line-clamp-2 break-words text-[14px] font-medium">{r.workflowName}</span><span className="line-clamp-2 break-words text-[12px] text-muted">{when(r.startedAt)}{r.summary ? ` · ${r.summary}` : ''}</span></span>
+        <span className="mt-1 inline-flex shrink-0 sm:mt-0"><Badge tone={RUN_TONE[r.status]}>{needsMe(r) && r.status !== 'blocked' ? 'needs approval' : r.status}</Badge></span></span>
         <ChevronDown size={15} className={cx('shrink-0 text-muted transition', open && 'rotate-180')} />
       </button>
       {open && (
@@ -55,7 +62,7 @@ export function RunRow({ r }: { r: WorkflowRun }) {
               </li>
             ))}
           </ol>
-          <p className="mt-3 break-all text-[11.5px] text-muted">Execution {r.id} · started by {r.trigger.replace('event:', '').replace('.', ' ')}{r.finishedAt ? ` · finished ${when(r.finishedAt)} (${seconds(r.finishedAt - r.startedAt)})` : ''}</p>
+          <p className="mt-3 break-words text-[11.5px] text-muted">Execution {r.id} · started by {r.trigger.replace('event:', '').replace('.', ' ')}{r.finishedAt ? ` · finished ${when(r.finishedAt)} (${seconds(r.finishedAt - r.startedAt)})` : ''}</p>
           <div className="mt-2 flex flex-wrap gap-2">
             {r.status === 'blocked' && <Button size="sm" variant="primary" onClick={() => void engine.unblock(r.id)} icon={<Play size={14} />}>Continue</Button>}
             {(r.status === 'running' || r.status === 'waiting') && <Button size="sm" onClick={() => void engine.pause(r.id)} icon={<Pause size={14} />}>Pause</Button>}

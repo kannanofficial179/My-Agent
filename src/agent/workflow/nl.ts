@@ -75,10 +75,10 @@ function mapClause(c: string, ctx: Ctx): Mapped | null {
     const w = mergeWhen(ctx.when, parseWhen(t, ctx.now))
     const title = cap(stripWhen(m?.[1] ?? '', w).replace(/^(to|about|that|for)\s+/, '')) || 'Practise'
     const clk = clock(w)
+    // a recurring or triggered reminder with no time of its own rings when the automation runs
+    if (!ctx.immediate && !w.time && w.ambiguousHour === undefined && !w.date && !w.partOfDay && w.offsetMs === undefined) return { step: { action: 'createReminder', params: { title, at: '{{clock.iso}}' }, label: `Remind you to ${title.toLowerCase()}` } }
     if (clk.missing) return { step: { action: 'createReminder', params: {}, label: '' }, ask: { missing: clk.missing, when: w, what: 'reminder' } }
     let at: unknown
-    // a recurring or triggered reminder with no time of its own rings when the automation runs
-    if (!ctx.immediate && !w.time && w.ambiguousHour === undefined && !w.date && w.offsetMs === undefined) return { step: { action: 'createReminder', params: { title, at: '{{clock.iso}}' }, label: `Remind you to ${title.toLowerCase()}` } }
     if (ctx.immediate) { const r = resolveWhen({ ...w, time: clk.time }, ctx.now); if (!r.at) return { step: { action: 'createReminder', params: {}, label: '' }, ask: { missing: 'time', when: w, what: 'reminder' } }; at = r.at.getTime() }
     else at = `{{clock.${w.date && w.date !== parseWhen('today', ctx.now).date ? 'tomorrow' : 'today'}}}T${clk.time}:00`
     return { step: { action: 'createReminder', params: { title, at }, label: `Remind you to ${title.toLowerCase()}` } }

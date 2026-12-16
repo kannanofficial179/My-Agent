@@ -36,9 +36,9 @@ function Solver({ puzzle, onResult, onNext, rush }: { puzzle: Puzzle; onResult: 
   const reported = useRef(false)
 
   const finish = useCallback((solved: boolean) => {
-    if (reported.current) return
-    reported.current = true
     setPhase(solved ? 'solved' : 'failed')
+    if (reported.current) return                       // a retry finishes on screen but is not scored again
+    reported.current = true
     onResult({ puzzle, solved, hints, timeMs: Date.now() - start.current, firstTry: failures === 0 })
   }, [onResult, puzzle, hints, failures])
 
@@ -190,8 +190,8 @@ export default function Puzzles() {
   const next = useCallback(() => {
     if (mode === 'daily') { setCurrent(dailyPuzzle()); setSerial((s) => s + 1); return }
     if (mode === 'rush' && rush && !rush.over) {
-      const p = rush.pool[rush.tried % rush.pool.length]
-      setCurrent(p); setSerial((s) => s + 1); return
+      const tried = rush.tried + 1                     // Skip: past this puzzle, no life lost
+      setRush({ ...rush, tried }); setCurrent(rush.pool[tried % rush.pool.length]); setSerial((s) => s + 1); return
     }
     setCurrent((cur) => pick(pool, cur?.id)); setSerial((s) => s + 1)
   }, [mode, pool, pick, rush])

@@ -57,7 +57,7 @@ export function Scanner({ onText, hint }: { onText: (text: string) => void; hint
 /** The QR as a compact card: a small, high-contrast code (always black on white), a real countdown, and Copy / Refresh. */
 export function QrCard({ text, label, left, expired, onRefresh, onCopy, copied, still }: { text: string; label: string; left: number | null; expired: boolean; onRefresh: () => void; onCopy: () => void; copied: boolean; still?: boolean }) {
   return (
-    <div className="mx-auto w-full max-w-[300px] rounded-[26px] border border-white/70 bg-white/70 p-4 shadow-[0_18px_40px_-24px_rgba(90,68,26,.5)] backdrop-blur-xl">
+    <div className="mx-auto w-full max-w-[300px] rounded-[26px] border border-line bg-surface-1 p-4 shadow-[0_18px_40px_-24px_rgba(90,68,26,.5)] backdrop-blur-xl">
       <div className="relative mx-auto w-[168px]">
         <div className={expired ? 'opacity-15 blur-[2px] transition' : 'transition'}><QrCode text={text} label={label} compact /></div>
         {!expired && !still && <motion.span aria-hidden className="pointer-events-none absolute inset-x-1 h-[2px] rounded-full bg-gradient-to-r from-transparent via-gold to-transparent shadow-[0_0_10px_var(--gold)]" initial={{ top: '6%' }} animate={{ top: ['6%', '92%', '6%'] }} transition={{ duration: 3.4, repeat: Infinity, ease: 'easeInOut' }} />}

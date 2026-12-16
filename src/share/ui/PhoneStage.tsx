@@ -67,7 +67,7 @@ export function PhoneStage({ mode, progress = 0, you, peer, direction = 'send', 
   const label = { idle: 'Ready', searching: 'Looking for nearby devices', found: `Nearby device found: ${peer ?? ''}`, linking: 'Connecting', connected: `Connected to ${peer ?? 'the other device'}`, transferring: `Transferring, ${Math.round(progress * 100)} percent verified`, done: 'Delivered and verified', error: 'Something went wrong' }[mode]
   return (
     <div role="img" aria-label={label} className="relative mx-auto w-full max-w-[460px] overflow-hidden rounded-[32px] border border-white/60 bg-[radial-gradient(100%_80%_at_50%_0%,#fffdf8,#f3ecdc_70%,#ece3cd)] shadow-[0_24px_60px_-28px_rgba(90,68,26,.45)]">
-      {nfc && <div className={cx('absolute right-3 top-3 z-10 flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium backdrop-blur', nfc.ok ? 'bg-gold/15 text-accent' : 'bg-ink/5 text-muted')}><NfcIcon size={12} />{nfc.text}</div>}
+      {nfc && <div className={cx('absolute right-3 top-3 z-10 flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium backdrop-blur', nfc.ok ? 'bg-gold/15 text-accent' : 'bg-black/5 text-[#6f6655]')}><NfcIcon size={12} />{nfc.text}</div>}
       <div className="relative flex h-[210px] items-center justify-between px-3 sm:px-6">
         {/* ambient light */}
         <motion.span aria-hidden className="absolute left-0 top-1/2 h-44 w-44 -translate-x-1/4 -translate-y-1/2 rounded-full bg-[radial-gradient(circle,rgba(201,168,98,.45),transparent_68%)]" animate={{ opacity: joined ? 0.95 : 0.55 }} transition={{ duration: 0.8 }} />
@@ -107,9 +107,9 @@ export function PhoneStage({ mode, progress = 0, you, peer, direction = 'send', 
           </motion.div>
         </motion.div>
       </div>
-      <div className="flex justify-between gap-3 px-4 pb-3 text-[12px] font-medium sm:px-7">
-        <span className="min-w-0 max-w-[45%] truncate">{you} <span className="text-muted">· this device</span></span>
-        <span className="min-w-0 max-w-[45%] truncate text-right">{peerHere && peer ? peer : <span className="text-muted">Nearby device</span>}</span>
+      <div className="flex justify-between gap-3 px-4 pb-3 text-[12px] font-medium text-[#2b2722] sm:px-7">
+        <span className="min-w-0 max-w-[45%] truncate">{you} <span className="text-[#6f6655]">· this device</span></span>
+        <span className="min-w-0 max-w-[45%] truncate text-right">{peerHere && peer ? peer : <span className="text-[#6f6655]">Nearby device</span>}</span>
       </div>
     </div>
   )

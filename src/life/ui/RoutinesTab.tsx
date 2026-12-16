@@ -99,7 +99,7 @@ function Manage({ onEdit }: { onEdit: (r: Routine) => void }) {
   if (!routines.length) return <Empty icon={<Sparkles size={28} />} title="No routines yet">Create your first routine to see it here.</Empty>
   return (
     <ul className="space-y-2">{routines.map((r, i) => (
-      <li key={r.id} className={cx('flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border border-line bg-[var(--glass)] p-3 sm:flex-nowrap', r.status === 'paused' && 'opacity-60')}>
+      <li key={r.id} data-share-host className={cx('flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border border-line bg-[var(--glass)] p-3 sm:flex-nowrap', r.status === 'paused' && 'opacity-60')}>
         <div className="flex flex-col"><button aria-label={`Move ${r.name} up`} disabled={i === 0} onClick={() => void L.moveRoutine(r.id, -1)} className="text-muted hover:text-ink disabled:opacity-30"><ArrowUp size={14} /></button><button aria-label={`Move ${r.name} down`} disabled={i === routines.length - 1} onClick={() => void L.moveRoutine(r.id, 1)} className="text-muted hover:text-ink disabled:opacity-30"><ArrowDown size={14} /></button></div>
         <div className="min-w-0 flex-1 basis-40"><div className="truncate font-medium">{r.name}{r.status === 'paused' && <span className="ml-2 text-xs text-muted">Paused</span>}</div><div className="text-[12.5px] text-muted">{timeText(r)} · {describeSchedule(r.repeat, r.days)} · {r.category}</div></div>
         <Button size="sm" variant="ghost" aria-label={r.status === 'active' ? `Pause ${r.name}` : `Resume ${r.name}`} icon={r.status === 'active' ? <Pause size={14} /> : <Play size={14} />} onClick={() => void L.updateRoutine(r.id, { status: r.status === 'active' ? 'paused' : 'active' })} />

@@ -27,6 +27,8 @@ export function findSongs(tracks: Track[], query: string): SongMatch[] {
   const q = queryWords(query)
   if (!q.length) return []
   const phrase = q.join(' ')
+  // the letters as typed: the sound key shrinks "kann" to "kan", too short to count as the start of "Kannaana"
+  const typed = words(query).filter((w) => !NOISE.has(w))
   const out: SongMatch[] = []
   for (const track of tracks) {
     const title = words(track.title).map(soundKey)
@@ -39,6 +41,7 @@ export function findSongs(tracks: Track[], query: string): SongMatch[] {
       score = title.join(' ') === phrase ? 100 : t.startsWith(` ${phrase} `) ? 90 : t.includes(` ${phrase} `) ? 80 : inTitle ? 60 : 45
       score *= fits.reduce((a, b) => a + b, 0) / fits.length
     } else if (phrase.replace(/ /g, '').length >= 6 && title.join('').includes(phrase.replace(/ /g, ''))) score = 50   // "enanbe" / "en anbe"
+    else if (typed.join('').length >= 4 && typed.every((w) => w.length >= 3 && words(track.title).some((t) => t.startsWith(w)))) score = 50   // still typing: "kann"
     if (score) out.push({ track, score })
   }
   return out.sort((a, b) => b.score - a.score || (b.track.playCount ?? 0) - (a.track.playCount ?? 0) || b.track.addedAt - a.track.addedAt)

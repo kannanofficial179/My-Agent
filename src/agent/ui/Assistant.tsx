@@ -5,8 +5,9 @@ import { useVideo } from '@/streaming/player'
 import { memo, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Bot, Check, ChevronRight, Paperclip, Clock3, History, Maximize2, Mic, MicOff, Minimize2, Plus, SendHorizontal, Sparkles, Trash2, WifiOff, X } from 'lucide-react'
+import { Bot, Check, ChevronRight, Paperclip, Clock3, History, Maximize2, Mic, MicOff, Minimize2, Plus, SendHorizontal, Square, Trash2, WifiOff, X } from 'lucide-react'
 import { cx } from '@/components/ui'
+import type { ChatCard } from '@/db/types'
 import { downloadAttachment } from '@/plugins/zoho'
 import { usePA } from '@/pa/store'
 import { useApp } from '@/store/app'
@@ -15,6 +16,7 @@ import { dateKey } from '@/pa/logic'
 import { getActiveGame } from '@/db/db'
 import { useChat, type UiMessage } from './chatStore'
 import { AuditCard } from './AuditCard'
+import { ActivityIndicator } from './ActivityIndicator'
 import { useWorkingWith } from '../page/context'
 import { Avatar } from '@/studio/ui/AssistantStudio'
 import { BOBO_ID, useStudio } from '@/studio/store'
@@ -39,36 +41,59 @@ function useSuggestions(): string[] {
   }, [tasks, reminders, focus, active, chess])
 }
 
+const BoboIcon = () => <img src={`${import.meta.env.BASE_URL}bobo/icon.png`} alt="" aria-hidden draggable={false} className="h-8 w-8 object-contain" />
+
 /** Who is answering. Only shows once there is more than Bobo to choose from. */
 function AssistantPicker() {
   const { assistants, currentId } = useStudio(); const on = assistants.filter((a) => a.active)
   const cur = assistants.find((a) => a.id === currentId)
-  if (!on.length) return <div className="grid h-8 w-8 place-items-center rounded-xl bg-ink text-bg"><Sparkles size={15} /></div>
+  if (!on.length) return <BoboIcon />
   return (
     <label className="relative shrink-0">
-      {cur ? <Avatar a={cur} size={32} /> : <div className="grid h-8 w-8 place-items-center rounded-full bg-ink text-bg"><Sparkles size={15} /></div>}
+      {cur ? <Avatar a={cur} size={32} /> : <BoboIcon />}
       <select aria-label="Choose assistant" value={currentId} onChange={(e) => useStudio.getState().use(e.target.value)} className="absolute inset-0 cursor-pointer opacity-0"><option value={BOBO_ID}>Bobo</option>{on.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
     </label>
   )
 }
 
+/** A looked-up article: its picture, what it is, and where it came from. The whole card opens the source. */
+function WebCard({ c }: { c: ChatCard }) {
+  const [broken, setBroken] = useState(false)
+  const lines = c.lines ?? []
+  return (
+    <a href={c.link} target="_blank" rel="noopener noreferrer" data-testid="web-card" className="w-full max-w-[88%] overflow-hidden rounded-2xl border border-line bg-surface-1 transition active:scale-[.99]">
+      {c.image && !broken && <img src={c.image} alt={c.title} loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)} className="block h-auto max-h-64 w-full border-b border-line object-cover object-top" />}
+      <span className="block p-3">
+        <span className="block text-[13.5px] font-semibold">{c.title}</span>
+        {lines.map((l, i) => <span key={i} className={cx('mt-0.5 block text-[12px]', i === lines.length - 1 ? 'text-muted' : 'text-ink/80')}>{l}</span>)}
+        <span className="mt-2 inline-flex items-center gap-0.5 text-[12.5px] font-medium text-accent">Open article<ChevronRight size={13} /></span>
+      </span>
+    </a>
+  )
+}
+
 const Bubble = memo(function Bubble({ m, last, onAnswer }: { m: UiMessage; last: boolean; onAnswer: (t: string) => void }) {
   const mine = m.role === 'user'
-  const [shown, setShown] = useState(mine || !last || Date.now() - m.at > 2000 ? m.text.length : 0)
+  const box = useRef<HTMLDivElement>(null)
+  // the card under a looked-up answer already links to the article, so the raw address is left out of the bubble
+  const body = !mine && m.cards?.some((c) => c.kind === 'web') ? m.text.replace(/\n\nSource: .+ — https?:\/\/\S+$/, '') : m.text
+  const [shown, setShown] = useState(mine || !last || Date.now() - m.at > 2000 ? body.length : 0)
   useEffect(() => {
-    if (shown >= m.text.length) return
+    if (shown >= body.length) return
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    if (reduce) { setShown(m.text.length); return }
-    const id = setInterval(() => setShown((n) => Math.min(m.text.length, n + Math.max(2, Math.ceil(m.text.length / 40)))), 16)
+    if (reduce) { setShown(body.length); return }
+    const id = setInterval(() => setShown((n) => Math.min(body.length, n + Math.max(2, Math.ceil(body.length / 40)))), 16)
     return () => clearInterval(id)
-  }, [shown, m.text.length])
+  }, [shown, body.length])
+  // the newest reply grows as it types out, and its buttons appear under it: keep all of it in view
+  useEffect(() => { if (last) box.current?.scrollIntoView?.({ block: 'end' }) }, [last, shown])
   return (
-    <div className={cx('flex flex-col gap-1.5', mine ? 'items-end' : 'items-start')}>
+    <div ref={box} className={cx('flex flex-col gap-1.5', mine ? 'items-end' : 'items-start')}>
       <div className={cx('max-w-[88%] whitespace-pre-wrap break-words rounded-[20px] px-3.5 py-2.5 text-[14.5px] leading-snug', mine ? 'rounded-br-md bg-ink text-bg' : cx('rounded-bl-md bg-surface-2 text-ink', m.failed && 'ring-1 ring-[#c4808f]/50'))}>
-        {m.text.slice(0, shown)}{shown < m.text.length && <span className="ml-0.5 inline-block h-3.5 w-[2px] animate-pulse bg-current align-middle" />}
+        {body.slice(0, shown)}{shown < body.length && <span className="ml-0.5 inline-block h-3.5 w-[2px] animate-pulse bg-current align-middle" />}
       </div>
-      {!mine && m.source && m.source !== 'local' && <div className="px-1 text-[10.5px] text-muted">{m.source === 'online' ? 'From the web (you allowed this)' : m.source === 'knowledge' ? 'Offline knowledge' : 'Done in the app'}</div>}
-      {m.cards?.map((c, i) => (c.auditId ? <AuditCard key={i} id={c.auditId} /> :
+      {!mine && m.source && m.source !== 'local' && !(m.source === 'app' && (m.pendingConfirm || m.failed)) && <div className="px-1 text-[10.5px] text-muted">{m.source === 'online' ? 'From the web (you allowed this)' : m.source === 'knowledge' ? 'Offline knowledge' : 'Done in the app'}</div>}
+      {m.cards?.map((c, i) => (c.auditId ? <AuditCard key={i} id={c.auditId} /> : c.kind === 'web' && c.link && /^https:/.test(c.link) ? <WebCard key={i} c={c} /> :
         <div key={i} className={cx('w-full max-w-[88%] rounded-2xl border p-3', c.tone === 'warn' ? 'border-[#c4808f]/40 bg-[#c4808f]/8' : 'border-line bg-surface-1')}>
           <div className="flex items-center gap-2 text-[13px] font-semibold"><span aria-hidden>{ICON[c.kind] ?? '•'}</span><span className="truncate">{c.title}</span>{c.tone === 'ok' && <Check size={13} className="ml-auto text-[#4f8a6a]" />}</div>
           {c.lines?.length ? <ul className="mt-1.5 space-y-0.5 text-[12.5px] text-muted">{c.lines.slice(0, 6).map((l, j) => <li key={j} className="truncate">{l}</li>)}</ul> : null}
@@ -77,8 +102,12 @@ const Bubble = memo(function Bubble({ m, last, onAnswer }: { m: UiMessage; last:
         </div>
       ))}
       {last && !mine && m.pendingConfirm && (
+        <div role="status" className="flex items-center gap-1.5 px-1 text-[11.5px] text-muted"><Clock3 size={12} aria-hidden />Waiting for confirmation…</div>
+      )}
+      {last && !mine && m.pendingConfirm && (
         <div className="flex gap-2" role="group" aria-label="Confirm action"><button onClick={() => onAnswer('yes')} className="rounded-full bg-ink px-4 py-2 text-[13px] font-medium text-bg">Yes, do it</button><button onClick={() => onAnswer('no')} className="rounded-full bg-surface-2 px-4 py-2 text-[13px] font-medium">Cancel</button></div>
       )}
+      {last && !mine && m.chips?.includes('Yes, allow') && <div role="status" className="flex items-center gap-1.5 px-1 text-[11.5px] text-muted"><Clock3 size={12} aria-hidden />Waiting for permission…</div>}
       {last && !mine && !m.pendingConfirm && m.chips?.length ? <div className="flex flex-wrap gap-1.5">{m.chips.map((c) => <button key={c} onClick={() => onAnswer(c)} className="rounded-full border border-line bg-surface-1 px-3 py-1.5 text-[12.5px] hover:bg-surface-2">{c}</button>)}</div> : null}
     </div>
   )
@@ -102,7 +131,7 @@ function Panel({ full }: { full: boolean }) {
     startListening({ lang: settings.agentLang, onText: (t, final) => { setText(t); if (final) { setListening(false); void submit(undefined, t, true) } }, onEnd: () => setListening(false), onError: (m) => { setVoiceMsg(m); setListening(false) } })
   }
   const submit = async (e?: FormEvent, override?: string, viaVoice = false) => {
-    e?.preventDefault(); const v = (override ?? text).trim(); if (!v) return
+    e?.preventDefault(); const v = (override ?? text).trim(); if (!v || chat.typing) return
     setText(''); setVoiceMsg(''); const r = await chat.send(v, viaVoice ? 'voice' : 'chat')
     if (!r || r.signal) return
     if (viaVoice || settings.agentSpeak) {
@@ -141,7 +170,7 @@ function Panel({ full }: { full: boolean }) {
         <div className="flex-1 space-y-3 overflow-y-auto px-3.5 py-3" role="log" aria-live="polite" aria-label="Conversation">
           {hidden && messages.length < chat.messages.length && <p className="rounded-xl bg-surface-2 p-2.5 text-center text-[12.5px] text-muted">Earlier messages are hidden while a page is locked.</p>}
           {messages.map((m, i) => <Bubble key={m.id} m={m} last={i === last} onAnswer={(t) => void submit(undefined, t)} />)}
-          {chat.typing && <div className="flex w-fit items-center gap-1 rounded-[20px] rounded-bl-md bg-surface-2 px-4 py-3" aria-label="Assistant is typing" role="status">{[0, 1, 2].map((i) => <i key={i} className="thinking-dot h-1.5 w-1.5 rounded-full bg-muted" style={{ animationDelay: `${i * 0.15}s` }} />)}</div>}
+          {chat.typing && <ActivityIndicator />}
           {chat.messages.length <= 1 && !chat.typing && <div className="flex flex-wrap gap-1.5 pt-1" aria-label="Suggestions">{suggestions.map((s) => <button key={s} onClick={() => void submit(undefined, s)} className="rounded-full border border-line bg-surface-1 px-3 py-1.5 text-[12.5px] hover:bg-surface-2">{s}</button>)}</div>}
           <div ref={endRef} />
         </div>
@@ -149,9 +178,11 @@ function Panel({ full }: { full: boolean }) {
 
       {voiceMsg && <div role="alert" className="mx-3 mb-1 rounded-xl bg-[#c4808f]/12 px-3 py-1.5 text-[12px]">{voiceMsg}</div>}
       <form onSubmit={(e) => void submit(e)} className="flex items-center gap-2 border-t border-line p-2.5 pb-[max(10px,env(safe-area-inset-bottom))]">
-        <input ref={inputRef} value={text} onChange={(e) => setText(e.target.value)} aria-label="Message the assistant" placeholder={listening ? 'Listening…' : 'Ask me anything about your app'} enterKeyHint="send" autoComplete="off" className="min-w-0 flex-1 rounded-full border border-line bg-bg px-4 py-2.5 text-[15px] outline-none focus:border-accent" />
+        <input ref={inputRef} value={text} onChange={(e) => setText(e.target.value)} aria-label="Message the assistant" placeholder={listening ? 'Listening…' : 'Ask me anything'} enterKeyHint="send" autoComplete="off" className="min-w-0 flex-1 rounded-full border border-line bg-bg px-4 py-2.5 text-[15px] outline-none focus:border-accent" />
         {sttSupported() ? <button type="button" onClick={mic} aria-label={listening ? 'Stop listening' : 'Start voice input'} aria-pressed={listening} title="Speak to the assistant (uses your browser’s speech service)" className={cx('grid h-10 w-10 shrink-0 place-items-center rounded-full', listening ? 'animate-pulse bg-[#c4808f] text-white' : 'bg-surface-2 text-muted hover:text-ink')}>{listening ? <MicOff size={17} /> : <Mic size={17} />}</button> : null}
-        <button type="submit" aria-label="Send message" disabled={!text.trim()} className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-ink text-bg disabled:opacity-40"><SendHorizontal size={17} /></button>
+        {chat.typing
+          ? <button key="stop" type="button" onClick={() => { stopSpeaking(); chat.stop() }} aria-label="Stop" title="Stop" className="send-swap grid h-10 w-10 shrink-0 place-items-center rounded-full bg-ink text-bg transition active:scale-95"><Square size={14} fill="currentColor" /></button>
+          : <button key="send" type="submit" aria-label="Send message" disabled={!text.trim()} className="send-swap grid h-10 w-10 shrink-0 place-items-center rounded-full bg-ink text-bg disabled:opacity-40"><SendHorizontal size={17} /></button>}
       </form>
     </div>
   )
@@ -166,12 +197,13 @@ export function Assistant() {
   const inMusic = loc.pathname.startsWith('/music')                  // browsing stays usable beside the chat
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && useChat.getState().view !== 'closed') setView('closed') }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [setView])
   useEffect(() => { const h = () => setView('panel'); window.addEventListener('open-assistant', h); return () => window.removeEventListener('open-assistant', h) }, [setView])
+  useEffect(() => { const h = () => setView('closed'); window.addEventListener('close-assistant', h); return () => window.removeEventListener('close-assistant', h) }, [setView])
   if (hidden) return null
   return (
     <>
       {view === 'closed' && (
         <motion.button initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} whileTap={{ scale: 0.93 }} onClick={() => setView('panel')} aria-label="Open assistant"
-          className={cx('glass glass-strong fixed right-3 z-[57] grid h-12 w-12 place-items-center rounded-full text-ink shadow-lg lg:bottom-6 lg:right-6', hasTrack ? 'bottom-[calc(160px+env(safe-area-inset-bottom))] lg:bottom-[88px]' : 'bottom-[calc(96px+env(safe-area-inset-bottom))]')}>
+          className={cx('float-chrome glass glass-strong fixed right-3 z-[57] grid h-12 w-12 place-items-center rounded-full text-ink shadow-lg lg:bottom-6 lg:right-6', hasTrack ? 'bottom-[calc(160px+env(safe-area-inset-bottom))] lg:bottom-[88px]' : 'bottom-[calc(96px+env(safe-area-inset-bottom))]')}>
           <Bot size={21} strokeWidth={1.8} />
         </motion.button>
       )}

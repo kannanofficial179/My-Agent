@@ -74,16 +74,16 @@ export default function VideoPlaylist() {
     <div>
       <AboveVideo><Link to="/streaming?tab=playlists" className="mb-3 inline-flex items-center gap-1 text-sm font-medium text-accent"><ArrowLeft size={14} />My playlists</Link></AboveVideo>
       <div className="grid gap-6 lg:grid-cols-[320px_1fr] lg:items-start">
-        <header className="relative overflow-hidden rounded-[28px] shadow-xl lg:sticky lg:top-4">
+        <header data-share-host className="relative overflow-hidden rounded-[28px] shadow-xl lg:sticky lg:top-4">
           {cover && <img src={lib.thumb(cover)} alt="" aria-hidden className="absolute inset-0 h-full w-full scale-125 object-cover opacity-60 blur-2xl" />}
           <div className="glass glass-strong relative space-y-3 rounded-[28px] p-4">
             <div className="grid aspect-video place-items-center overflow-hidden rounded-2xl bg-surface-2 text-muted shadow-lg">{cover ? <img src={lib.thumb(cover)} alt="" className="h-full w-full object-cover" /> : <ListVideo size={32} />}</div>
-            <input aria-label="Playlist name" key={c.name} defaultValue={c.name} onBlur={(e) => { const name = e.target.value.trim(); if (name && name !== c.name) void lib.saveCollection({ ...c, name }) }} className="w-full bg-transparent text-[24px] font-semibold tracking-tight outline-none" />
+            <textarea aria-label="Playlist name" rows={c.name.length > 22 ? 2 : 1} maxLength={80} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() } }} key={c.name} defaultValue={c.name} onBlur={(e) => { const name = e.target.value.trim(); if (name && name !== c.name) void lib.saveCollection({ ...c, name }) }} className="block w-full resize-none bg-transparent text-[24px] font-semibold leading-tight tracking-tight outline-none [field-sizing:content]" />
             <input aria-label="Description" key={`d${c.description}`} defaultValue={c.description} placeholder="Add a description" onBlur={(e) => { if (e.target.value !== (c.description ?? '')) void lib.saveCollection({ ...c, description: e.target.value }) }} className="w-full bg-transparent text-sm text-muted outline-none" />
             <p className="text-[13px] text-muted">{videos.length} video{videos.length === 1 ? '' : 's'}{seconds && known ? ` · ${clock(seconds)}` : ''}{blocked ? ` · ${blocked} can’t play here` : ''}</p>
-            <div className="flex items-center gap-2">
-              <Button variant="primary" className="flex-1" disabled={!ids.length} onClick={() => open(playable[0] ?? ids[0])} icon={<Play size={15} fill="currentColor" />}>Play all</Button>
-              <Button className="flex-1" disabled={!ids.length} onClick={shuffle} icon={<Shuffle size={15} />}>Shuffle</Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="primary" className="min-w-[8.5rem] flex-1 whitespace-nowrap" disabled={!ids.length} onClick={() => open(playable[0] ?? ids[0])} icon={<Play size={15} fill="currentColor" />}>Play all</Button>
+              <Button className="min-w-[8.5rem] flex-1 whitespace-nowrap" disabled={!ids.length} onClick={shuffle} icon={<Shuffle size={15} />}>Shuffle</Button>
               <button aria-label="Add saved" title="Add saved videos" onClick={() => setAdding(true)} className={tool}><Plus size={17} /></button>
               {c.sourceListId && <button aria-label="Update playlist" title="Fetch new videos" onClick={() => void refresh()} className={tool}><RefreshCw size={16} /></button>}
               <ShareIcon build={() => fromVideos(videos, c)} label="Share playlist" className={tool} />
@@ -100,17 +100,17 @@ export default function VideoPlaylist() {
             {videos.length > 12 && <input type="search" aria-label="Find in playlist" placeholder="Find in this playlist" value={filter} onChange={(e) => setFilter(e.target.value)} className={cx(field, 'mb-2')} />}
             <ol aria-label="Playlist videos" className="space-y-1">
               {rows.slice(0, shown).map(({ v, i }) => (
-                <li key={v.id} className={cx('flex items-center gap-2 rounded-2xl p-2', current === v.id ? 'bg-accent/12' : 'hover:bg-surface-2')}>
+                <li key={v.id} className={cx('flex flex-wrap items-center gap-x-2 rounded-2xl p-2 sm:flex-nowrap', current === v.id ? 'bg-accent/12' : 'hover:bg-surface-2')}>
                   <span className="w-6 shrink-0 text-center text-[13px] tabular-nums text-muted">{current === v.id ? '▶' : i + 1}</span>
-                  <button onClick={() => open(v.id)} aria-label={`Play ${v.title}`} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+                  <button onClick={() => open(v.id)} aria-label={`Play ${v.title}`} className="flex min-w-0 flex-1 basis-[calc(100%-2rem)] items-center gap-3 text-left sm:basis-0">
                     <span className="relative shrink-0"><img src={lib.thumb(v)} alt="" loading="lazy" className="h-14 w-24 rounded-xl object-cover" />{!!v.durationSec && <span className="absolute bottom-1 right-1 rounded bg-black/75 px-1 text-[10.5px] tabular-nums text-white">{clock(v.durationSec)}</span>}</span>
-                    <span className="min-w-0"><span className="line-clamp-2 text-sm font-medium">{v.title}</span><span className={cx('block truncate text-xs', v.blocked ? 'text-bad' : 'text-muted')}>{v.blocked ? 'Can’t play inside Hobbay' : v.channel}</span></span>
+                    <span className="min-w-0"><span className="line-clamp-2 break-words text-sm font-medium">{v.title}</span><span className={cx('block truncate text-xs', v.blocked ? 'text-bad' : 'text-muted')}>{v.blocked ? 'Can’t play inside Hobbay' : v.channel}</span></span>
                   </button>
-                  <div className="flex shrink-0 flex-col sm:flex-row">
-                    <button aria-label={`Move ${v.title} up`} disabled={i === 0} onClick={() => void lib.moveItem(c.id, i, i - 1)} className="rounded-full p-1 text-muted disabled:opacity-30"><ArrowUp size={15} /></button>
-                    <button aria-label={`Move ${v.title} down`} disabled={i === videos.length - 1} onClick={() => void lib.moveItem(c.id, i, i + 1)} className="rounded-full p-1 text-muted disabled:opacity-30"><ArrowDown size={15} /></button>
+                  <div className="ml-auto flex shrink-0">
+                    <button aria-label={`Move ${v.title} up`} disabled={i === 0} onClick={() => void lib.moveItem(c.id, i, i - 1)} className="rounded-full p-2 text-muted disabled:opacity-30"><ArrowUp size={16} /></button>
+                    <button aria-label={`Move ${v.title} down`} disabled={i === videos.length - 1} onClick={() => void lib.moveItem(c.id, i, i + 1)} className="rounded-full p-2 text-muted disabled:opacity-30"><ArrowDown size={16} /></button>
                   </div>
-                  <button aria-label={`Remove ${v.title} from playlist`} onClick={() => void lib.removeFromCollection(c.id, v.id)} className="shrink-0 rounded-full p-1.5 text-muted"><X size={16} /></button>
+                  <button aria-label={`Remove ${v.title} from playlist`} onClick={() => void lib.removeFromCollection(c.id, v.id)} className="shrink-0 rounded-full p-2 text-muted"><X size={16} /></button>
                 </li>
               ))}
             </ol>

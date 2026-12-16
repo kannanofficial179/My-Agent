@@ -22,7 +22,7 @@ export function GameFrame({ gameId, subtitle, right, children }: { gameId: strin
       <div className="mb-6 flex flex-wrap items-center gap-3">
         <Link to="/" aria-label="Back to Home" className="grid h-10 w-10 place-items-center rounded-full bg-surface-2 text-muted transition hover:text-ink"><ArrowLeft size={18} /></Link>
         <div className="grid h-10 w-10 place-items-center rounded-2xl bg-surface-2 text-accent"><Icon size={20} strokeWidth={1.75} /></div>
-        <div className="min-w-0 flex-1"><h1 className="truncate text-2xl font-semibold tracking-tight">{g.name}</h1>{subtitle && <div className="text-[13px] text-muted">{subtitle}</div>}</div>
+        <div className="min-w-0 flex-[1_1_9rem]"><h1 className="truncate text-2xl font-semibold tracking-tight">{g.name}</h1>{subtitle && <div className="text-[13px] text-muted">{subtitle}</div>}</div>
         <div className="flex items-center gap-2">{right}<Button size="sm" onClick={() => setRules(true)} icon={<BookOpen size={14} />}>How to play</Button></div>
       </div>
       {children}

@@ -34,15 +34,19 @@ const TAMIL: [RegExp, string][] = [
 const WORKS = /\b(songs?|tracks?|music|hits|paatu|paattu|pattu|padal|padalgal|paatugal)\b/
 /** Ways people ask for a mood that don't contain the mood's own name. */
 const MOOD_ALSO: [Mode, RegExp][] = [
-  ['sad', /\b(love failure|break ?up|heart ?(break|broken)|emotional|kanneer|dard|bewafa|pirivu)\b/g],
+  ['sad', /\b(kaa?dh?al\s*tholvi|love failure|tholvi|break ?up|heart ?(break|broken)|emotional|crying|kanneer|dard|bewafa|pirivu)\b/g],
+  ['workout', /\bgym\b/g], ['devotional', /\b(god|saa?mi)(?=\s+(songs?|paa?t+u|padal))/g],
+  ['nostalgia', /\bold(?=(\s+(tamil|hindi|telugu|malayalam|english))?\s+(songs?|hits|music|melod\w+|paa?t+u|padal))/g],
   ['romantic', /\b(kaadhal|ishq|pyaar)\b/g], ['travel', /\b(travel|road ?trip|long drive|journey)\b/g],
   ['nostalgia', /\b(old is gold|evergreen|retro|[6-9]0s)\b/g], ['focus', /\b(study|focus)\b/g], ['workout', /\b(running|exercise)\b/g],
 ]
 /** "songs", "all songs", "latest songs": the whole library is the answer. */
 const EVERYTHING = /^(?:(all|latest|new|recent|trending|top|best|my)\s+)*(songs?|music|hits|paatu|paattu|pattu|padal)$/
+/** Words around a mood, language or artist that don't name anything: "feeling sad", "top tamil songs", "anirudh hits". */
+const CHATTER = /\b(hits?|best|top|latest|new|trending|popular|feeling|feel|i|am|im|play|something|for|mood|vibes?|listen|to|want)\b/g
 const GENRE_RE = new RegExp(`\\b(${GENRES.join('|')})\\b`)
 const MOODISH = /\b(mass|massu|melody|melodies|romantic|romance|love|sad|soga|sogam|relax(?:ing)?|calm|chill|kuthu|folk|devotional|motivat\w+|party|dance|workout|instrumental|happy|feel ?good|sleep|lullaby|tamil|hindi|telugu|malayalam|english)\b/g
-export const normalizeQuery = (q: string) => TAMIL.reduce((s, [re, to]) => s.replace(re, ` ${to} `), q.normalize('NFC')).replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim()
+export const normalizeQuery = (q: string) => TAMIL.reduce((s, [re, to]) => s.replace(re, ` ${to} `), q.normalize('NFC')).replace(/[’‘]/g, "'").replace(/(?<=\s)u(?=\s|$)/gi, 'you').replace(/\s+/g, ' ').trim()
 
 export function parseIntent(raw: string): Intent {
   const q = normalizeQuery(raw); const lower = q.toLowerCase()
@@ -56,6 +60,8 @@ export function parseIntent(raw: string): Intent {
   if (known) rest = rest.replace(known.re, ' ')
   for (const [, re] of MOOD_ALSO) rest = rest.replace(re, ' ')
   rest = rest.replace(MOODISH, ' ').replace(GENRE_RE, ' ').replace(/\b(albums?|collections?|playlists?|soundtracks?|ost)\b/g, ' ')
+  // only next to a mood, language or artist: on their own these can be a song's name ("New York Nagaram")
+  if (mood || language || genre || known) rest = rest.replace(CHATTER, ' ')
   const terms = queryWords(rest)
   const hasKnown = !!known
   return { raw, terms, mood, language, genre, wantAlbums, wantSongs: WORKS.test(lower), wantMovie, wantPlaylists, ...(known ? { known: { name: known.name, role: known.role } } : {}), kind: EVERYTHING.test(lower) ? 'browse' : terms.length || hasKnown ? 'name' : mood || language || genre ? 'browse' : 'empty' }
@@ -168,7 +174,7 @@ export function searchLibrary(query: string, tracks: Track[], playlists: Playlis
     if (intent.raw.trim() !== typed.join(' ')) for (const m of findSongs(usable, intent.raw)) add(hit(m.track, m.score * 0.9))
   }
   for (const p of strong.slice(0, 3)) for (const t of p.songs) add(hit(t, Math.min(88, 40 + p.score * 0.5), p.roles.includes('composer') && p.roles.length === 1 ? 'composed by' : undefined))
-  if (intent.kind === 'browse' || ((intent.mood || intent.language || intent.genre) && !typed.length)) {
+  if (intent.kind === 'browse' || ((intent.mood || intent.language || intent.genre) && !typed.length && !intent.known)) {
     // a mood word can also be part of a song's name ("Emotional"), so titles are still searched
     if (!typed.length && (intent.mood || intent.genre)) for (const m of findSongs(usable, intent.raw)) add(hit(m.track, m.score))
     const near: SongHit[] = []

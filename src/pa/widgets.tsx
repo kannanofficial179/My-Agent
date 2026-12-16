@@ -159,7 +159,7 @@ export function AlarmsWidget({ onAdd }: { onAdd: () => void }) {
   return (
     <Card className="p-4" data-testid="alarms">
       <WidgetHeader icon={AlarmClock} tone="alarm" title="Alarms" action={<AddBtn tone="alarm" label="New alarm" onClick={onAdd} />} />
-      {next && <div className="tint t-alarm mb-2 flex items-baseline justify-between gap-2 rounded-xl px-3 py-2"><div className="text-[22px] font-semibold tabular-nums">{fmtClockTime(next.a.time)}</div><div className="truncate text-xs">rings in {fmtCountdown(next.at.getTime() - now.getTime())}{next.a.label ? ` · ${next.a.label}` : ''}</div></div>}
+      {next && <div className="tint t-alarm mb-2 flex items-baseline justify-between gap-2 rounded-xl px-3 py-2"><div className="shrink-0 whitespace-nowrap text-[22px] font-semibold tabular-nums">{fmtClockTime(next.a.time)}</div><div className="min-w-0 truncate text-xs">rings in {fmtCountdown(next.at.getTime() - now.getTime())}{next.a.label ? ` · ${next.a.label}` : ''}</div></div>}
       {sorted.length === 0 ? <Slim>No alarms. Tap + to set one.</Slim> : (
         <ul className="space-y-0.5">
           {sorted.slice(0, 3).map((a) => { const missed = alarmState(a, now) === 'missed'; return (
@@ -242,7 +242,7 @@ export function ProductivityTiles() {
   ]
   return (
     <Card className="grid grid-cols-4 gap-1 p-3" data-testid="productivity">
-      {tiles.map((t) => <div key={t.l} className={cx(`t-${t.tone}`, 'rounded-2xl px-1.5 py-1.5 text-center')}><div className="text-[10.5px] text-muted">{t.l}</div><div className="mt-0.5 text-[20px] font-semibold leading-none tracking-tight tabular-nums" style={{ color: 'color-mix(in srgb, var(--c) 80%, var(--ink))' }}>{t.v}</div><div className="mt-1 truncate text-[10px] text-muted">{t.s}</div></div>)}
+      {tiles.map((t) => <div key={t.l} className={cx(`t-${t.tone}`, 'rounded-2xl px-1.5 py-1.5 text-center')}><div className="text-[10.5px] text-muted">{t.l}</div><div className="mt-0.5 text-[20px] font-semibold leading-none tracking-tight tabular-nums" style={{ color: 'color-mix(in srgb, var(--c) 80%, var(--ink))' }}>{t.v}</div><div className="mt-1 text-[10px] leading-tight text-muted">{t.s}</div></div>)}
     </Card>
   )
 }

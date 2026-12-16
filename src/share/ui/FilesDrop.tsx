@@ -27,7 +27,7 @@ export function FilesDrop({ files, onChange, maxBytes }: { files: File[]; onChan
   return (
     <div>
       <div onDragOver={(e) => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); if (e.dataTransfer.files.length) add(e.dataTransfer.files) }}
-        className={cx('rounded-[26px] border-2 border-dashed px-6 py-9 text-center transition', over ? 'border-gold bg-gold/15 scale-[1.01]' : 'border-gold/50 bg-white/50 backdrop-blur')}>
+        className={cx('rounded-[26px] border-2 border-dashed px-6 py-9 text-center transition', over ? 'border-gold bg-gold/15 scale-[1.01]' : 'border-gold/50 bg-surface-1 backdrop-blur')}>
         <FileUp size={28} className="mx-auto text-accent" />
         <p className="mt-2 text-[16px] font-semibold">Drop files here</p>
         <p className="m-meta">Documents, PDFs, photos, videos, audio — anything the browser can open.</p>
@@ -39,7 +39,7 @@ export function FilesDrop({ files, onChange, maxBytes }: { files: File[]; onChan
         <div className="mt-3">
           <div className="mb-1.5 flex items-baseline justify-between"><p className="m-row-title">{files.length} file{files.length === 1 ? '' : 's'}</p><p className="m-meta">Total {fmt(total)}</p></div>
           <ul className="max-h-[34vh] space-y-1.5 overflow-y-auto pr-1">{files.map((f, i) => (
-            <li key={`${f.name}${f.size}${i}`} className="flex items-center gap-3 rounded-2xl bg-white/60 px-2.5 py-2"><Thumb file={f} /><span className="min-w-0 flex-1"><span className="m-row-title block truncate">{f.name}</span><span className="m-meta block">{f.type || 'file'} · {fmt(f.size)}</span></span>
+            <li key={`${f.name}${f.size}${i}`} className="flex items-center gap-3 rounded-2xl bg-surface-1 px-2.5 py-2"><Thumb file={f} /><span className="min-w-0 flex-1"><span className="m-row-title block truncate">{f.name}</span><span className="m-meta block">{f.type || 'file'} · {fmt(f.size)}</span></span>
               <button aria-label={`Remove ${f.name}`} onClick={() => onChange(files.filter((_, k) => k !== i))} className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-muted hover:bg-surface-2 hover:text-ink"><X size={15} /></button></li>))}</ul>
         </div>
       )}

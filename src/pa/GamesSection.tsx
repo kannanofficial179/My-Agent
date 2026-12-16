@@ -68,8 +68,8 @@ export function GamesSection() {
       </div>
 
       {/* Selected game */}
-      <Card className="glass grid grid-cols-[112px_1fr] items-center gap-4 p-4 md:grid-cols-[180px_1fr] md:gap-6 md:p-5" data-testid="selected-game">
-        <div className="w-full" aria-hidden>
+      <Card className="glass grid grid-cols-1 items-center gap-4 p-4 md:grid-cols-[180px_1fr] md:gap-6 md:p-5" data-testid="selected-game">
+        <div className="mx-auto w-40 md:w-full" aria-hidden>
           {isChess ? <div className="pointer-events-none"><Board fen={chess.active?.fen ?? START_FEN} orientation={chess.active?.playerColor === 'b' ? 'black' : 'white'} compact label="Chess preview" /></div>
             : preview?.node ? <div className="aspect-square w-full">{preview.node}</div>
             : <div className="grid aspect-square w-full place-items-center rounded-3xl bg-surface-2 text-accent"><Icon size={56} strokeWidth={1.25} /></div>}

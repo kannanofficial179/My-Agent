@@ -73,7 +73,7 @@ function Picross({ saved }: { saved: State | null }) {
       <div className="mb-4"><LevelPicker label="Grid size" value={String(n)} options={[5, 8, 10, 15].map((k) => ({ value: String(k), label: `${k}×${k}` }))} onChange={(v) => request(+v)} /></div>
       <StatRow items={[{ label: 'Filled', value: s.marks.filter((m) => m === 1).length }, { label: 'Hints', value: s.hints }]} />
       <div className="overflow-x-auto"><div className="mx-auto w-max">
-        <div className="grid select-none gap-px rounded-2xl bg-line p-px" style={{ gridTemplateColumns: `calc(${cellPx} * ${rowSlots * 0.6}) repeat(${n}, ${cellPx})`, touchAction: 'none' }}
+        <div className="grid select-none gap-px rounded-2xl bg-line p-px" style={{ gridTemplateColumns: `calc(${cellPx} * ${rowSlots * 0.6}) repeat(${n}, ${cellPx})` }}
           onPointerMove={move} onContextMenu={(e) => e.preventDefault()} role="grid" aria-label="Nonogram">
           <div className="bg-surface" />
           {s.cols.map((cl, c) => (
@@ -91,7 +91,7 @@ function Picross({ saved }: { saved: State | null }) {
                     onPointerDown={(e) => down(i, e)}
                     onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setCell(i, s.marks[i] === mode ? 0 : mode) } else if (e.key.toLowerCase() === 'x') setCell(i, s.marks[i] === 2 ? 0 : 2) }}
                     className={cx('grid place-items-center bg-surface transition-colors', (c + 1) % 5 === 0 && c < n - 1 && 'border-r border-r-ink/25', (r + 1) % 5 === 0 && r < n - 1 && 'border-b border-b-ink/25', m === 1 && 'bg-ink', showWrong && wrong.has(i) && 'bg-bad/50')}
-                    style={{ height: cellPx }}>
+                    style={{ height: cellPx, touchAction: 'none' }}>
                     {m === 2 && <X size={12} className="text-muted" />}
                   </button>
                 )

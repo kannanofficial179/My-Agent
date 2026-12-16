@@ -24,7 +24,7 @@ export function RingOverlay() {
   return (
     <>
       {r && (
-        <motion.div className="fixed inset-0 z-[70] grid place-items-center bg-black/30 p-4 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+        <motion.div className="fixed inset-0 z-[100] grid place-items-center bg-black/30 p-4 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
           <motion.div role="alertdialog" aria-label={r.title} aria-live="assertive" initial={{ y: 16, scale: 0.97 }} animate={{ y: 0, scale: 1 }} className="glass glass-strong w-full max-w-sm rounded-3xl p-7 text-center">
             <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-full bg-accent/12 text-accent"><Icon size={26} strokeWidth={1.6} /></div>
             <div className="text-[13px] text-muted">{r.subtitle}</div>

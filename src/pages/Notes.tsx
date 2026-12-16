@@ -17,8 +17,13 @@ export default function Notes() {
   const [confirm, setConfirm] = useState(false)
   const selectedId = sp.get('id')
   const sel = notes.find((n) => n.id === selectedId) ?? null
-  const [title, setTitle] = useState(''); const [body, setBody] = useState(''); const [saved, setSaved] = useState(true)
-  const loadedFor = useRef<string | null>(null)
+  // `base` is what the store held when the draft last matched it, so an edit made elsewhere can be told apart from unsaved typing
+  const [draft, setDraft] = useState({ id: '', title: '', body: '', base: { title: '', body: '' } })
+  const mine = sel && draft.id === sel.id ? draft : null
+  const title = mine?.title ?? sel?.title ?? '', body = mine?.body ?? sel?.body ?? ''
+  const saved = !mine || (mine.title === mine.base.title && mine.body === mine.base.body)
+  const edit = (patch: { title?: string; body?: string }) => { if (sel) setDraft((d) => ({ ...(d.id === sel.id ? d : { id: sel.id, title: sel.title, body: sel.body, base: { title: sel.title, body: sel.body } }), ...patch })) }
+  const pending = useRef<{ id: string; title: string; body: string } | null>(null)
   const pick = useRef<HTMLInputElement>(null); const [photoErr, setPhotoErr] = useState(''); const [zoom, setZoom] = useState<string | null>(null)
   const addPhotos = async (files: FileList | null) => {
     if (!sel || !files?.length) return; setPhotoErr('')
@@ -35,15 +40,27 @@ export default function Notes() {
     return [...notes].filter((n) => !term || `${n.title} ${n.body}`.toLowerCase().includes(term)).sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt)
   }, [notes, q])
 
-  // load the draft when the selection changes
-  useEffect(() => { if (sel && loadedFor.current !== sel.id) { loadedFor.current = sel.id; setTitle(sel.title); setBody(sel.body); setSaved(true) } if (!sel) loadedFor.current = null }, [sel])
+  // load the draft when the selection changes, and take in edits made elsewhere (the assistant) without touching unsaved typing
+  useEffect(() => {
+    if (!sel) return
+    const base = { title: sel.title, body: sel.body }
+    setDraft((d) => (d.id !== sel.id ? { id: sel.id, ...base, base }
+      : d.base.title === base.title && d.base.body === base.body ? d
+      : { id: d.id, title: d.title === d.base.title ? base.title : d.title, body: d.body === d.base.body ? base.body : d.body, base }))
+  }, [sel])
   // autosave edits
   useEffect(() => {
-    if (!sel || loadedFor.current !== sel.id || (title === sel.title && body === sel.body)) return
-    setSaved(false)
-    const t = setTimeout(() => { void usePA.getState().updateNote(sel.id, { title, body }).then(() => setSaved(true)) }, 400)
+    if (!draft.id || (draft.title === draft.base.title && draft.body === draft.base.body)) { pending.current = null; return }
+    pending.current = { id: draft.id, title: draft.title, body: draft.body }
+    const t = setTimeout(() => { pending.current = null; void usePA.getState().updateNote(draft.id, { title: draft.title, body: draft.body }) }, 400)
     return () => clearTimeout(t)
-  }, [title, body, sel])
+  }, [draft])
+  // leaving the note or the page inside those 400 ms saves at once
+  useEffect(() => {
+    const flush = () => { const p = pending.current; pending.current = null; if (p) void usePA.getState().updateNote(p.id, { title: p.title, body: p.body }) }
+    window.addEventListener('pagehide', flush)
+    return () => { window.removeEventListener('pagehide', flush); flush() }
+  }, [selectedId])
 
   const create = async () => { const n = await usePA.getState().addNote({}); setSp({ id: n.id }) }
   const open = (id: string) => setSp({ id })
@@ -64,7 +81,7 @@ export default function Notes() {
         </div>
         <div className={cx(!sel && 'hidden lg:block')}>
           {sel ? (
-            <Card className="p-5" data-testid="note-editor">
+            <Card className="p-5" data-testid="note-editor" data-immersive data-share-host>
               <div className="mb-3 flex items-center gap-2">
                 <button className="grid h-9 w-9 place-items-center rounded-full text-muted hover:bg-surface-2 lg:hidden" aria-label="Back to notes" onClick={() => setSp({})}><ArrowLeft size={17} /></button>
                 <span className="flex-1 text-xs text-muted" role="status">{saved ? 'Saved' : 'Saving…'}</span>
@@ -74,8 +91,8 @@ export default function Notes() {
                 <ShareButton build={() => fromNotes([sel])} />
                 <Button size="sm" variant="ghost" onClick={() => setConfirm(true)} icon={<Trash2 size={14} />}>Delete</Button>
               </div>
-              <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title" aria-label="Note title" className="w-full bg-transparent text-2xl font-semibold tracking-tight outline-none placeholder:text-muted/60" />
-              <textarea value={body} onChange={(e) => setBody(e.target.value)} placeholder="Start writing…" aria-label="Note body" className="mt-3 min-h-[320px] w-full resize-y bg-transparent text-[15px] leading-relaxed outline-none placeholder:text-muted/60" />
+              <input value={title} onChange={(e) => edit({ title: e.target.value })} placeholder="Title" aria-label="Note title" className="w-full bg-transparent text-2xl font-semibold tracking-tight outline-none placeholder:text-muted/60" />
+              <textarea value={body} onChange={(e) => edit({ body: e.target.value })} placeholder="Start writing…" aria-label="Note body" className="mt-3 min-h-[320px] w-full resize-y bg-transparent text-[15px] leading-relaxed outline-none placeholder:text-muted/60" />
             {(!!sel.images?.length || photoErr) && <div className="mt-4">
                 {photoErr && <p role="alert" className="mb-2 text-[13px] text-bad">{photoErr}</p>}
                 <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3" aria-label="Photos">{sel.images?.map((src, i) => <li key={i} className="group relative aspect-square overflow-hidden rounded-2xl bg-surface-2"><button className="h-full w-full" aria-label={`Open photo ${i + 1}`} onClick={() => setZoom(src)}><img src={src} alt={`Attached photo ${i + 1}`} className="h-full w-full object-cover" /></button><button aria-label={`Remove photo ${i + 1}`} onClick={() => void usePA.getState().updateNote(sel.id, { images: sel.images!.filter((_, k) => k !== i) })} className="absolute right-1.5 top-1.5 grid h-7 w-7 place-items-center rounded-full bg-black/55 text-white"><X size={14} /></button></li>)}</ul></div>}
@@ -84,7 +101,7 @@ export default function Notes() {
         </div>
       </div>
       {zoom && <div role="dialog" aria-label="Photo" onClick={() => setZoom(null)} className="fixed inset-0 z-[80] grid place-items-center bg-black/80 p-4"><img src={zoom} alt="" className="max-h-full max-w-full rounded-2xl" /><button aria-label="Close photo" className="absolute right-4 top-4 grid h-10 w-10 place-items-center rounded-full bg-white/20 text-white"><X size={20} /></button></div>}
-      <ConfirmModal open={confirm} title="Delete this note?" body="It will be removed from this device. This cannot be undone." confirm="Delete" danger onClose={() => setConfirm(false)} onConfirm={() => { void usePA.getState().deleteNote(sel!.id); setSp({}) }} />
+      <ConfirmModal open={confirm} title="Delete this note?" body="It will be removed from this device. This cannot be undone." confirm="Delete" danger onClose={() => setConfirm(false)} onConfirm={() => { pending.current = null; void usePA.getState().deleteNote(sel!.id); setSp({}) }} />
     </div>
   )
 }

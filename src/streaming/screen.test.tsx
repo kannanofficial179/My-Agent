@@ -16,6 +16,8 @@ it('draws the controls on the picture, fades them while playing and brings them 
   expect(group.className).toContain('opacity-0')
   fireEvent.click(group.parentElement!)
   expect(group.className).toContain('opacity-100')
+  // showing the buttons must not shade the picture
+  expect(group.parentElement!.innerHTML).not.toMatch(/bg-black\/30|bg-gradient/)
 })
 
 it('full screen floats the same buttons, and a double tap on a side skips ten seconds', () => {

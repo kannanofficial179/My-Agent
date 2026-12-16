@@ -178,7 +178,7 @@ export interface DailyChallengeRow { key: string; date: string; type: string; do
 
 // ---------- Personal Assistant ----------
 export interface Note { id: string; title: string; body: string; /** Photos attached to the note: small JPEG data URLs, kept on this device with the note. */ images?: string[]; pinned: boolean; createdAt: number; updatedAt: number }
-export interface Task { id: string; title: string; details?: string; due?: string; dueTime?: string; priority: 'low' | 'normal' | 'high'; deadline: boolean; done: boolean; doneAt?: number; createdAt: number }
+export interface Task { id: string; title: string; details?: string; due?: string; dueTime?: string; priority: 'low' | 'normal' | 'high'; deadline: boolean; done: boolean; doneAt?: number; /** XP for finishing it was given once; un-ticking and ticking again gives none. */ rewarded?: boolean; createdAt: number }
 export interface Reminder { id: string; title: string; at: number; repeat: 'none' | 'daily' | 'weekly'; done: boolean; firedAt?: number; createdAt: number }
 export interface Alarm { id: string; label: string; time: string; days: number[]; enabled: boolean; lastFiredKey?: string; snoozeUntil?: number; createdAt: number }
 export interface CalEvent { id: string; title: string; date: string; start?: string; end?: string; details?: string; createdAt: number }
@@ -186,7 +186,7 @@ export interface FocusSession { id: string; startedAt: number; plannedMs: number
 
 // ---------- Agent (assistant + workflows) ----------
 export interface Conversation { id: string; title: string; createdAt: number; updatedAt: number }
-export interface ChatCard { kind: string; title: string; lines?: string[]; link?: string; tone?: 'ok' | 'warn' | 'info'; /** An app audit: the card shows its live checklist. */ auditId?: string; /** Files that can be downloaded from the card (mail attachments). `ref` is opaque to the card. */ attachments?: { name: string; size?: number; ref: string }[] }
+export interface ChatCard { kind: string; title: string; lines?: string[]; link?: string; /** Picture shown at the top of the card (https only). */ image?: string; tone?: 'ok' | 'warn' | 'info'; /** An app audit: the card shows its live checklist. */ auditId?: string; /** Files that can be downloaded from the card (mail attachments). `ref` is opaque to the card. */ attachments?: { name: string; size?: number; ref: string }[] }
 export interface ChatMessage { id: string; conversationId: string; role: 'user' | 'assistant'; text: string; at: number; cards?: ChatCard[]; source?: 'local' | 'app' | 'online' | 'knowledge'; pendingConfirm?: boolean }
 export interface AgentActionLog { id: string; at: number; action: string; risk: 'low' | 'normal' | 'high'; ok: boolean; params?: string; message: string; source: 'chat' | 'workflow' | 'voice' }
 export interface AgentContextRow { key: string; value: unknown; updatedAt: number }

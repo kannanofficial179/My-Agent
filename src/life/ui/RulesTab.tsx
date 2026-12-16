@@ -38,7 +38,7 @@ function RuleCard({ rule, entries, today, onOpen }: { rule: PersonalRule; entrie
   return (
     <Card className={cx('flex flex-col gap-3 p-4', rule.status !== 'active' && 'opacity-75')}>
       <button onClick={onOpen} className="flex min-w-0 items-start justify-between gap-3 text-left" aria-label={`Open rule ${rule.title}`}>
-        <div className="min-w-0"><div className="truncate text-[15px] font-semibold">{rule.title}</div><div className="mt-0.5 text-[12.5px] text-muted">{rule.category} · {describeSchedule(rule.frequency, rule.days)}</div></div>
+        <div className="min-w-0"><div className="line-clamp-2 break-words text-[15px] font-semibold">{rule.title}</div><div className="mt-0.5 text-[12.5px] text-muted">{rule.category} · {describeSchedule(rule.frequency, rule.days)}</div></div>
         <div className="flex shrink-0 items-center gap-2">{rule.priority === 'high' && <Badge tone="gold">High</Badge>}{run > 0 && <span className="flex items-center gap-1 text-[13px] font-medium text-accent"><Flame size={14} />{run}</span>}</div>
       </button>
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
@@ -66,7 +66,7 @@ function RuleDetail({ id, onClose }: { id: string; onClose: () => void }) {
   const week = adherence(rule, mine, addDays(today, -6), today, today), month = adherence(rule, mine, addDays(today, -29), today, today)
   if (edit) return <RuleForm initial={rule} onDone={() => setEdit(false)} />
   return (
-    <div className="space-y-5">
+    <div className="space-y-5" data-share-host>
       <div><div className="text-[13px] text-muted">{rule.category} · {describeSchedule(rule.frequency, rule.days)} · {PRIORITY_LABEL[rule.priority]} priority</div>{rule.description && <p className="mt-2 text-sm">{rule.description}</p>}
         {rule.target && <p className="mt-1 text-sm text-muted">Target: {rule.target.count} {rule.target.unit}</p>}</div>
       <div className="grid grid-cols-4 gap-2 text-center">
@@ -75,9 +75,9 @@ function RuleDetail({ id, onClose }: { id: string; onClose: () => void }) {
       {rule.status === 'active' && ruleDueOn(rule, today) && (
         <div className="space-y-2"><div className="text-[13px] font-medium">Today</div>
           <div className="flex flex-wrap gap-2"><Button size="sm" onClick={() => run(L.markRule(id, today, 'followed'))}>Followed</Button><Button size="sm" onClick={() => run(L.markRule(id, today, 'missed'))}>Missed</Button>
-            <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason for skipping (optional)" aria-label="Skip reason" className="h-8 min-w-0 flex-1 rounded-full border border-line bg-surface-2 px-3 text-[13px] outline-none focus:border-accent" /><Button size="sm" onClick={() => run(L.markRule(id, today, 'skipped', reason).then(() => setReason('')))}>Skip today</Button></div></div>
+            <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason for skipping (optional)" aria-label="Skip reason" className="h-10 min-w-0 flex-1 basis-full rounded-full border border-line bg-surface-2 px-3 text-[13px] outline-none focus:border-accent sm:h-8 sm:basis-40" /><Button size="sm" onClick={() => run(L.markRule(id, today, 'skipped', reason).then(() => setReason('')))}>Skip today</Button></div></div>
       )}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2 py-1">
         <Button size="sm" icon={<Pencil size={14} />} onClick={() => setEdit(true)}>Edit</Button>
         {rule.status === 'active' ? <>
           <Button size="sm" icon={<Pause size={14} />} onClick={() => run(L.setRuleStatus(id, 'paused', addDays(today, Math.max(1, Number(days) || 1))))}>Pause</Button>
@@ -92,7 +92,7 @@ function RuleDetail({ id, onClose }: { id: string; onClose: () => void }) {
       <div><div className="mb-2 text-[13px] font-medium">History</div>
         {mine.length ? <ul className="max-h-48 space-y-1 overflow-auto pr-1">{mine.map((e) => (
           <li key={e.id} className="flex items-center justify-between gap-2 rounded-xl bg-surface-2 px-3 py-2 text-[13px]"><span className="flex items-center gap-2"><span className={cx('h-2 w-2 rounded-full', DOT[e.status])} />{parseKey(e.date).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })}<span className="text-muted">{e.status === 'followed' ? 'Followed' : e.status === 'missed' ? 'Missed' : `Skipped${e.reason ? ` — ${e.reason}` : ''}`}</span></span>
-            <button aria-label="Clear this mark" onClick={() => void L.clearRuleMark(id, e.date)} className="text-muted hover:text-ink"><X size={14} /></button></li>))}</ul>
+            <button aria-label="Clear this mark" onClick={() => void L.clearRuleMark(id, e.date)} className="-my-1.5 -mr-2 grid h-9 w-9 shrink-0 place-items-center rounded-full text-muted hover:text-ink"><X size={14} /></button></li>))}</ul>
           : <p className="text-sm text-muted">Nothing recorded yet. Mark today to start your history.</p>}</div>
     </div>
   )

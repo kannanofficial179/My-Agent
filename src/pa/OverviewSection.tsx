@@ -74,7 +74,7 @@ export function OverviewSection() {
         <Card className="p-4 lg:col-span-2" data-testid="recent-activity">
           <WidgetHeader icon={Activity} tone="games" title="Recent activity" action={activity.length > 4 ? <button className="text-[12.5px] font-medium text-accent hover:underline" onClick={() => setAllActivity((a) => !a)}>{allActivity ? 'Show less' : `Show all ${activity.length}`}</button> : undefined} />
           {activity.length === 0 ? <p className="py-3 text-sm text-muted">Your notes, tasks, focus sessions and games will appear here as you use the app.</p> : (
-            <ul className="grid gap-x-8 sm:grid-cols-2">{(allActivity ? activity : activity.slice(0, 4)).map((a, i) => <li key={i} className="flex items-center justify-between gap-3 border-b border-line py-2.5 text-sm last:border-0 sm:[&:nth-last-child(2)]:border-0"><span className="min-w-0 truncate">{a.text}</span><span className="shrink-0 text-xs text-muted">{fmtAgo(a.at, now.getTime())}</span></li>)}</ul>
+            <ul className="grid grid-cols-1 gap-x-8 sm:grid-cols-2">{(allActivity ? activity : activity.slice(0, 4)).map((a, i) => <li key={i} className="flex items-center justify-between gap-3 border-b border-line py-2.5 text-sm last:border-0 sm:[&:nth-last-child(2)]:border-0"><span className="min-w-0 truncate">{a.text}</span><span className="shrink-0 text-xs text-muted">{fmtAgo(a.at, now.getTime())}</span></li>)}</ul>
           )}
         </Card>
       </div>

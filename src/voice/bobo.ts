@@ -42,6 +42,9 @@ function loadModel(): Promise<Model> {
 
 let mic: { stream: MediaStream; ctx: AudioContext; node: ScriptProcessorNode; full: KaldiRecognizer; name: KaldiRecognizer } | null = null
 let generation = 0
+let loudness = 0
+/** How loud the microphone is right now, 0 to 1. Zero whenever it isn't open. */
+export const micLevel = () => (mic ? loudness : 0)
 let heardNameAt = 0
 let timer: ReturnType<typeof setTimeout> | undefined
 let ducked = false
@@ -62,7 +65,7 @@ function chime() {
 
 function release() {
   if (!mic) return
-  const m = mic; mic = null
+  const m = mic; mic = null; loudness = 0
   m.node.onaudioprocess = null; m.node.disconnect(); m.stream.getTracks().forEach((t) => t.stop())
   m.full.remove(); m.name.remove(); void m.ctx.close().catch(() => {})
 }
@@ -93,7 +96,7 @@ export async function startBobo() {
     full.on('result', (r) => { const text = (r as { result: { text: string } }).result.text; if (text) setTimeout(() => { if (mine === generation) void onSentence(text) }, 350) })   // lets the name recogniser answer first
     name.on('result', (r) => { if ((r as { result: { text: string } }).result.text.split(' ').every((w) => w === 'bobo')) heardNameAt = Date.now() })
     const node = ctx.createScriptProcessor(4096, 1, 1)
-    node.onaudioprocess = (e) => { const d = e.inputBuffer.getChannelData(0); full.acceptWaveformFloat(d.slice(), ctx.sampleRate); name.acceptWaveformFloat(d.slice(), ctx.sampleRate) }
+    node.onaudioprocess = (e) => { const d = e.inputBuffer.getChannelData(0); if (get().phase === 'listening') { let sum = 0; for (let i = 0; i < d.length; i += 4) sum += d[i] * d[i]; loudness = Math.min(1, Math.sqrt(sum / (d.length / 4)) * 6) }; full.acceptWaveformFloat(d.slice(), ctx.sampleRate); name.acceptWaveformFloat(d.slice(), ctx.sampleRate) }
     ctx.createMediaStreamSource(stream).connect(node); node.connect(ctx.destination)
     stream.getAudioTracks()[0].onended = () => failed('The microphone was taken away (permission removed or device unplugged).')
     mic = { stream, ctx, node, full, name }

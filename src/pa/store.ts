@@ -89,13 +89,13 @@ export const usePA = create<PAState>((set, get) => {
     async toggleTask(id) {
       const cur = get().tasks.find((x) => x.id === id); if (!cur) return
       const done = !cur.done
-      await put('tasks', 'tasks', { ...cur, done, doneAt: done ? Date.now() : undefined })
-      if (done) { void useApp.getState().award(5, undefined, 0); bus.emit('task.completed', { id, title: cur.title }) }
+      await put('tasks', 'tasks', { ...cur, done, doneAt: done ? Date.now() : undefined, rewarded: cur.rewarded || cur.done || done })
+      if (done) { if (!cur.rewarded) void useApp.getState().award(5, undefined, 0); bus.emit('task.completed', { id, title: cur.title }) }
     },
     deleteTask: (id) => del('tasks', id),
 
     async addReminder(r) { const row: Reminder = { id: newId(), repeat: 'none', done: false, createdAt: Date.now(), ...r, title: r.title.trim() }; await put('reminders', 'reminders', row); return row },
-    deleteReminder: (id) => del('reminders', id),
+    async deleteReminder(id) { await del('reminders', id); get().dismissRing(`reminder:${id}`) },
     async completeReminder(id) {
       const cur = get().reminders.find((x) => x.id === id); if (!cur) return
       await put('reminders', 'reminders', acknowledgeReminder(cur, new Date()))
@@ -110,7 +110,7 @@ export const usePA = create<PAState>((set, get) => {
 
     async addAlarm(a) { const row: Alarm = { id: newId(), label: '', days: [], enabled: true, createdAt: Date.now(), lastFiredKey: initialFiredKey(a.time, new Date()), ...a }; await put('alarms', 'alarms', row); return row },
     async updateAlarm(id, patch) { const cur = get().alarms.find((x) => x.id === id); if (cur) await put('alarms', 'alarms', { ...cur, ...patch }) },
-    deleteAlarm: (id) => del('alarms', id),
+    async deleteAlarm(id) { await del('alarms', id); get().dismissRing(`alarm:${id}`) },
     async stopAlarm(id) {
       const cur = get().alarms.find((x) => x.id === id); if (!cur) return
       await put('alarms', 'alarms', acknowledgeAlarm(cur, new Date()))
@@ -130,7 +130,7 @@ export const usePA = create<PAState>((set, get) => {
     togglePauseFocus() { const a = get().active; if (!a) return; const n = a.pausedAt ? resumeFocus(a, Date.now()) : pauseFocus(a, Date.now()); saveFocus(n); set({ active: n }) },
     async endFocus(completed) {
       const a = get().active; if (!a) return
-      const actualMs = focusElapsed(a, Date.now())
+      const actualMs = Math.min(focusElapsed(a, Date.now()), a.plannedMs)     // it may only be noticed hours later, when the app is opened again
       set({ active: null }); saveFocus(null)
       if (actualMs < 30000 && !completed) return                         // ignore accidental starts
       const s: FocusSession = { id: newId(), startedAt: a.startedAt, plannedMs: a.plannedMs, actualMs, label: a.label, completed }

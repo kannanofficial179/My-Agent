@@ -30,12 +30,20 @@ export function startListening(o: { lang: string; onText: (t: string, final: boo
 }
 export function stopListening() { try { active?.stop() } catch { /* */ } active = null }
 
+type SpeechEvent = 'start' | 'word' | 'end'
+const speechListeners = new Set<(e: SpeechEvent) => void>()
+/** What the speech engine reports while a reply is read aloud. Some voices report no words, only start and end. */
+export function onSpeech(fn: (e: SpeechEvent) => void) { speechListeners.add(fn); return () => { speechListeners.delete(fn) } }
+const tell = (e: SpeechEvent) => speechListeners.forEach((fn) => fn(e))
+
 /** Speak a reply. `onDone` fires when speech ends (or immediately if speech isn't available) — used to listen again for the answer. */
 export function speak(text: string, lang: string, onDone?: () => void) {
   if (!ttsSupported()) { onDone?.(); return }
   try {
     window.speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text.replace(/[•*_`]/g, '').slice(0, 400)); u.lang = lang
-    if (onDone) { let fired = false; const fin = () => { if (!fired) { fired = true; onDone() } }; u.onend = fin; u.onerror = fin; setTimeout(fin, 15_000) }
+    let fired = false; const fin = () => { if (!fired) { fired = true; onDone?.() } }
+    u.onstart = () => tell('start'); u.onboundary = () => tell('word'); u.onend = u.onerror = () => { tell('end'); fin() }
+    if (onDone) setTimeout(fin, 15_000)
     window.speechSynthesis.speak(u)
   } catch { onDone?.() }
 }

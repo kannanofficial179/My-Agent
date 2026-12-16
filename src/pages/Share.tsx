@@ -64,7 +64,7 @@ export default function Share() {
       <span className="min-w-0"><span className="block text-[17px] font-semibold">{title}</span><span className="m-meta block">{text}</span></span></button>)
 
   return (
-    <div className="pb-10">
+    <div className="pb-10 max-lg:pb-16">
       <div className="mb-4 flex items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2">
           {shown !== 'home' && <button aria-label="Back" onClick={() => { if (live) reset(); setView('home'); setLinked(null) }} className="grid h-9 w-9 shrink-0 place-items-center rounded-full hover:bg-surface-2"><ChevronLeft size={20} /></button>}

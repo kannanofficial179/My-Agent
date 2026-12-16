@@ -1,11 +1,12 @@
 import { useApp } from '@/store/app'
+import { during, turnSignal } from './activity'
 
 /**
  * Optional online helpers. Everything here is OFF until the user explicitly allows it, and only the search words
  * leave the device — never notes, tasks, reminders or other personal data (see `agentShareData` for the AI provider).
  */
 export type OnlineResult =
-  | { ok: true; title: string; text: string; url: string; source: string }
+  | { ok: true; title: string; text: string; url: string; source: string; image?: string; description?: string }
   | { ok: false; reason: 'disabled' | 'offline' | 'empty' | 'error'; message: string }
 
 export const isOnline = () => (typeof navigator === 'undefined' ? true : navigator.onLine !== false)
@@ -14,17 +15,17 @@ export const webSearchAllowed = () => !!useApp.getState().settings.agentWebSearc
 export async function webSearch(query: string, f: typeof fetch = fetch): Promise<OnlineResult> {
   if (!webSearchAllowed()) return { ok: false, reason: 'disabled', message: 'Web search is switched off. Nothing was sent anywhere.' }
   if (!isOnline()) return { ok: false, reason: 'offline', message: 'You appear to be offline, so I can’t look that up right now.' }
-  const q = query.trim().slice(0, 120)
+  // Wikipedia matches article titles, so "who is gandhi?" has to be asked as "gandhi"
+  const q = (query.trim().replace(/^(?:(?:who|what|where)(?:['’]?s| is| are| was| were)|tell me about)\s+/i, '').replace(/[?!.\s]+$/, '') || query.trim()).slice(0, 120)
   if (!q) return { ok: false, reason: 'empty', message: 'What should I search for?' }
   try {
-    const s = await f(`https://en.wikipedia.org/w/api.php?action=opensearch&format=json&origin=*&limit=1&search=${encodeURIComponent(q)}`, { referrerPolicy: 'no-referrer', credentials: 'omit' })
-    const hit = (await s.json()) as [string, string[]]
+    const hit = await during('Searching Wikipedia…', async () => (await (await f(`https://en.wikipedia.org/w/api.php?action=opensearch&format=json&origin=*&limit=1&search=${encodeURIComponent(q)}`, { referrerPolicy: 'no-referrer', credentials: 'omit', signal: turnSignal() })).json()) as [string, string[]])
     const title = hit?.[1]?.[0]
     if (!title) return { ok: false, reason: 'empty', message: `I couldn’t find anything online about “${q}”.` }
-    const r = await f(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title)}`, { referrerPolicy: 'no-referrer', credentials: 'omit' })
-    const j = (await r.json()) as { extract?: string; content_urls?: { desktop?: { page?: string } } }
+    const j = await during('Retrieving the best match…', async () => (await (await f(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title)}`, { referrerPolicy: 'no-referrer', credentials: 'omit', signal: turnSignal() })).json()) as { extract?: string; description?: string; thumbnail?: { source?: string }; content_urls?: { desktop?: { page?: string } } })
     if (!j.extract) return { ok: false, reason: 'empty', message: `I couldn’t find a summary for “${q}”.` }
-    return { ok: true, title, text: j.extract.slice(0, 700), url: j.content_urls?.desktop?.page ?? `https://en.wikipedia.org/wiki/${encodeURIComponent(title)}`, source: 'Wikipedia' }
+    const image = /^https:\/\/[\w.-]+\.wikimedia\.org\//.test(j.thumbnail?.source ?? '') ? j.thumbnail!.source : undefined
+    return { ok: true, title, text: j.extract.slice(0, 700), url: j.content_urls?.desktop?.page ?? `https://en.wikipedia.org/wiki/${encodeURIComponent(title)}`, source: 'Wikipedia', image, description: j.description }
   } catch {
     return { ok: false, reason: 'error', message: 'The online lookup failed. Nothing about your data was sent.' }
   }

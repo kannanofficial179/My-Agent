@@ -134,7 +134,7 @@ export function SearchPanel({ collections, onPlay, target, initial }: { collecti
                   <div className="mt-2 flex items-start gap-1 px-0.5">
                     <div className="min-w-0 flex-1">
                       <div onClick={open} className="line-clamp-2 cursor-pointer break-words text-[14.5px] font-medium leading-snug">{r.title}</div>
-                      <div className="truncate text-[12.5px] text-muted">{[r.kind !== 'channel' && r.channel, r.views !== undefined && `${compact.format(r.views)} views`, r.published && ago(r.published)].filter(Boolean).join(' · ')}</div>
+                      <div className="truncate text-[12.5px] text-muted">{[r.kind !== 'channel' && r.channel, r.views !== undefined && `${compact.format(r.views)} views`, r.kind !== 'channel' && r.published && ago(r.published)].filter(Boolean).join(' · ')}</div>
                       {r.embeddable === false && <div className="text-[12px] text-bad">Can’t play inside other apps. <a href={`https://www.youtube.com/watch?v=${r.id}`} target="_blank" rel="noreferrer" className="underline">Watch on YouTube</a></div>}
                     </div>
                     {r.kind === 'video' && (

@@ -69,7 +69,7 @@ export default defineConfig({
       // A new version waits until the person presses "Update now"; src/update/updater.ts registers the worker.
       registerType: 'prompt',
       injectRegister: false,
-      includeAssets: ['favicon.ico', 'favicon-32.png', 'apple-touch-icon.png', 'splash-logo.png', 'bobo.gif', 'engine/*', 'faces/*'],
+      includeAssets: ['favicon.ico', 'favicon-32.png', 'apple-touch-icon.png', 'splash-logo.png', 'bobo.gif', 'bobo/*', 'engine/*', 'faces/*'],
       manifest: {
         name: 'Hobbay',
         short_name: 'Hobbay',

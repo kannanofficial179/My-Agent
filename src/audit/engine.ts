@@ -203,7 +203,8 @@ function pump(auditId: string): Promise<void> {
     } finally { useAudit.setState({ running: null }) }
     if (!ran || !getAudit(auditId)) return
     await change(auditId, (a) => ({ ...a, finishedAt: Date.now() }))
-    outbox.post({ text: report(getAudit(auditId)!), cards: [{ kind: 'audit', title: 'App audit', auditId }] })
+    const finished = getAudit(auditId); if (!finished) return     // it can be cleared while the line above was saving
+    outbox.post({ text: report(finished), cards: [{ kind: 'audit', title: 'App audit', auditId }] })
   })().finally(() => { pumping = null })
   pumping = job
   return job

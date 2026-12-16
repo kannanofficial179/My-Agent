@@ -133,7 +133,7 @@ export function PersonalizePanel() {
         </Group>
       </div>
 
-      <div className="sticky bottom-[calc(84px+env(safe-area-inset-bottom))] z-20 mt-2 flex flex-wrap items-center gap-2 lg:bottom-4">
+      <div className="sticky bottom-[calc(84px+var(--dock,0px)+env(safe-area-inset-bottom))] z-20 mt-2 flex flex-wrap items-center gap-2 lg:bottom-4">
         {dirty && <span className="glass glass-strong set-in flex flex-1 flex-wrap items-center gap-2 rounded-2xl p-2">
           <span role="status" className="min-w-0 flex-1 px-2 text-[13px] text-muted">Preview only until you apply.</span>
           <Button onClick={() => setDraft(saved)}>Discard</Button>

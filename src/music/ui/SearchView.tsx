@@ -54,12 +54,11 @@ export function SearchView({ tracks, playlists, loaded, onOpenPlaylist, renderTr
       : [...res.soundtracks.map((playlist) => ({ type: 'playlist' as const, playlist })), ...res.playlists.map((playlist) => ({ type: 'playlist' as const, playlist })), ...res.albums.map((a) => ({ type: 'album' as const, name: a.name, tracks: a.tracks }))]
     setShown({ at: Date.now(), query: debounced, items })
   }, [res, limit])   // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (debounced.trim() && res.total) remember(debounced) }, [debounced, res.total])   // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- online (only on request, only with Web Fetch on)
   const [net, setNet] = useState<{ q: string; state: 'loading' | 'done' | 'error'; songs: SongHit[]; error?: string } | null>(null)
-  const run = useRef(0)
-  useEffect(() => { setNet(null) }, [debounced])
+  const run = useRef(0); const [netLimit, setNetLimit] = useState(PAGE)
+  useEffect(() => { run.current++; setNet(null); setNetLimit(PAGE) }, [debounced])
   const lookOnline = async () => {
     const id = ++run.current; const ctl = new AbortController(); const q = debounced
     setNet({ q, state: 'loading', songs: [] })
@@ -94,7 +93,7 @@ export function SearchView({ tracks, playlists, loaded, onOpenPlaylist, renderTr
       <div className="relative mb-3">
         <Search size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted" />
         <input ref={input} value={query} onChange={(e) => setQuery(e.target.value)} onFocus={() => setFocus(true)} onBlur={() => window.setTimeout(() => setFocus(false), 150)} onKeyDown={(e) => { if (e.key === 'Enter') submit(); if (e.key === 'Escape') setFocus(false) }}
-          type="search" enterKeyHint="search" role="combobox" aria-expanded={hints.length > 0} aria-controls="music-suggest" aria-label="Search music" autoComplete="off" placeholder="Songs, singers, composers, albums, films, moods"
+          type="search" enterKeyHint="search" role="combobox" aria-expanded={hints.length > 0} aria-controls="music-suggest" aria-label="Search music" autoComplete="off" placeholder="Songs, singers, films, moods"
           className="h-12 w-full rounded-full border border-line bg-surface-1 pl-11 pr-12 text-[16px] outline-none focus:border-accent [&::-webkit-search-cancel-button]:hidden" />
         {query && <button onClick={() => { setQuery(''); setDebounced(''); input.current?.focus() }} aria-label="Clear search" className="absolute right-1.5 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-full text-muted hover:text-ink"><X size={17} /></button>}
         {hints.length > 0 && (
@@ -114,7 +113,7 @@ export function SearchView({ tracks, playlists, loaded, onOpenPlaylist, renderTr
       {hasQuery && !loaded && <Spinner label="Searching…" />}
       {hasQuery && loaded && (
         open ? <ArtistProfile person={open} tracks={tracks} playlists={playlists} onBack={() => setOpen(null)} playTracks={playTracks} onOpenPlaylist={onOpenPlaylist} renderTracks={renderTracks} playHit={playHit} /> : (
-          <div aria-busy={typing} className={cx(typing && 'opacity-70 transition-opacity')}>
+          <div aria-busy={typing} onClickCapture={() => remember(debounced)} className={cx(typing && 'opacity-70 transition-opacity')}>
             {res.top && <Group title="Top result"><TopCard top={res.top} onArtist={setOpen} onOpenPlaylist={onOpenPlaylist} playHit={playHit} playTracks={playTracks} /></Group>}
             {res.artists.length > 0 && <Group title="Artists"><ul className="grid gap-2 sm:grid-cols-2">{res.artists.slice(0, 4).map((a) => (
               <li key={a.id}><button onClick={() => setOpen(a)} className="flex w-full items-center gap-3 rounded-2xl border border-line bg-surface-1 p-3 text-left hover:bg-surface-2/70" aria-label={`Open ${a.name}, ${roleText(a)}`}><Avatar name={a.name} className="h-12 w-12 text-[15px]" /><span className="min-w-0"><span className="m-row-title block truncate">{a.name}</span><span className="m-meta block truncate">{roleText(a)} · {countText(a)}</span></span></button></li>))}</ul></Group>}
@@ -136,7 +135,8 @@ export function SearchView({ tracks, playlists, loaded, onOpenPlaylist, renderTr
                 {net?.state === 'loading' && <p role="status" className="m-meta flex items-center gap-2"><Loader2 size={15} className="animate-spin" />Searching online…</p>}
                 {net?.state === 'error' && <div role="alert" className="tint t-remind m-meta rounded-2xl px-3.5 py-2.5">{net.error} <button onClick={() => void lookOnline()} className="font-medium underline">Try again</button></div>}
                 {net?.state === 'done' && (net.songs.length
-                  ? <ul className="space-y-1">{net.songs.slice(0, limit).map((h) => <OnlineRow key={h.id} h={h} onPlay={() => void playHit(h)} />)}</ul>
+                  ? <><ul className="space-y-1">{net.songs.slice(0, netLimit).map((h) => <OnlineRow key={h.id} h={h} onPlay={() => void playHit(h)} />)}</ul>
+                    {net.songs.length > netLimit && <div className="mt-2"><Button size="sm" onClick={() => setNetLimit((n) => n + PAGE * 2)}>Show more ({net.songs.length - netLimit})</Button></div>}</>
                   : <p className="m-meta">Nothing online matched in a way that could be checked.</p>)}
               </Group>
             )}
@@ -160,8 +160,13 @@ function AlbumCard({ a, onPlay }: { a: AlbumHit; onPlay: () => void }) {
 function MetaRow({ h }: { h: SongHit }) {
   return <li className="flex items-center gap-3 rounded-xl px-1.5 py-2 opacity-80"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-surface-2 text-muted"><ListMusic size={16} /></span><span className="min-w-0 flex-1"><span className="m-row-title block truncate">{h.title}</span><span className="m-meta block truncate">{[h.artist, h.album].filter(Boolean).join(' · ')}</span></span><span className="m-label shrink-0 rounded-full bg-surface-2 px-2.5 py-1">Metadata only</span></li>
 }
+function Poster({ id }: { id?: string }) {
+  const [bad, setBad] = useState(false)
+  if (id && !bad) return <img src={`https://i.ytimg.com/vi/${id}/mqdefault.jpg`} alt="" loading="lazy" onError={() => setBad(true)} className="h-12 w-12 shrink-0 rounded-lg bg-surface-2 object-cover" />
+  return <span className="grid h-12 w-12 shrink-0 place-items-center rounded-lg bg-surface-2 text-muted"><Globe size={16} /></span>
+}
 function OnlineRow({ h, onPlay }: { h: SongHit; onPlay: () => void }) {
-  return <li className="flex items-center gap-3 rounded-xl px-1.5 py-2"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-surface-2 text-muted"><Globe size={16} /></span><span className="min-w-0 flex-1"><span className="m-row-title block truncate">{h.title}</span><span className="m-meta block truncate">{h.artist} · discovered, not in your library</span></span><Button size="sm" onClick={onPlay} icon={<Plus size={14} />}>Add &amp; play</Button></li>
+  return <li className="flex items-center gap-3 rounded-xl px-1.5 py-2"><Poster id={h.videoId} /><span className="min-w-0 flex-1"><span className="m-row-title line-clamp-2 [overflow-wrap:anywhere] sm:line-clamp-1">{h.title}</span><span className="m-meta block truncate">{h.artist} · discovered, not in your library</span></span><Button size="sm" onClick={onPlay} aria-label={`Add & play ${h.title}`} icon={<Plus size={14} />}><span className="max-sm:hidden">Add &amp; play</span></Button></li>
 }
 
 function TopCard({ top, onArtist, onOpenPlaylist, playHit, playTracks }: { top: TopResult; onArtist: (p: Person) => void; onOpenPlaylist: (id: string) => void; playHit: (h: SongHit) => void; playTracks: (t: Track[], shuffle?: boolean) => void }) {

@@ -3,7 +3,7 @@ import type { WorkflowStep, WorkflowTrigger } from '@/db/types'
 import { cx } from '@/components/ui'
 import { dateKey } from '@/pa/logic'
 import { CAPABILITIES, CONDITIONS, OPERATORS, TRIGGERS, capability, describeStep, needsApproval, stepLabel, triggerId, type Field } from '../capabilities'
-import { Label, inputClass } from './shared'
+import { Label, NumberInput, inputClass } from './shared'
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const GROUPS = [...new Set(CAPABILITIES.map((c) => c.category))]
@@ -19,10 +19,10 @@ export function TriggerEditor({ t, onChange }: { t: WorkflowTrigger; onChange: (
         <div><div className="mb-1 text-[12.5px] font-medium text-muted">Days (none selected means every day)</div>
           <div className="flex flex-wrap gap-1.5">{DAY_NAMES.map((d, i) => <button key={d} type="button" aria-label={d} aria-pressed={t.days.includes(i)} onClick={() => onChange({ ...t, days: t.days.includes(i) ? t.days.filter((n) => n !== i) : [...t.days, i].sort() })} className={cx('h-8 w-8 rounded-full text-[12.5px] font-medium', t.days.includes(i) ? 'bg-ink text-bg' : 'bg-surface-2')}>{d[0]}</button>)}</div></div>
       )}
-      {t.type === 'monthly' && <Label text="Day of the month (short months use their last day)"><input type="number" min={1} max={31} className={inputClass} value={t.day} onChange={(e) => onChange({ ...t, day: Number(e.target.value) })} /></Label>}
+      {t.type === 'monthly' && <Label text="Day of the month (short months use their last day)"><NumberInput min={1} max={31} value={t.day} onChange={(day) => onChange({ ...t, day })} /></Label>}
       {t.type === 'once' && <Label text="Date and time"><input type="datetime-local" className={inputClass} value={local(t.at)} onChange={(e) => { const at = new Date(e.target.value).getTime(); if (Number.isFinite(at)) onChange({ ...t, at }) }} /></Label>}
       {t.type === 'event' && t.event === 'task.created' && <Label text="Only tasks with priority"><select className={inputClass} value={String(t.filter?.priority ?? '')} onChange={(e) => onChange({ ...t, filter: e.target.value ? { priority: e.target.value } : undefined })}><option value="">Any</option><option value="low">Low</option><option value="normal">Normal</option><option value="high">High</option></select></Label>}
-      {t.type === 'event' && t.event === 'task.due_soon' && <Label text="Minutes before the deadline"><input type="number" min={1} className={inputClass} value={Number(t.filter?.leadMinutes ?? 60)} onChange={(e) => onChange({ ...t, filter: { ...t.filter, leadMinutes: Number(e.target.value) } })} /></Label>}
+      {t.type === 'event' && t.event === 'task.due_soon' && <Label text="Minutes before the deadline"><NumberInput min={1} value={Number(t.filter?.leadMinutes ?? 60)} onChange={(leadMinutes) => onChange({ ...t, filter: { ...t.filter, leadMinutes } })} /></Label>}
       {t.type === 'event' && t.event === 'chess.finished' && <Label text="Only when the result is"><select className={inputClass} value={String(t.filter?.result ?? '')} onChange={(e) => onChange({ ...t, filter: e.target.value ? { result: e.target.value } : undefined })}><option value="">Any</option><option value="win">A win</option><option value="loss">A loss</option><option value="draw">A draw</option></select></Label>}
     </div>
   )
@@ -83,7 +83,7 @@ export function StepFields({ s, steps, onChange }: { s: WorkflowStep; steps: Wor
       {s.when?.source === 'state' && (
         <div className="grid grid-cols-2 gap-2">
           <Label text="Comparison"><select className={inputClass} value={s.when.op} onChange={(e) => onChange({ ...s, when: { ...s.when!, op: e.target.value as 'gt' } })}>{OPERATORS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select></Label>
-          <Label text="Number"><input type="number" className={inputClass} value={Number(s.when.value)} onChange={(e) => onChange({ ...s, when: { ...s.when!, value: Number(e.target.value) } })} /></Label>
+          <Label text="Number"><NumberInput value={Number(s.when.value)} onChange={(value) => onChange({ ...s, when: { ...s.when!, value } })} /></Label>
         </div>
       )}
       {ref.startsWith('answer:') && <Label text="Answer is"><select className={inputClass} value={String(s.when!.value)} onChange={(e) => onChange({ ...s, when: { ...s.when!, value: e.target.value } })}><option value="yes">Yes</option><option value="no">No</option></select></Label>}

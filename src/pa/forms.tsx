@@ -16,11 +16,11 @@ function Actions({ onCancel, label, disabled }: { onCancel: () => void; label: s
   return <div className="mt-5 flex justify-end gap-2"><Button type="button" onClick={onCancel}>Cancel</Button><Button type="submit" variant="primary" disabled={disabled}>{label}</Button></div>
 }
 
-export function TaskForm({ initial, onDone }: { initial?: Task; onDone: () => void }) {
+export function TaskForm({ initial, defaultDue, onDone, onSaved }: { initial?: Task; defaultDue?: string; onDone: () => void; onSaved?: (t: { due?: string }) => void }) {
   const { addTask, updateTask } = usePA.getState()
   const [title, setTitle] = useState(initial?.title ?? '')
   const [details, setDetails] = useState(initial?.details ?? '')
-  const [due, setDue] = useState(initial?.due ?? dateKey(new Date()))
+  const [due, setDue] = useState(initial ? initial.due ?? '' : defaultDue ?? dateKey(new Date()))   // a task saved without a date stays without one
   const [time, setTime] = useState(initial?.dueTime ?? '')
   const [priority, setPriority] = useState<Task['priority']>(initial?.priority ?? 'normal')
   const [deadline, setDeadline] = useState(initial?.deadline ?? false)
@@ -28,7 +28,7 @@ export function TaskForm({ initial, onDone }: { initial?: Task; onDone: () => vo
     e.preventDefault(); if (!title.trim()) return
     const patch = { title: title.trim(), details: details.trim() || undefined, due: due || undefined, dueTime: time || undefined, priority, deadline }
     if (initial) await updateTask(initial.id, patch); else await addTask(patch)
-    onDone()
+    onSaved?.(patch); onDone()
   }
   return (
     <form onSubmit={submit} className="space-y-4">

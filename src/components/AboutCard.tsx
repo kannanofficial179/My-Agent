@@ -50,6 +50,9 @@ export function AboutCard({ source = updater }: { source?: typeof updater }) {
             <a className="font-medium text-accent underline" href="https://github.com/nmrugg/stockfish.js" target="_blank" rel="noreferrer">Source code</a>
           </p>
         </Disclosure>
+        <Disclosure title="Assistant animation" hint="GadMotions on IconScout">
+          <p><a className="text-accent underline" href="https://iconscout.com/lottie-animations/claude-icon-loading" target="_blank" rel="noopener noreferrer">Claude Icon Loading</a> by <a className="text-accent underline" href="https://iconscout.com/contributors/gadxmt" target="_blank" rel="noopener noreferrer">GadMotions</a>, shown while the assistant is working.</p>
+        </Disclosure>
         <Disclosure title="Other open-source software" hint={`${OTHERS.length} libraries`}>
           <ul className="space-y-1">{OTHERS.map(([name, licence]) => <li key={name} className="flex justify-between gap-3"><span>{name}</span><span className="shrink-0">{licence}</span></li>)}</ul>
         </Disclosure>

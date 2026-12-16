@@ -47,11 +47,3 @@ export function DisplayModeSetting() {
     </div>
   )
 }
-
-/** Gentle one-tap prompt after a reload, since browsers never allow full screen without a tap. */
-export function FullscreenReminder() {
-  const mode = useApp((s) => s.settings.displayMode)
-  const fs = useFullscreen()
-  if (mode !== 'fullscreen' || fs.active || !fs.supported) return null
-  return <button onClick={() => void fs.enter()} className="tint t-cal flex w-full items-center justify-between rounded-2xl px-4 py-2.5 text-[13px] font-medium"><span className="flex items-center gap-2"><Maximize2 size={15} />Full screen was turned off by the browser.</span><span className="underline">Re-enter</span></button>
-}

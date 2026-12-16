@@ -45,10 +45,10 @@ function TrackRow({ t, list, index, onMenu, extra }: { t: Track; list: Track[]; 
     <li className={cx('group flex items-center gap-1 rounded-xl py-1.5 pl-1.5 transition-colors hover:bg-surface-2/70', isCur && 'bg-accent/10')} data-testid="track-row">
       <button onClick={play} disabled={elsewhere} aria-label={`Play ${t.title}`} className="flex min-w-0 flex-1 items-center gap-3 text-left disabled:opacity-60">
         <Artwork track={t} className="h-12 w-12" rounded="rounded-lg" playing={isCur && status === 'playing'} />
-        <span className="block min-w-0 flex-1"><span className="m-row-title block truncate">{t.title}</span><span className="m-meta block truncate">{sub || '\u00A0'}</span></span>
+        <span className="block min-w-0 flex-1"><span className="m-row-title line-clamp-2 [overflow-wrap:anywhere] sm:line-clamp-1">{t.title}</span><span className="m-meta block truncate">{sub || '\u00A0'}</span></span>
       </button>
       {unavailable && <span title="Needs internet" className="text-muted"><WifiOff size={14} aria-label="Needs internet" /></span>}
-      {t.durationMs ? <span className="m-label shrink-0 pl-1 tabular-nums max-[359px]:hidden">{fmt(t.durationMs)}</span> : null}
+      {t.durationMs ? <span className="m-label shrink-0 pl-1 tabular-nums max-sm:hidden">{fmt(t.durationMs)}</span> : null}
       {extra}
       <button onClick={() => void fav()} aria-label={t.favourite ? `Remove ${t.title} from favourites` : `Add ${t.title} to favourites`} aria-pressed={t.favourite} className={cx(icon, 'transition', t.favourite ? 'text-[#c4808f]' : 'text-muted hover:text-ink')}><Heart size={17} fill={t.favourite ? 'currentColor' : 'none'} /></button>
       <button onClick={() => onMenu(t)} aria-label={`More options for ${t.title}`} className={cx(icon, 'text-muted hover:bg-surface-2 hover:text-ink')}><MoreHorizontal size={18} /></button>
@@ -360,7 +360,7 @@ export default function Music() {
   const playAll = (shuffle: boolean, list = tracks) => { const p = online ? list : list.filter((t) => t.kind === 'local'); if (p.length) void usePlayer.getState().playTracks(p, 0, { shuffle }) }
 
   return (
-    <div>
+    <div className="max-lg:pb-16">
       <div className="mb-4 flex items-center justify-between gap-3">
         <div className="min-w-0"><h1 className="m-page-title">Music</h1><p className="m-meta">{tracks.length} song{tracks.length === 1 ? '' : 's'} · {playlists.length} playlist{playlists.length === 1 ? '' : 's'}</p><SyncLine /></div>
         <div className="flex shrink-0 items-center gap-2">

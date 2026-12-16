@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { FileUp, ListMusic, Lock, Music2, NotebookPen, ListChecks, Repeat, ScrollText, Swords, Clapperboard } from 'lucide-react'
-import { Button, Empty, Spinner, cx } from '@/components/ui'
+import { Button, Empty, cx } from '@/components/ui'
 import { usePA } from '@/pa/store'
 import { useLife } from '@/life/store'
 import { getDb } from '@/db/db'
@@ -66,6 +66,7 @@ export function Picker({ onPrepared }: { onPrepared: (p: Prepared) => void }) {
     } finally { setBusy(false) }
   }
   const single = cat === 'playlists' || cat === 'chess' || cat === 'videos'
+  const current = CATS.find((c) => c.id === cat)!
   return (
     <div>
       <div role="tablist" aria-label="What to share" className="-mx-1 mb-4 flex gap-1.5 overflow-x-auto px-1 pb-1">
@@ -74,7 +75,7 @@ export function Picker({ onPrepared }: { onPrepared: (p: Prepared) => void }) {
       {locked ? <Empty icon={<Lock size={24} />} title="This part is locked">Open it from the main menu and unlock it first. Sharing never bypasses your page lock.</Empty>
         : cat === 'files' ? (
           <FilesDrop files={files} onChange={setFiles} maxBytes={maxMB * 1024 * 1024} />
-        ) : !rows.length ? <Empty icon={<Spinner />} title={`No ${CATS.find((c) => c.id === cat)!.label.toLowerCase()} to share yet`}>Add some first, then come back.</Empty>
+        ) : !rows.length ? <Empty icon={<current.icon size={26} />} title={`No ${current.label.toLowerCase()} to share yet`}>Add some first, then come back.</Empty>
         : <ul className="max-h-[46vh] space-y-1 overflow-y-auto pr-1">{rows.map((r) => (
           <li key={r.id}><label className={cx('flex cursor-pointer items-center gap-3 rounded-2xl border px-3.5 py-2.5 transition', picked.has(r.id) ? 'border-gold bg-gold/10' : 'border-transparent hover:bg-surface-2/70')}>
             <input type={single ? 'radio' : 'checkbox'} name="pick" checked={picked.has(r.id)} onChange={() => (single ? setPicked(new Set([r.id])) : toggle(r.id))} className="h-4 w-4 accent-[var(--accent)]" />
