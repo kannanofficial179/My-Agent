@@ -40,7 +40,7 @@ export async function waitForSudoku(timeoutMs = 4000): Promise<SudokuBridge | nu
 }
 
 /** One-shot request the next-opened game consumes (e.g. "give me another hard Sudoku"). */
-export interface GameRequest { gameId: string; level?: string; size?: number; fresh?: boolean }
+export interface GameRequest { gameId: string; level?: string; size?: number; fresh?: boolean; /** NeuroQuest: which game to start, whether timed, today's daily quest, or which screen to open. */ mode?: string; timed?: boolean; daily?: boolean; view?: 'dash' | 'continue' }
 let pending: GameRequest | null = null
 export const setGameRequest = (r: GameRequest | null) => { pending = r }
 export const consumeGameRequest = (gameId: string): GameRequest | null => { if (pending && pending.gameId === gameId) { const r = pending; pending = null; return r } return null }

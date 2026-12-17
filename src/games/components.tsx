@@ -13,4 +13,5 @@ export const GAME_COMPONENTS: Record<string, LazyExoticComponent<ComponentType<{
   sequence: lazy(() => import('./sequence/Game')),
   spatial: lazy(() => import('./spatial/Game')),
   river: lazy(() => import('./river/Game')),
+  neuroquest: lazy(() => import('./neuroquest/Game')),
 }

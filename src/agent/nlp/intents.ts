@@ -21,11 +21,12 @@ export interface Recognized { intent: IntentName; entities: Entities; confidence
 export interface RecognizeContext { activeGame?: string | null; page?: string }
 
 export const GAME_ALIASES: [string, RegExp][] = [
+  ['neuroquest', /\b(neuro ?quest|brain (challenge|quest))\b/],
   ['chess', /\bchess\b/], ['sudoku', /\bsudoku\b/], ['minesweeper', /\b(mine ?sweeper|mines)\b/], ['2048', /\b2048\b/], ['memory-match', /\b(memory( match| game)?|card matching|matching game)\b/],
   ['nonogram', /\b(nonogram|picross|griddlers?)\b/], ['hanoi', /\b(tower of hanoi|towers? of hanoi|hanoi)\b/], ['sliding', /\b(sliding( puzzle)?|15[- ]puzzle|slide puzzle)\b/], ['lights-out', /\blights? ?out\b/],
   ['sequence', /\b(sequence( challenge)?|number patterns?|number sequences?)\b/], ['river', /\b(river( crossing)?|wolf goat cabbage|missionaries)\b/], ['spatial', /\b(spatial( reasoning)?|mental rotation)\b/],
 ]
-export const GAME_NAMES: Record<string, string> = { chess: 'Chess', sudoku: 'Sudoku', minesweeper: 'Minesweeper', '2048': '2048', 'memory-match': 'Memory Match', nonogram: 'Nonogram', hanoi: 'Tower of Hanoi', sliding: 'Sliding Puzzle', 'lights-out': 'Lights Out', sequence: 'Sequence Challenge', river: 'River Crossing', spatial: 'Spatial Reasoning' }
+export const GAME_NAMES: Record<string, string> = { chess: 'Chess', sudoku: 'Sudoku', minesweeper: 'Minesweeper', '2048': '2048', 'memory-match': 'Memory Match', nonogram: 'Nonogram', hanoi: 'Tower of Hanoi', sliding: 'Sliding Puzzle', 'lights-out': 'Lights Out', sequence: 'Sequence Challenge', river: 'River Crossing', spatial: 'Spatial Reasoning', neuroquest: 'NeuroQuest' }
 
 export const PAGES: [string, string, RegExp][] = [
   ['/share', 'Share', /\b(share|sharing)\b/], ['/music', 'Music', /\b(music|music library|music player|my songs)\b/], ['/workflows', 'Workflows', /\b(workflows?|automations?|routines?)\b/], ['/games', 'Chess history', /\b(chess history|game history|my past games|past games)\b/], ['/tasks', 'Tasks', /\b(tasks?|to-?dos?|todo list)\b/],

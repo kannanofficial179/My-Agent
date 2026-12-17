@@ -36,6 +36,8 @@ import { redact } from './mailText'
 import { parseApp, runApp } from './appControl'
 import { parseIntegration } from './integrationFlow'
 import { imageFlow } from '@/imageStudio/flow'
+import { parseNeuro } from '@/games/neuroquest/chat'
+import { getSave } from '@/db/games'
 import { parseSchedule } from './schedule'
 import { parseDj } from './nlp/musicDj'
 import { parsePlayName } from './nlp/playName'
@@ -352,6 +354,12 @@ async function understand(textIn: string, opts: HandleOptions): Promise<Reply> {
     if (rest) return understand(rest, opts)
   }
   // automations: commands, draft follow-ups, and goals that start with "when / if / after / every time"
+  // NeuroQuest: "start brain training", "play the memory game", "show my brain game progress", "continue my last challenge"
+  if (!ctx.frame && !ctx.pickSong) {
+    const sv = /continue|resume|pick up|carry on/i.test(text) ? await getSave('neuroquest').catch(() => undefined) : undefined
+    const n = parseNeuro(text, sv?.status === 'active')
+    if (n) return n.kind === 'progress' ? exec('showNeuroQuestProgress', {}, { source }) : n.kind === 'continue' ? exec('continueNeuroQuest', {}, { source }) : exec('startNeuroQuest', { mode: n.mode, level: n.level, timed: n.timed, daily: n.daily }, { source })
+  }
   if (ctx.frame?.asking !== 'title') {
     let r = await automationFlow(text, now, source, exec)
     if (!r && preprocessor && /^(?:when(?:ever)?|if i|after i|once i|each time|every time)\b/i.test(text) && ['ready', 'ask'].includes(parseWorkflow(text, now).status)) r = await preprocessor(text, now, { source })

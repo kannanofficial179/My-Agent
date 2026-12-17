@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react'
-import { Crown, Grid3x3, Shapes, Layers, Bomb, Hash, Lightbulb, Move, Copy, ListOrdered, Waves, Box } from 'lucide-react'
+import { Crown, Grid3x3, Shapes, Layers, Bomb, Hash, Lightbulb, Move, Copy, ListOrdered, Waves, Box, Brain } from 'lucide-react'
 
 export type Cat = 'strategy' | 'logic' | 'memory' | 'number' | 'spatial'
 export const CAT_LABEL: Record<Cat, string> = { strategy: 'Strategy', logic: 'Logic', memory: 'Memory', number: 'Number', spatial: 'Spatial reasoning' }
@@ -49,6 +49,8 @@ export const GAMES: GameDef[] = [
     rules: ['Flip two cards per turn.', 'If they match, they stay face up.', 'Otherwise they flip back — remember where they were.', 'Match every pair in as few moves as you can.'] },
   { id: 'sequence', name: 'Sequence Challenge', blurb: 'Find the rule and complete the pattern.', cats: ['logic', 'number'], icon: ListOrdered, route: '/g/sequence', difficulty: 3, levels: ['easy', 'medium', 'hard'], best: 'score', dailyType: 'logic',
     rules: ['Study the sequence and find the rule.', 'Choose the missing or next item.', 'Every answer comes with an explanation of the rule.'] },
+  { id: 'neuroquest', name: 'NeuroQuest', blurb: 'The Brain Challenge: memory, logic, focus, patterns and dual-task rounds that adapt to you.', cats: ['memory', 'logic', 'number', 'spatial'], icon: Brain, route: '/g/neuroquest', difficulty: 4, levels: ['easy', 'normal', 'hard', 'expert'], best: 'score',
+    rules: ['Pick a game: Memory Matrix, Number Logic, Focus Hunter, Pattern Master or Dual Task. Or take today’s Daily Brain Quest, which mixes all five.', 'Every puzzle is generated fresh and checked so it has exactly one right answer.', 'Difficulty adapts to how you actually play: two strong rounds make it a step harder, two weak rounds make it a step easier.', 'Wrong answers cost points, so guessing does not pay. Streaks only grow on fully correct rounds.', 'Timed mode adds a countdown and a speed bonus. Untimed mode never rushes you.', 'Pause hides the board. Leave at any time and continue later from the home screen.', 'Scores describe how you did in the game. They are not clinical measurements.'] },
   { id: 'river', name: 'River Crossing', blurb: 'Get everyone across without breaking the rules.', cats: ['logic', 'strategy'], icon: Waves, route: '/g/river', difficulty: 4, levels: ['wolf-goat-cabbage', 'missionaries', 'jealous-husbands', 'bridge-torch'], best: 'moves',
     rules: ['Load the boat and cross the river.', 'Some groups cannot be left together unattended.', 'Illegal crossings are refused with an explanation.', 'Hints are computed by an exact search of all moves.'] },
   { id: 'spatial', name: 'Spatial Reasoning', blurb: 'Rotate, mirror and complete shapes in your mind.', cats: ['spatial'], icon: Box, route: '/g/spatial', difficulty: 3, levels: ['easy', 'medium', 'hard'], best: 'score', dailyType: 'spatial',

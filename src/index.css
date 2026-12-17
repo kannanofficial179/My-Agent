@@ -386,3 +386,11 @@ input:disabled + .set-switch { opacity: .5; }
 .img-shimmer { background: linear-gradient(110deg, #f7e3cf 8%, #fdf1e3 28%, #f3d3b3 48%, #f7e3cf 68%); background-size: 220% 100%; animation: img-shimmer 1.6s ease-in-out infinite !important; border: 1px solid rgba(228, 138, 74, .18); }
 .dark .img-shimmer, [data-theme="dark"] .img-shimmer { background: linear-gradient(110deg, #3a3027 8%, #4a3a2c 28%, #35291f 48%, #3a3027 68%); background-size: 220% 100%; }
 @keyframes img-shimmer { 0% { background-position: 120% 0; } 100% { background-position: -120% 0; } }
+
+/* NeuroQuest */
+@keyframes nq-pop { from { opacity: 1; transform: translate(0, 0) scale(1); } to { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(.3); } }
+@keyframes nq-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+.nq-dot { animation: nq-pop .7s ease-out forwards; }
+.nq-shake { animation: nq-shake .28s ease-in-out; }
+.nq-tile { transition: background-color .16s ease, box-shadow .16s ease, transform .12s ease; }
+@media (prefers-reduced-motion: reduce) { .nq-dot, .nq-shake { animation: none !important; } .nq-tile { transition: none; } }
