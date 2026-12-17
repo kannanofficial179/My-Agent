@@ -1,9 +1,11 @@
 // Movie posters from TMDB. The key stays here on the server (env API_TMDB) and never reaches the app.
 // Only two lookups are passed through: one film by its TMDB id, or a search by name. Nothing is stored or logged.
+import { guard } from './_guard.js'
 const FIELDS = ['id', 'title', 'original_title', 'original_language', 'release_date', 'poster_path']
 const slim = (m) => Object.fromEntries(FIELDS.map((k) => [k, m[k]]))
 
 export default async function handler(req, res) {
+  if (!guard(req, res, 'tmdb', String(req.query?.id ?? req.query?.query ?? ''))) return
   const send = (status, body, cache = 'no-store') => { res.setHeader('cache-control', cache); res.status(status).json(body) }
   if (req.method !== 'GET') return send(405, { error: 'method not allowed' })
   const key = process.env.API_TMDB

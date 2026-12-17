@@ -9,6 +9,7 @@ import { Bot, Check, ChevronRight, Paperclip, Clock3, History, Maximize2, Mic, M
 import { cx } from '@/components/ui'
 import type { ChatCard } from '@/db/types'
 import { downloadAttachment } from '@/plugins/zoho'
+import { ImageJobCard } from '@/imageStudio/ui/ImageJobCard'
 import { usePA } from '@/pa/store'
 import { useApp } from '@/store/app'
 import { usePlayer } from '@/music/player'
@@ -97,7 +98,7 @@ const Bubble = memo(function Bubble({ m, last, onAnswer }: { m: UiMessage; last:
         {body.slice(0, shown)}{shown < body.length && <span className="ml-0.5 inline-block h-3.5 w-[2px] animate-pulse bg-current align-middle" />}
       </div>
       {!mine && m.source && m.source !== 'local' && !(m.source === 'app' && (m.pendingConfirm || m.failed)) && <div className="px-1 text-[10.5px] text-muted">{m.source === 'online' ? 'From the web (you allowed this)' : m.source === 'knowledge' ? 'Offline knowledge' : 'Done in the app'}</div>}
-      {m.cards?.map((c, i) => (c.auditId ? <AuditCard key={i} id={c.auditId} /> : c.kind === 'web' && c.link && /^https:/.test(c.link) ? <WebCard key={i} c={c} /> :
+      {m.cards?.map((c, i) => (c.auditId ? <AuditCard key={i} id={c.auditId} /> : c.kind === 'imagejob' && c.link?.startsWith('job:') ? <ImageJobCard key={i} jobId={c.link.slice(4)} /> : c.kind === 'web' && c.link && /^https:/.test(c.link) ? <WebCard key={i} c={c} /> :
         <div key={i} className={cx('w-full max-w-[88%] rounded-2xl border p-3', c.tone === 'warn' ? 'border-[#c4808f]/40 bg-[#c4808f]/8' : 'border-line bg-surface-1')}>
           <div className="flex items-center gap-2 text-[13px] font-semibold"><span aria-hidden>{ICON[c.kind] ?? '•'}</span><span className="truncate">{c.title}</span>{c.tone === 'ok' && <Check size={13} className="ml-auto text-[#4f8a6a]" />}</div>
           {c.lines?.length ? <ul className="mt-1.5 space-y-0.5 text-[12.5px] text-muted">{c.lines.slice(0, 6).map((l, j) => <li key={j} className="truncate">{l}</li>)}</ul> : null}
@@ -207,7 +208,7 @@ export function Assistant() {
     <>
       {view === 'closed' && (
         <motion.button initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} whileTap={{ scale: 0.93 }} onClick={() => setView('panel')} aria-label="Open assistant"
-          className={cx('float-chrome glass glass-strong fixed right-3 z-[57] grid h-12 w-12 place-items-center rounded-full text-ink shadow-lg lg:bottom-6 lg:right-6', hasTrack ? 'bottom-[calc(160px+env(safe-area-inset-bottom))] lg:bottom-[88px]' : 'bottom-[calc(96px+env(safe-area-inset-bottom))]')}>
+          className={cx('float-chrome glass glass-strong fixed right-3 z-[57] grid h-12 w-12 place-items-center rounded-full text-ink shadow-lg lg:bottom-6 lg:right-6', hasTrack ? 'bottom-[calc(140px+env(safe-area-inset-bottom))] lg:bottom-[88px]' : 'bottom-[calc(80px+env(safe-area-inset-bottom))]')}>
           <Bot size={21} strokeWidth={1.8} />
         </motion.button>
       )}

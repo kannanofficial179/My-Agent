@@ -41,6 +41,7 @@ const Training = lazy(() => import('./pages/Training'))
 const Hub = lazy(() => import('./pages/Hub'))
 const Share = lazy(() => import('./pages/Share'))
 const GameRoute = lazy(() => import('./pages/GameRoute'))
+const LegalPage = lazy(() => import('./legal/LegalPage'))
 const Settings = lazy(() => import('./pages/Settings'))
 const Music = lazy(() => import('./pages/Music'))
 const Streaming = lazy(() => import('./pages/Streaming'))
@@ -71,6 +72,8 @@ export default function App() {
   useEffect(() => (auth.user ? startAutoSync() : undefined), [auth.user])
   useEffect(() => (auth.user && restoredFor === auth.user.uid ? startMusicSync() : undefined), [auth.user, restoredFor])
 
+  // public pages: readable without signing in
+  if (pathname === '/privacy' || pathname === '/terms') return <Suspense fallback={null}><LegalPage kind={pathname === '/privacy' ? 'privacy' : 'terms'} /></Suspense>
   if (!ready || (firebaseConfigured && !auth.ready)) return <div className="grid h-full place-items-center"><Spinner label="Opening your library…" /></div>
   if (firebaseConfigured && !auth.user) return <Suspense fallback={null}><Login /></Suspense>
   if (auth.user && restoredFor !== auth.user.uid) return <div className="grid h-full place-items-center"><Spinner label="Syncing your data…" /></div>

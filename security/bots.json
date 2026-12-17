@@ -1,0 +1,7 @@
+{
+  "_help": "User-agent tokens as documented by each operator. Categories: training = collects content to train models; assistants = fetches pages when a person asks an AI tool; search = AI search indexes; scrapers = SEO / data-harvesting crawlers.",
+  "training": ["GPTBot", "ClaudeBot", "anthropic-ai", "CCBot", "Google-Extended", "Applebot-Extended", "Bytespider", "Meta-ExternalAgent", "Meta-ExternalFetcher", "FacebookBot", "cohere-ai", "cohere-training-data-crawler", "Diffbot", "Omgilibot", "Omgili", "ImagesiftBot", "Timpibot", "AI2Bot", "Ai2Bot-Dolma", "Amazonbot", "PanguBot", "Kangaroo Bot", "img2dataset"],
+  "assistants": ["ChatGPT-User", "Claude-User", "Claude-Web", "Perplexity-User", "MistralAI-User", "DuckAssistBot", "Gemini-Deep-Research"],
+  "search": ["OAI-SearchBot", "Claude-SearchBot", "PerplexityBot", "YouBot"],
+  "scrapers": ["AhrefsBot", "SemrushBot", "MJ12bot", "DotBot", "DataForSeoBot", "BLEXBot", "Scrapy", "HTTrack", "SiteSnagger", "WebCopier", "Teleport", "Wget/"]
+}

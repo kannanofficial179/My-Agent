@@ -22,6 +22,10 @@ export interface AgentContext {
   /** Offer made by the assistant that "yes" accepts (e.g. open a game after explaining). */
   offer?: { action: string; params: unknown; text: string; /** what "no" does instead */ otherwise?: { action: string; params: unknown } }
   lastTopic?: string
+  /** The last picture Bobo made, so "make it brighter" or "another one" know what to change. */
+  lastImage?: { req: { prompt: string; negative?: string; style?: string; ratio: string; size: 'standard' | 'hd'; count: number }; at: number; id?: string; needsChoice?: boolean }
+  /** Bobo asked what the picture should show; the next message is the answer. */
+  imageAsk?: { at: number; style?: string; ratio?: string }
   /** Life guidance is asking one question at a time. */
   guidanceAsk?: { step: 'area' | 'minutes'; area?: import('@/guidance/types').LifeArea; goal: string; at: number }
   /** Something the user said they will do ("naalaikku QMS poganum"). A later "remind me" with no details is about this. Not a reminder yet. */

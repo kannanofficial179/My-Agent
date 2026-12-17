@@ -9,10 +9,11 @@ import { useApp } from '@/store/app'
 import { resolveTheme } from '@/theme/engine'
 import { GameSettings } from '@/components/GameSettings'
 import { PASettings } from '@/components/PASettings'
+import { ApiPanel as ImageApiPanel } from '@/imageStudio/ui/ApiPanel'
 import { PluginCenter } from '@/components/PluginCenter'
 import { AccountCard } from '@/components/AccountCard'
 import { UpdateCard } from '@/components/UpdateCard'
-import { AboutCard } from '@/components/AboutCard'
+import { AboutCard, DeveloperCredit } from '@/components/AboutCard'
 import { ProfileCard } from '@/components/ProfileCard'
 import { MemorySettings } from '@/components/MemorySettings'
 import { ApiUsage } from '@/components/ApiUsage'
@@ -40,12 +41,13 @@ const PAGES: Record<SectionId, () => ReactNode> = {
   memory: () => <MemorySettings />,
   modules: () => <StreamingSettings />,
   share: () => <ShareSettings />,
+  images: () => <ImageApiPanel />,
   plugins: () => <PluginCenter />,
   games: () => <GameSettings />,
   play: () => <PlayPage />,
   data: () => <DataPage />,
   usage: () => <ApiUsage />,
-  about: () => <><UpdateCard /><AboutCard /></>,
+  about: () => <><DeveloperCredit /><UpdateCard /><AboutCard /></>,
 }
 
 /** These can show or export what a locked page holds. */

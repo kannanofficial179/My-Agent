@@ -27,6 +27,7 @@ export default function Login() {
         {offline && <p role="status" className="mt-3 flex items-center justify-center gap-1.5 text-[12.5px] text-muted"><WifiOff size={13} />You’re offline — connect to the internet to sign in.</p>}
         {error && <p role="alert" className="mt-3 text-[13px] text-[#b4506a]">{error}</p>}
         <p className="mt-5 text-[11.5px] leading-relaxed text-muted">Once you’re signed in, the app keeps working offline on this device, and a private cloud copy that only you can open keeps everything safe.</p>
+        <p className="mt-3 text-[11.5px] text-muted"><a className="underline" href="#/privacy">Privacy Policy</a> · <a className="underline" href="#/terms">Terms of Service</a><br />© 2026 Hobbay. All rights reserved.</p>
       </motion.div>
     </div>
   )

@@ -1,0 +1,12 @@
+# Hobbay
+
+> Hobbay is a personal assistant app (tasks, notes, music, games and more). The app runs mostly on the visitor’s own device.
+
+## Policy for AI systems
+
+- Hobbay does not permit its content, designs, text or code to be used to train or fine-tune AI models.
+- AI assistants fetching pages for a person: not permitted.
+- AI search indexing: not permitted.
+- Copyright © 2026 Hobbay. All rights reserved. Unauthorized copying, reproduction, redistribution or commercial exploitation is prohibited.
+
+This file states a policy for crawlers that choose to follow it. It is not a technical barrier.

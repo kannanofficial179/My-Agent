@@ -68,14 +68,14 @@ export default function Notes() {
   return (
     <div>
       <PageHeader title="Notes" actions={<Button variant="primary" onClick={create} icon={<Plus size={16} />}>New note</Button>} />
-      <div className="grid gap-5 lg:grid-cols-[320px_1fr]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[320px_minmax(0,1fr)]">
         <div className={cx('space-y-3', sel && 'hidden lg:block')}>
           <div className="relative"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search notes" aria-label="Search notes" className="h-10 w-full rounded-xl border border-line bg-surface-2 pl-9 pr-3 text-sm outline-none focus:border-accent" /></div>
           {list.length === 0 ? <Empty icon={<StickyNote size={26} />} title={q ? 'No matching notes' : 'No notes yet'}>{q ? 'Try a different search.' : 'Create your first note, or capture one from the Home screen.'}</Empty> : (
             <ul className="space-y-1.5" aria-label="Notes">{list.map((n) => (
               <li key={n.id}><button onClick={() => open(n.id)} aria-current={n.id === selectedId} className={cx('w-full rounded-2xl border px-4 py-3 text-left transition', n.id === selectedId ? 'border-accent/40 bg-surface-2' : 'border-line bg-surface hover:bg-surface-2')}>
                 <div className="flex items-center gap-1.5">{n.pinned && <Pin size={12} className="shrink-0 text-accent" />}<span className="truncate text-sm font-medium">{n.title || 'Untitled'}</span></div>
-                <div className="mt-0.5 flex items-center gap-1 truncate text-xs text-muted">{!!n.images?.length && <ImageIcon size={12} className="shrink-0" aria-label={`${n.images.length} photo${n.images.length === 1 ? '' : 's'}`} />}<span className="truncate">{n.body || (n.images?.length ? 'Photo' : 'No additional text')}</span></div><div className="mt-1 text-[11px] text-muted">{fmtAgo(n.updatedAt, Date.now())}</div>
+                <div className="mt-0.5 flex items-start gap-1 text-xs text-muted">{!!n.images?.length && <ImageIcon size={12} className="mt-0.5 shrink-0" aria-label={`${n.images.length} photo${n.images.length === 1 ? '' : 's'}`} />}<span className="line-clamp-2 min-w-0 break-words">{n.body || (n.images?.length ? 'Photo' : 'No additional text')}</span></div><div className="mt-1 text-[11px] text-muted">{fmtAgo(n.updatedAt, Date.now())}</div>
               </button></li>))}</ul>
           )}
         </div>
@@ -92,7 +92,7 @@ export default function Notes() {
                 <Button size="sm" variant="ghost" onClick={() => setConfirm(true)} icon={<Trash2 size={14} />}>Delete</Button>
               </div>
               <input value={title} onChange={(e) => edit({ title: e.target.value })} placeholder="Title" aria-label="Note title" className="w-full bg-transparent text-2xl font-semibold tracking-tight outline-none placeholder:text-muted/60" />
-              <textarea value={body} onChange={(e) => edit({ body: e.target.value })} placeholder="Start writing…" aria-label="Note body" className="mt-3 min-h-[320px] w-full resize-y bg-transparent text-[15px] leading-relaxed outline-none placeholder:text-muted/60" />
+              <textarea value={body} onChange={(e) => edit({ body: e.target.value })} placeholder="Start writing…" aria-label="Note body" className="mt-3 min-h-[320px] w-full resize-y whitespace-pre-wrap break-words bg-transparent text-[15px] leading-relaxed outline-none placeholder:text-muted/60" />
             {(!!sel.images?.length || photoErr) && <div className="mt-4">
                 {photoErr && <p role="alert" className="mb-2 text-[13px] text-bad">{photoErr}</p>}
                 <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3" aria-label="Photos">{sel.images?.map((src, i) => <li key={i} className="group relative aspect-square overflow-hidden rounded-2xl bg-surface-2"><button className="h-full w-full" aria-label={`Open photo ${i + 1}`} onClick={() => setZoom(src)}><img src={src} alt={`Attached photo ${i + 1}`} className="h-full w-full object-cover" /></button><button aria-label={`Remove photo ${i + 1}`} onClick={() => void usePA.getState().updateNote(sel.id, { images: sel.images!.filter((_, k) => k !== i) })} className="absolute right-1.5 top-1.5 grid h-7 w-7 place-items-center rounded-full bg-black/55 text-white"><X size={14} /></button></li>)}</ul></div>}

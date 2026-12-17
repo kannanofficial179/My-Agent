@@ -22,6 +22,13 @@ service cloud.firestore {
       allow delete: if request.auth != null && resource.data.owner == request.auth.uid;
     }
 
+    // Image Studio's free daily allowance. Written only by Hobbay's server (it signs in with a service account, which bypasses these rules);
+    // a signed-in person may read their own counter, and nobody can write it from the app.
+    match /imageQuota/{doc} {
+      allow read: if request.auth != null && resource.data.uid == request.auth.uid;
+      allow write: if false;
+    }
+
     match /users/{uid}/{document=**} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
     }

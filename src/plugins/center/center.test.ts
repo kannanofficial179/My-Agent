@@ -35,5 +35,34 @@ describe('the assistant', () => {
     expect((await runAction('readPlugin', { plugin: 'telegram', op: 'send', input: 'hi' })).status).toBe('failed'); expect(f).not.toHaveBeenCalled()
     expect((await runAction('writePlugin', { plugin: 'telegram', op: 'send', input: 'hi' }, { confirmed: true })).status).toBe('ok'); expect(f).toHaveBeenCalledOnce()
   })
-  it('every token plugin has a connection test, permissions and setup steps', () => { for (const p of PLUGINS.filter((x) => x.kind === 'token')) { expect(p.test, p.id).toBeTruthy(); expect(p.permissions?.length, p.id).toBeTruthy(); expect(p.setup?.length, p.id).toBeTruthy() } expect(pluginById('slack')?.kind).toBe('planned') })
+  it('every token plugin has a connection test, permissions and setup steps', () => { for (const p of PLUGINS.filter((x) => x.kind === 'token')) { expect(p.test, p.id).toBeTruthy(); expect(p.permissions?.length, p.id).toBeTruthy(); expect(p.setup?.length, p.id).toBeTruthy() } expect(PLUGINS.some((x) => x.kind === 'planned')).toBe(false); expect(pluginById('slack')?.kind).toBe('token') })
+})
+
+describe('every plugin works end to end', () => {
+  it('has no "Not available" plugin left; each one has a way to connect or use it', () => {
+    for (const p of PLUGINS) { expect(p.kind, p.id).not.toBe('planned'); if (p.kind === 'token') { expect(p.test, p.id).toBeTruthy(); expect(p.ops?.length, p.id).toBeGreaterThan(0) } }
+  })
+  it.each([['search spotify for lofi', 'spotify', 'search'], ['show my google tasks', 'google-tasks', 'tasks'], ['add google task buy milk', 'google-tasks', 'add'], ['show my outlook mail', 'outlook', 'unread'],
+    ['send slack message standup in 5', 'slack', 'send'], ['send teams message hello', 'microsoft-teams', 'send'], ['add expense 250 lunch', 'expense-tracking', 'add'], ['show me the news', 'news', 'top'], ['how much did I spend this month', 'expense-tracking', 'month'],
+    ['find report in onedrive', 'onedrive', 'search'], ['find report in google drive', 'google-drive', 'search']])('"%s" reaches %s', (q, plugin, op) => { expect(parseIntegration(q)).toMatchObject({ plugin, op }) })
+  it('expenses are saved on this device and summed for the month', async () => {
+    await runOp('expense-tracking', 'add', '250 lunch'); await runOp('expense-tracking', 'add', 'spent 100.5 taxi')
+    expect((await runOp('expense-tracking', 'list'))[0].title).toBe('100.5 · taxi'); expect((await runOp('expense-tracking', 'month'))[0].title).toMatch(/350\.5 spent this month/)
+    await expect(runOp('expense-tracking', 'add', 'lunch')).rejects.toThrow(/amount/)
+  })
+  it('news reads real headlines from the response', async () => {
+    stub({ hits: [{ title: 'Chips', url: 'https://a.example', objectID: '1', points: 9 }, { title: 'Ask HN', url: null, objectID: '2', points: 3 }] })
+    expect(await runOp('news', 'top')).toEqual([{ title: 'Chips', detail: '9 points', url: 'https://a.example' }, { title: 'Ask HN', detail: '3 points', url: 'https://news.ycombinator.com/item?id=2' }])
+  })
+  it('a Google token is only accepted when Google accepts it', async () => {
+    stub({}, 401); expect(await connect('google-tasks', { token: 'bad' })).toMatchObject({ ok: false }); expect(status('google-tasks')).toBe('setup')
+    stub({ items: [] }); expect(await connect('google-tasks', { token: 'ok' })).toMatchObject({ ok: true }); expect(status('google-tasks')).toBe('connected')
+    const f = stub({ title: 'buy milk' }); expect((await runOp('google-tasks', 'add', 'buy milk'))[0].title).toBe('buy milk'); expect(JSON.parse(String((f.mock.calls[0] as unknown[])[1] && ((f.mock.calls[0] as unknown[])[1] as RequestInit).body))).toEqual({ title: 'buy milk' })
+  })
+  it('webhooks only accept the right address and say sent only after the request left', async () => {
+    const f = vi.fn(async () => res({})); vi.stubGlobal('fetch', f)
+    expect(await connect('slack', { url: 'https://example.com/x' })).toMatchObject({ ok: false, error: expect.stringMatching(/Slack address/) }); expect(f).not.toHaveBeenCalled()
+    expect(await connect('slack', { url: 'https://hooks.slack.com/services/T/B/x' })).toMatchObject({ ok: true }); expect(f).toHaveBeenCalledOnce()
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('down') })); await expect(runOp('slack', 'send', 'hi')).rejects.toThrow(/couldn’t reach Slack/)
+  })
 })

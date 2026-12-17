@@ -35,6 +35,7 @@ import { atStep } from './activity'
 import { redact } from './mailText'
 import { parseApp, runApp } from './appControl'
 import { parseIntegration } from './integrationFlow'
+import { imageFlow } from '@/imageStudio/flow'
 import { parseSchedule } from './schedule'
 import { parseDj } from './nlp/musicDj'
 import { parsePlayName } from './nlp/playName'
@@ -118,7 +119,12 @@ async function schedule(kind: Frame['kind'], title: string | undefined, when: Pa
   if (kind === 'task') {
     await patchContext({ frame: undefined })
     const r = resolveWhen(when, now)
-    return exec('createTask', { title, due: when.date ?? (r.at ? parseWhenKey(r.at) : undefined), dueTime: when.time }, { source })
+    // "pay rent high priority" / "priority high" is how important it is, not part of the name
+    const pr = /\s*[,-]?\s*(?:\b(?:with |set )?(high|low|normal|medium|urgent)\s+priority\b|\bpriority\s*(?:is |:)?\s*(high|low|normal|medium|urgent)\b)\s*$/i.exec(title ?? '')
+    const level = (pr?.[1] ?? pr?.[2])?.toLowerCase()
+    const priority = level === 'low' ? 'low' : level === 'high' || level === 'urgent' ? 'high' : level ? 'normal' : undefined
+    if (pr && title && title.slice(0, pr.index).trim()) title = title.slice(0, pr.index).trim()
+    return exec('createTask', { title, ...(priority ? { priority } : {}), due: when.date ?? (r.at ? parseWhenKey(r.at) : undefined), dueTime: when.time }, { source })
   }
   if (kind === 'event') {
     const needDate = !when.date && !(when.offsetMs !== undefined)
@@ -385,6 +391,7 @@ async function understand(textIn: string, opts: HandleOptions): Promise<Reply> {
   }
   // 3a'''. DJ / queue / sleep-timer requests (English, Tamil, Thanglish) run through the verified music actions
   if (!opts.single) { const r = (await pluginFlow(text, source, exec)) ?? (await musicFlow(text, source, exec)); if (r) return r }
+  { const r = await imageFlow(text, source, exec, say); if (r) return r }
   { const p = parseIntegration(text); if (p) return exec(p.write ? 'writePlugin' : 'readPlugin', { plugin: p.plugin, op: p.op, input: p.input }, { source }) }
   // follow-ups on earlier results, capability questions, theme schedules and songs by name
   { const r = await followFlow(text, source, exec); if (r) return r }

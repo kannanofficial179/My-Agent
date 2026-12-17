@@ -1,5 +1,6 @@
 // Fetches one public web page on behalf of the app and returns its readable text. The page is treated as untrusted data:
 // only text is returned, never scripts or markup. It refuses private addresses, respects robots.txt, and limits size and time.
+import { guard } from './_guard.js'
 import { lookup } from 'node:dns/promises'
 import net from 'node:net'
 
@@ -50,6 +51,7 @@ export function extract(html) {
 }
 
 export default async function handler(req, res) {
+  if (!guard(req, res, 'page', String(req.query?.url ?? ''))) return
   const send = (status, body, cache = 'no-store') => { res.setHeader('cache-control', cache); res.status(status).json(body) }
   if (req.method !== 'GET') return send(405, { error: 'method not allowed' })
   let u = await safeUrl(String(req.query?.url ?? ''))

@@ -378,3 +378,11 @@ input:disabled + .set-switch { opacity: .5; }
   .orb, .orb * { transition: none !important; }
   .send-swap { animation: none; }
 }
+
+/* The buffering spinner on the video controls must turn even when animations are reduced: it is the only sign the video is working. */
+.buffer-spin { animation: spin .9s linear infinite !important; animation-duration: .9s !important; }
+
+/* Image creation card: a soft peach-and-gold shimmer while the picture is being made. Runs even under Reduce motion (it is the only sign of activity). */
+.img-shimmer { background: linear-gradient(110deg, #f7e3cf 8%, #fdf1e3 28%, #f3d3b3 48%, #f7e3cf 68%); background-size: 220% 100%; animation: img-shimmer 1.6s ease-in-out infinite !important; border: 1px solid rgba(228, 138, 74, .18); }
+.dark .img-shimmer, [data-theme="dark"] .img-shimmer { background: linear-gradient(110deg, #3a3027 8%, #4a3a2c 28%, #35291f 48%, #3a3027 68%); background-size: 220% 100%; }
+@keyframes img-shimmer { 0% { background-position: 120% 0; } 100% { background-position: -120% 0; } }

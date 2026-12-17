@@ -70,13 +70,13 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
   )
 }
 
-export function Segmented<T extends string | number>({ value, options, onChange, label }: { value: T; options: { value: T; label: ReactNode }[]; onChange: (v: T) => void; label?: string }) {
+export function Segmented<T extends string | number>({ value, options, onChange, label, grid }: { value: T; options: { value: T; label: ReactNode }[]; onChange: (v: T) => void; label?: string; grid?: boolean }) {
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex flex-wrap gap-0.5 rounded-full bg-surface-2 p-1">
+    <div role="radiogroup" aria-label={label} className={cx(grid ? 'grid w-full grid-cols-2 gap-1 rounded-xl bg-surface-2 p-1 sm:grid-cols-4' : 'inline-flex flex-wrap gap-0.5 rounded-full bg-surface-2 p-1')}>
       {options.map((o) => (
         <button
           key={String(o.value)} role="radio" aria-checked={o.value === value} onClick={() => onChange(o.value)}
-          className={cx('rounded-full px-3.5 py-1.5 text-[13px] font-medium transition', o.value === value ? 'bg-bg text-ink shadow-sm ring-1 ring-[var(--line)]' : 'text-muted hover:text-ink')}
+          className={cx(grid ? 'rounded-lg px-2 py-2.5 text-center' : 'rounded-full px-3.5 py-1.5', 'text-[13px] font-medium transition', o.value === value ? 'bg-bg text-ink shadow-sm ring-1 ring-[var(--line)]' : 'text-muted hover:text-ink')}
         >{o.label}</button>
       ))}
     </div>

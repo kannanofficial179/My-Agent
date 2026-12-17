@@ -153,7 +153,7 @@ function StatusBar({ online }: { online: boolean }) {
   return (
     <div className="pointer-events-none pt-safe sticky top-0 z-30 flex justify-end px-3 pt-1.5 sm:px-4 lg:px-8">
       <div className="glass glass-strong pointer-events-auto flex items-center gap-1 rounded-full p-1">
-        <Notifications />
+        <Notifications panel={false} />
         {!online && <span className="tint t-remind flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium" role="status"><WifiOff size={12} />Offline</span>}
         <FocusChip />
       </div>
@@ -222,7 +222,8 @@ export function Shell({ children }: { children: ReactNode }) {
 
       <div className="flex min-w-0 flex-1 flex-col">
         {(!online || focusing) && <StatusBar online={online} />}
-        <main className={`mx-auto w-full max-w-[1320px] flex-1 px-[max(14px,env(safe-area-inset-left))] pt-4 sm:px-6 lg:px-10 lg:pt-8 ${hasTrack || hasVideo ? 'pb-[calc(142px+env(safe-area-inset-bottom))] lg:pb-28' : 'pb-[calc(80px+env(safe-area-inset-bottom))] lg:pb-14'}`} id="main">
+        <Notifications bell={false} />
+        <main className={`mx-auto w-full max-w-[1320px] flex-1 px-[max(14px,env(safe-area-inset-left))] pt-4 sm:px-6 lg:px-10 lg:pt-8 ${hasTrack || hasVideo ? 'pb-[calc(196px+env(safe-area-inset-bottom))] lg:pb-28' : 'pb-[calc(136px+env(safe-area-inset-bottom))] lg:pb-14'}`} id="main">
           <div ref={setStageTop} />
           {hasVideo && streamingOn && !videoLocked && <Suspense fallback={null}><VideoStage /></Suspense>}
           <motion.div key={loc.pathname} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}>{children}</motion.div>

@@ -1,0 +1,51 @@
+{
+  "_help": "Edit this file, then run `npm run security:gen` (also runs on every build). It writes public/robots.txt, public/llms.txt, vercel.json (security headers) and api/_policy.js. robots.txt and llms.txt are requests that well-behaved crawlers honour; they are NOT access control.",
+  "publicDiscovery": true,
+  "searchEngineIndexing": true,
+  "aiCrawlers": {
+    "training": "block",
+    "assistants": "block",
+    "search": "block",
+    "scrapers": "block",
+    "allowList": []
+  },
+  "llmsTxt": true,
+  "privatePaths": [
+    "/api/",
+    "/zoho-callback.html"
+  ],
+  "headers": {
+    "csp": "report-only",
+    "hsts": true
+  },
+  "rateLimits": {
+    "search": {
+      "limit": 30,
+      "windowSeconds": 60
+    },
+    "page": {
+      "limit": 15,
+      "windowSeconds": 60
+    },
+    "tmdb": {
+      "limit": 60,
+      "windowSeconds": 60
+    },
+    "zoho": {
+      "limit": 120,
+      "windowSeconds": 60
+    },
+    "zoho-token": {
+      "limit": 20,
+      "windowSeconds": 60
+    },
+    "image": {
+      "limit": 20,
+      "windowSeconds": 60
+    },
+    "image-account": {
+      "limit": 20,
+      "windowSeconds": 60
+    }
+  }
+}

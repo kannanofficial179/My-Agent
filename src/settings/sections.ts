@@ -1,5 +1,5 @@
 /** Every Settings page, how the home screen groups them, and what search can find on each. */
-import { Bell, Bot, Share2, Brain, Clapperboard, Database, Gamepad2, Gauge, Info, Lock, Palette, Plug, UserRound, Volume2 } from 'lucide-react'
+import { Bell, Bot, Palette as Paint, Share2, Brain, Clapperboard, Database, Gamepad2, Gauge, Info, Lock, Palette, Plug, UserRound, Volume2 } from 'lucide-react'
 
 export const SECTIONS = [
   { id: 'account', label: 'Profile & account', hint: 'Name, Google sign-in, sync', icon: UserRound, find: ['Profile', 'Google sign-in', 'Sign out', 'Cloud backup and sync', 'Restore from cloud'] },
@@ -10,6 +10,7 @@ export const SECTIONS = [
   { id: 'memory', label: 'Memory', hint: 'What Bobo remembers', icon: Brain, find: ['Memories', 'Learn my language preference', 'Unfinished request'] },
   { id: 'modules', label: 'Modules', hint: 'Streaming (videos)', icon: Clapperboard, find: ['Enable Streaming', 'Watch history', 'Continue Watching', 'Playback position', 'YouTube API key', 'Clear recent searches'] },
   { id: 'share', label: 'Share & Nearby Sharing', hint: 'Send to nearby devices', icon: Share2, find: ['Enable Hobbay Share', 'Device visibility', 'Device display name', 'Allow incoming requests', 'Auto-accept trusted devices', 'NFC', 'QR pairing', 'Transfer history', 'Storage received', 'Clear sharing history', 'TURN relay', 'Blocked devices'] },
+  { id: 'images', label: 'Image generation', hint: 'Free images in chat, your own API, storage', icon: Paint, find: ['Free daily images', 'Personal image API key', 'Image provider and model', 'Image storage and retention', 'Delete my creations', 'Generation history'] },
   { id: 'plugins', label: 'Plugins', hint: 'Mail, GitHub, Todoist and more', icon: Plug, find: ['Gmail and Google Calendar', 'Zoho Mail', 'Weather', 'Currency', 'GitHub', 'Todoist', 'Connected plugins', 'Plugin permissions'] },
   { id: 'games', label: 'Games', hint: 'Show, hide, reset', icon: Gamepad2, find: ['Default game on launch', 'Favorite and hidden games', 'Difficulty', 'Timed mode', 'Hints', 'Game sounds', 'Daily training goal', 'Training reminder', 'Reset game progress'] },
   { id: 'play', label: 'Sound & chess', hint: 'Volume, AI level, analysis', icon: Volume2, find: ['Sound effects', 'Volume', 'Autosave games', 'Confirm before resigning', 'Default AI level', 'AI personality', 'Analysis depth', 'Music streaming and buffer'] },
@@ -24,7 +25,7 @@ export type SectionId = Section['id']
 export const GROUPS: { title: string; ids: SectionId[] }[] = [
   { title: 'You', ids: ['account', 'privacy', 'appearance', 'notifications'] },
   { title: 'Bobo', ids: ['assistant', 'memory'] },
-  { title: 'Apps & features', ids: ['modules', 'share', 'plugins', 'games', 'play'] },
+  { title: 'Apps & features', ids: ['modules', 'share', 'images', 'plugins', 'games', 'play'] },
   { title: 'Data & app', ids: ['data', 'usage', 'about'] },
 ]
 

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useShallow } from 'zustand/react/shallow'
 import { AboveVideo, useStage } from '@/streaming/stage'
-import { ArrowDown, ArrowLeft, ArrowUp, Captions, Check, ChevronDown, Maximize, MoreVertical, Minimize, Search, MoreHorizontal, Play, Pause, Plus, Repeat, RotateCcw, RotateCw, SkipBack, SkipForward, Volume2, VolumeX, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowUp, Captions, Check, ChevronDown, Loader2, Maximize, MoreVertical, Minimize, Search, MoreHorizontal, Play, Pause, Plus, Repeat, RotateCcw, RotateCw, SkipBack, SkipForward, Volume2, VolumeX, X } from 'lucide-react'
 import type { CollectionType, Video, VideoCategory, VideoCollection, WatchEntry } from '@/db/types'
 import { Button, Empty, Modal, cx } from '@/components/ui'
 import { useApp } from '@/store/app'
@@ -43,7 +43,7 @@ function Timeline() {
  * element's frame). They cover the whole picture, so no tap ever reaches the embedded player. While playing they fade;
  * a tap brings them back without pressing what was hidden under it, and a double tap on either side skips 10 seconds.
  */
-export function ScreenControls({ more, hasPrevious, onFull, full = false }: { more: boolean; hasPrevious: boolean; onFull: () => void; full?: boolean }) {
+export function ScreenControls({ more, hasPrevious, onFull, full = false, turned = false }: { more: boolean; hasPrevious: boolean; onFull: () => void; full?: boolean; turned?: boolean }) {
   // not the position: that changes every second, and redrawing all of this over the picture each time drops a frame
   const s = p.useVideo(useShallow((v) => ({ status: v.status, muted: v.muted, volume: v.volume, rate: v.rate, rates: v.rates, captions: v.captions, repeat: v.repeat, title: v.video?.title, id: v.video?.id })))
   const playing = s.status === 'playing' || s.status === 'buffering'
@@ -53,14 +53,19 @@ export function ScreenControls({ more, hasPrevious, onFull, full = false }: { mo
   useEffect(() => { wake(); return () => window.clearTimeout(timer.current) }, [wake])
   const shown = awake || !playing
   const last = useRef({ at: 0, side: 0 })
+  // YouTube's "10 seconds" bubble: it grows with each further double tap on the same side
+  const [flash, setFlash] = useState<{ side: number; total: number } | null>(null); const flashTimer = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(flashTimer.current), [])
+  const swipe = useRef<{ x: number; y: number } | null>(null)
   const tap = (e: React.MouseEvent) => {
     e.stopPropagation()
     if ((e.target as HTMLElement).closest('button,input,select')) { wake(); return }
-    const box = e.currentTarget.getBoundingClientRect(); const x = box.width ? (e.clientX - box.left) / box.width : 0.5
+    // turned sideways by the app, the picture's left-to-right runs down the screen
+    const box = e.currentTarget.getBoundingClientRect(); const x = turned ? (box.height ? (e.clientY - box.top) / box.height : 0.5) : box.width ? (e.clientX - box.left) / box.width : 0.5
     const side = x < 0.35 ? -1 : x > 0.65 ? 1 : 0
     const twice = side !== 0 && side === last.current.side && e.timeStamp - last.current.at < 300
     last.current = { at: e.timeStamp, side }
-    if (twice) { jump(side * 10); wake() }
+    if (twice) { jump(side * 10); wake(); setFlash((f) => ({ side, total: f && f.side === side ? f.total + 10 : 10 })); window.clearTimeout(flashTimer.current); flashTimer.current = window.setTimeout(() => setFlash(null), 800) }
     else if (shown && playing) { window.clearTimeout(timer.current); setAwake(false) } else wake()
   }
   // no shade over the picture (it visibly changed the video's colours); each button carries its own dark circle.
@@ -69,10 +74,19 @@ export function ScreenControls({ more, hasPrevious, onFull, full = false }: { mo
   const btn = cx(round, full ? 'h-11 w-11' : 'h-9 w-9')
   const side = cx(round, full ? 'h-14 w-14' : 'h-11 w-11')
   const icon = full ? 20 : 16
+  // swipe down on the picture to leave full screen, like YouTube
+  const down = (e: React.TouchEvent) => { const t = e.touches[0]; swipe.current = (e.target as HTMLElement).closest('input,select') ? null : { x: t.clientX, y: t.clientY } }
+  const up = (e: React.TouchEvent) => {
+    const a = swipe.current; swipe.current = null; if (!full || !a) return
+    const t = e.changedTouches[0]; const dx = t.clientX - a.x, dy = t.clientY - a.y
+    const along = turned ? -dx : dy, across = turned ? dy : dx
+    if (along > 90 && Math.abs(across) < 70) onFull()
+  }
   return (
-    <div onClick={tap} onPointerMove={(e) => { if (e.pointerType === 'mouse') wake() }} onKeyDown={wake} onFocus={wake} className={cx('absolute inset-0 z-10 touch-manipulation select-none overflow-hidden text-white', !full && 'rounded-3xl', !shown && 'cursor-none')}>
+    <div onClick={tap} onTouchStart={down} onTouchEnd={up} onPointerMove={(e) => { if (e.pointerType === 'mouse') wake() }} onKeyDown={wake} onFocus={wake} className={cx('absolute inset-0 z-10 touch-manipulation select-none overflow-hidden text-white', !full && 'rounded-3xl', !shown && 'cursor-none')}>
       <div aria-label="Video controls" role="group" className={cx('relative h-full transition-opacity duration-200', shown ? 'opacity-100' : 'pointer-events-none opacity-0')}>
         <div className={cx('absolute inset-x-0 top-0 flex items-center justify-end gap-2', full ? 'px-[max(14px,env(safe-area-inset-left))] pt-[max(14px,env(safe-area-inset-top))]' : 'p-2')}>
+          {full && <button className={btn} aria-label="Leave full screen" onClick={onFull}><ChevronDown size={icon + 4} /></button>}
           {full && <p className="min-w-0 flex-1 truncate text-[15px] font-medium drop-shadow">{s.title}</p>}
           {full && <button className={btn} aria-label={s.muted ? 'Unmute' : 'Mute'} onClick={p.toggleMute}>{s.muted ? <VolumeX size={icon} /> : <Volume2 size={icon} />}</button>}
           {full && <input type="range" aria-label="Video volume" min={0} max={100} value={s.muted ? 0 : s.volume} onChange={(e) => p.setVolume(Number(e.target.value))} className="hidden h-6 w-24 accent-[var(--accent)] sm:block" />}
@@ -83,7 +97,7 @@ export function ScreenControls({ more, hasPrevious, onFull, full = false }: { mo
         <div className={cx('pointer-events-none absolute inset-x-0 top-1/2 flex -translate-y-1/2 items-center justify-center [&>button]:pointer-events-auto', full ? 'gap-5 sm:gap-10' : 'gap-3 sm:gap-6', !shown && '[&>button]:!pointer-events-none')}>
           <button className={btn} aria-label="Previous video" disabled={!hasPrevious} onClick={() => void p.step(-1)}><SkipBack size={icon} fill="currentColor" /></button>
           <button className={side} aria-label="Back 10 seconds" onClick={() => jump(-10)}><RotateCcw size={icon + 2} /></button>
-          <button className={cx(round, full ? 'h-20 w-20' : 'h-14 w-14')} aria-label={playing ? 'Pause video' : 'Play video'} onClick={() => (playing ? p.pause() : p.play())}>{playing ? <Pause size={full ? 36 : 24} fill="currentColor" /> : <Play size={full ? 36 : 24} fill="currentColor" className="ml-1" />}</button>
+          <button className={cx(round, full ? 'h-20 w-20' : 'h-14 w-14')} aria-label={playing ? 'Pause video' : 'Play video'} onClick={() => (playing ? p.pause() : p.play())}>{s.status === 'buffering' || s.status === 'loading' ? <Loader2 size={full ? 36 : 24} className="buffer-spin" /> : playing ? <Pause size={full ? 36 : 24} fill="currentColor" /> : <Play size={full ? 36 : 24} fill="currentColor" className="ml-1" />}</button>
           <button className={side} aria-label="Forward 10 seconds" onClick={() => jump(10)}><RotateCw size={icon + 2} /></button>
           <button className={btn} aria-label="Next video" disabled={!more} onClick={() => void p.step(1)}><SkipForward size={icon} fill="currentColor" /></button>
         </div>
@@ -95,6 +109,7 @@ export function ScreenControls({ more, hasPrevious, onFull, full = false }: { mo
           {shown ? <Timeline /> : <div className="h-6" />}
         </div>
       </div>
+      {flash && <div aria-hidden data-testid="seek-flash" className={cx('pointer-events-none absolute inset-y-0 grid w-1/3 place-items-center text-white', flash.side < 0 ? 'left-0' : 'right-0')}><span className="flex flex-col items-center gap-1 rounded-full bg-black/55 px-5 py-4 text-[13px] font-medium">{flash.side < 0 ? <RotateCcw size={22} /> : <RotateCw size={22} />}{flash.total} seconds</span></div>}
     </div>
   )
 }
@@ -109,9 +124,12 @@ export function Watch({ data, related = false }: { data: Data; related?: boolean
   const { pathname } = useLocation(); const navigate = useNavigate()
   const onPage = pathname === '/streaming' || (/^\/streaming\/playlist\/[^/]+$/.test(pathname) && pathname !== '/streaming/playlist/new')
   const [collapsed, setMini] = useState(false); const [isFull, setFull] = useState(false)
+  // The browser may refuse to turn the phone sideways. Then the player turns itself, so full screen is still landscape.
+  const [noLock, setNoLock] = useState(false); const [upright, setUpright] = useState(false)
+  useEffect(() => { const on = () => setUpright(window.innerHeight > window.innerWidth); on(); window.addEventListener('resize', on); return () => window.removeEventListener('resize', on) }, [])
   const mini = collapsed || !onPage
   const expand = () => { setMini(false); if (!onPage) navigate('/streaming'); window.scrollTo({ top: 0 }) }
-  useEffect(() => { const on = () => setFull(!!frame.current && document.fullscreenElement === frame.current); document.addEventListener('fullscreenchange', on); return () => document.removeEventListener('fullscreenchange', on) }, [])
+  useEffect(() => { const on = () => { const f = !!frame.current && document.fullscreenElement === frame.current; setFull(f); if (!f) setNoLock(false) }; document.addEventListener('fullscreenchange', on); return () => document.removeEventListener('fullscreenchange', on) }, [])
   useEffect(() => { if (host.current) p.attach(host.current); return () => p.detach() }, [])
   useEffect(() => setMini(false), [s.video?.id])
   const playing = s.status === 'playing' || s.status === 'buffering'
@@ -122,8 +140,10 @@ export function Watch({ data, related = false }: { data: Data; related?: boolean
     if (document.fullscreenElement) { await document.exitFullscreen(); return }
     await frame.current?.requestFullscreen?.()
     // phones turn sideways for the picture; where the browser can't (desktop, iPhone) this does nothing. Leaving unlocks it.
-    await (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> })?.lock?.('landscape').catch(() => {})
+    const coarse = window.matchMedia?.('(pointer: coarse)').matches
+    try { const lock = (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> } | undefined)?.lock; if (!lock) throw new Error('no lock'); await lock.call(screen.orientation, 'landscape'); setNoLock(false) } catch { setNoLock(!!coarse) }
   }
+  const turned = isFull && noLock && upright
   const toggle = () => (playing ? p.pause() : p.play())
   useEffect(() => {
     if (!onPage) return
@@ -145,8 +165,10 @@ export function Watch({ data, related = false }: { data: Data; related?: boolean
     <section aria-label={mini ? 'Video mini player' : 'Video player'} className={mini ? !s.front ? 'hidden' : 'float-chrome bobo-in pointer-events-none fixed inset-x-0 bottom-[calc(84px+env(safe-area-inset-bottom))] z-[56] flex justify-center px-3 lg:bottom-4 lg:left-60 lg:justify-end lg:px-6' : 'mx-auto mb-5 w-full max-w-2xl'}>
       <div className={mini ? 'pointer-events-auto flex w-full max-w-md items-center gap-2 rounded-[22px] border border-line bg-bg p-2 shadow-lg' : ''}>
         <div ref={frame} className={cx('relative grid place-items-center bg-transparent [&:fullscreen]:bg-black', mini ? 'w-20 shrink-0 sm:w-28' : 'w-full')}>
+          {/* Normally this wrapper does not exist as a box. Turned by the app, it is a landscape screen laid on its side. */}
+          <div data-testid="turned-stage" className={turned ? 'absolute left-full top-0 grid origin-top-left place-items-center' : 'contents'} style={turned ? { width: '100vh', height: '100vw', transform: 'rotate(90deg)' } : undefined}>
           {/* While playing, taps go to the app (pause) instead of waking the embedded player's own interface. */}
-          <div onClick={() => { if (mini) expand(); else if (playing) p.pause() }} className={cx('relative aspect-video w-full overflow-hidden bg-black [&_iframe]:h-full [&_iframe]:w-full', mini ? 'cursor-pointer rounded-xl' : isFull ? '!w-[min(100vw,177.78vh)]' : 'rounded-3xl shadow-xl', playing && 'cursor-pointer [&_iframe]:pointer-events-none')}>
+          <div onClick={() => { if (mini) expand(); else if (playing) p.pause() }} className={cx('relative aspect-video w-full overflow-hidden bg-black [&_iframe]:h-full [&_iframe]:w-full', mini ? 'cursor-pointer rounded-xl' : isFull ? (turned ? '!w-[min(100vh,177.78vw)]' : '!w-[min(100vw,177.78vh)]') : 'rounded-3xl shadow-xl', playing && 'cursor-pointer [&_iframe]:pointer-events-none')}>
             {/* The owner of this app chose to trim the embed's title and bottom bars: the player is taller than the frame (half a
                 frame, at least 72px, above and below) and only the middle shows. It is kept no taller than that, because a bigger
                 player costs more to draw. YouTube's terms don't allow this; use `top-0 h-full` always to undo it.
@@ -169,7 +191,8 @@ export function Watch({ data, related = false }: { data: Data; related?: boolean
               </div>
             )}
           </div>
-          {(isFull || !mini) && s.video && (isFull || !s.error) && <ScreenControls key={s.video.id} full={isFull} more={more} hasPrevious={at > 0} onFull={() => void full()} />}
+          {(isFull || !mini) && s.video && (isFull || !s.error) && <ScreenControls key={s.video.id} full={isFull} turned={turned} more={more} hasPrevious={at > 0} onFull={() => void full()} />}
+          </div>
         </div>
         {mini ? <>
           <button onClick={expand} aria-label="Open full video player" className="min-w-0 flex-1 text-left"><span className="block truncate text-sm font-medium">{s.video?.title}</span><span role="status" className="block truncate text-xs text-muted">{status}</span></button>

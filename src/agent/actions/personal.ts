@@ -67,6 +67,9 @@ export const deleteAllNotes = defineAction({
   verify: () => pa().notes.length === 0,
 })
 
+/** "today", "tomorrow", otherwise "Fri 18 Dec": never the raw 2026-12-18. */
+const niceDay = (k: string) => { const n = Math.round((parseKey(k).getTime() - parseKey(dateKey(new Date())).getTime()) / 86400000); return n === 0 ? 'today' : n === 1 ? 'tomorrow' : n === -1 ? 'yesterday' : parseKey(k).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }) }
+
 export const createTask = defineAction({
   name: 'createTask', group: 'personal', risk: 'normal', description: 'Add a task, optionally with a due date/time and priority.',
   schema: z.object({ title: z.string().min(1).max(300), due: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), dueTime: z.string().regex(/^\d{2}:\d{2}$/).optional(), priority: z.enum(['low', 'normal', 'high']).optional(), deadline: z.boolean().optional(), idempotencyKey: z.string().optional() }),
@@ -74,7 +77,7 @@ export const createTask = defineAction({
     const { created, id } = await once(p.idempotencyKey, (i) => pa().tasks.some((t) => t.id === i), () => pa().addTask({ title: p.title, due: p.due, dueTime: p.dueTime, priority: p.priority ?? 'normal', deadline: p.deadline ?? false }))
     const t = pa().tasks.find((x) => x.id === id)
     if (!t) return fail('The task could not be saved.')
-    return ok(created ? `Added the task “${cut(t.title)}”${t.due ? ` for ${t.due === dateKey(new Date()) ? 'today' : t.due}` : ''}.` : `That task already exists: “${cut(t.title)}”.`, { data: { id }, duplicate: !created, card: { kind: 'task', title: t.title, lines: [t.due ? `Due ${t.due}${t.dueTime ? ` at ${fmtClockTime(t.dueTime)}` : ''}` : 'No due date'], link: '/tasks', tone: 'ok' } })
+    return ok(created ? `Added the task “${cut(t.title)}”${t.due ? ` for ${niceDay(t.due)}` : ''}.` : `That task already exists: “${cut(t.title)}”.`, { data: { id }, duplicate: !created, card: { kind: 'task', title: t.title, lines: [t.due ? `Due ${niceDay(t.due)}${t.dueTime ? ` at ${fmtClockTime(t.dueTime)}` : ''}` : 'No due date'], link: '/tasks', tone: 'ok' } })
   },
   verify: (_p, r) => !!pa().tasks.find((t) => t.id === (r.data as { id: string }).id),
 })

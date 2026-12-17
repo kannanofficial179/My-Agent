@@ -2,6 +2,7 @@ import { Private } from '@/privacy/ui/Guard'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Settings as Cog, StickyNote, Zap, Share2 } from 'lucide-react'
+import { NotificationsButton } from '@/components/Notifications'
 import { Modal, Segmented } from '@/components/ui'
 import { RoutinesTab } from '@/life/ui/RoutinesTab'
 import { ReminderBanner } from '@/components/game-hub/ReminderBanner'
@@ -22,8 +23,14 @@ export default function Home() {
   return <HomeMain tab={tab} setTab={(t) => setParams(t === 'home' ? {} : { tab: t }, { replace: true })} />
 }
 
-function HomeTabs({ tab, set }: { tab: 'home' | 'routines'; set: (t: 'home' | 'routines') => void }) {
-  return <Segmented label="Home sections" value={tab} onChange={set} options={[{ value: 'home', label: 'Home' }, { value: 'routines', label: 'Daily Routines' }]} />
+/** The two Home sections, and at the far right a bell for notifications, like the theme button in Settings. */
+export function HomeTabs({ tab, set }: { tab: 'home' | 'routines'; set: (t: 'home' | 'routines') => void }) {
+  return (
+    <div className="flex items-center justify-between gap-2">
+      <Segmented label="Home sections" value={tab} onChange={set} options={[{ value: 'home', label: 'Home' }, { value: 'routines', label: 'Daily Routines' }]} />
+      <NotificationsButton />
+    </div>
+  )
 }
 
 function HomeMain({ tab, setTab }: { tab: 'home' | 'routines'; setTab: (t: 'home' | 'routines') => void }) {

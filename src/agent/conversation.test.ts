@@ -120,3 +120,19 @@ describe('it follows the conversation', () => {
   })
   it('a lone “ok” with nothing pending is not a yes', async () => { expect((await say('ok')).text).not.toMatch(/Yes to what/) })
 })
+
+describe('adding a task by chat', () => {
+  it.each([
+    ['add a task pay rent high priority', 'Pay rent', 'high'],
+    ['add a task renew passport with low priority', 'Renew passport', 'low'],
+    ['add a task call mom', 'Call mom', 'normal'],
+  ])('%s', async (msg, title, priority) => {
+    await say(msg)
+    const t = usePA.getState().tasks.at(-1)
+    expect(t?.title).toBe(title); expect(t?.priority).toBe(priority)
+  })
+  it('says tomorrow, never a raw date', async () => {
+    const r = await say('add task call dentist tomorrow')
+    expect(r.text).toMatch(/for (today|tomorrow)/); expect(r.text).not.toMatch(/\d{4}-\d{2}-\d{2}/)
+  })
+})

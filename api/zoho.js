@@ -1,6 +1,7 @@
 // Tiny read-only relay for Zoho Mail. Zoho's mail API does not allow calls straight from a web page (the browser blocks them),
 // so the app asks this function, which forwards the request to Zoho with the user's own access token and returns the answer.
 // It stores and logs nothing, only talks to mail.zoho.<region>, only reads accounts / message lists, and needs the token to work.
+import { guard } from './_guard.js'
 const DCS = new Set(['com', 'in', 'eu', 'com.au', 'jp'])
 const ID = '[A-Za-z0-9_-]+'; const Q = '(\\?[A-Za-z0-9=&_.%-]*)?'
 const ALLOWED = [
@@ -11,6 +12,7 @@ const ALLOWED = [
 ]
 
 export default async function handler(req, res) {
+  if (!guard(req, res, 'zoho', '')) return
   res.setHeader('cache-control', 'no-store')
   if (req.method !== 'GET') { res.status(405).json({ error: 'method not allowed' }); return }
   const { dc, p } = req.query

@@ -1,9 +1,11 @@
 // Long-lasting Zoho sign-in. A "Server-based" Zoho client gives a refresh token that keeps working until you revoke it; exchanging
 // it needs the client secret, which stays here on the server (Vercel env ZOHO_CLIENT_ID / ZOHO_CLIENT_SECRET) and never reaches the app.
 // GET says whether that is set up. POST swaps a sign-in code, or a refresh token, for a fresh access token. Nothing is stored or logged.
+import { guard } from './_guard.js'
 const DCS = new Set(['com', 'in', 'eu', 'com.au', 'jp'])
 
 export default async function handler(req, res) {
+  if (!guard(req, res, 'zoho-token', '')) return
   res.setHeader('cache-control', 'no-store')
   const id = process.env.ZOHO_CLIENT_ID; const secret = process.env.ZOHO_CLIENT_SECRET
   if (req.method === 'GET') { res.status(200).json(id && secret ? { configured: true, clientId: id } : { configured: false }); return }

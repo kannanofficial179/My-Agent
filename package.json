@@ -4,9 +4,11 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "node scripts/copy-engine.mjs && node scripts/get-voice-model.mjs && vite",
-    "build": "node scripts/copy-engine.mjs && node scripts/get-voice-model.mjs && tsc -b && vite build",
+    "dev": "node scripts/gen-security.ts && node scripts/copy-engine.mjs && node scripts/get-voice-model.mjs && vite",
+    "build": "node scripts/gen-security.ts && node scripts/copy-engine.mjs && node scripts/get-voice-model.mjs && tsc -b && vite build",
     "preview": "vite preview",
+    "security:gen": "node scripts/gen-security.ts",
+    "security:audit": "node scripts/audit-security.ts",
     "typecheck": "tsc -b --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",

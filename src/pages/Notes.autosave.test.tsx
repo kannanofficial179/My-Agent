@@ -52,3 +52,16 @@ it('still autosaves ordinary typing', async () => {
   await waitFor(() => expect(note()?.body).toBe('milk, tea'), { timeout: 2000 })
   expect(body().value).toBe('milk, tea')
 })
+
+it('keeps paragraphs: every Enter, blank lines and a trailing newline are saved as typed', async () => {
+  const text = 'First paragraph.\n\nSecond paragraph.\nThird line.\n'
+  type(text)
+  await waitFor(() => expect(note()?.body).toBe(text))
+  expect(body().value).toBe(text)
+})
+
+it('lets the note list shrink to the screen instead of growing with a long line', () => {
+  cleanup()
+  render(<MemoryRouter initialEntries={['/notes']}><Notes /></MemoryRouter>)
+  expect(document.querySelector('.grid')?.className).toMatch(/grid-cols-\[minmax\(0,1fr\)\]/)
+})

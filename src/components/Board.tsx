@@ -135,19 +135,20 @@ export function Board({ fen, orientation = 'white', movable = false, onMove, las
       />
       {pending && promoColor && (
         <div className="absolute inset-0 z-20 grid place-items-center rounded-xl bg-black/30 backdrop-blur-md" role="dialog" aria-label="Choose promotion piece">
-          <div className="glass flex gap-2 rounded-2xl p-3">
+          <div className="glass flex max-w-[calc(100%-16px)] flex-col items-center gap-1 rounded-2xl p-3"><div className="flex gap-2">
             {(['q', 'r', 'b', 'n'] as const).map((p) => (
               <button
                 key={p}
                 autoFocus={p === 'q'}
                 onClick={() => { onMove?.({ ...pending, promotion: p }); setPending(null) }}
-                className="grid h-16 w-16 place-items-center rounded-2xl bg-surface-2 text-4xl text-ink transition hover:bg-surface-3"
+                className="grid h-14 w-14 place-items-center rounded-2xl bg-surface-2 text-4xl text-ink transition hover:bg-surface-3 sm:h-16 sm:w-16"
                 aria-label={{ q: 'Queen', r: 'Rook', b: 'Bishop', n: 'Knight' }[p]}
               >
                 {{ q: promoColor === 'w' ? '♕' : '♛', r: promoColor === 'w' ? '♖' : '♜', b: promoColor === 'w' ? '♗' : '♝', n: promoColor === 'w' ? '♘' : '♞' }[p]}
               </button>
             ))}
-            <button onClick={() => setPending(null)} className="rounded-xl px-3 text-sm text-muted hover:text-ink">Cancel</button>
+            </div>
+            <button onClick={() => setPending(null)} className="rounded-xl px-4 py-1.5 text-sm text-muted hover:text-ink">Cancel</button>
           </div>
         </div>
       )}

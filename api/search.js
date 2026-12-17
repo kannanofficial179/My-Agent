@@ -1,9 +1,11 @@
 // Live web search through the Brave Search API. The key stays here on the server (env API_BRAVE) and never reaches the app.
 // Only the search words, language, safe-search and freshness are passed on. Nothing is stored or logged.
+import { guard } from './_guard.js'
 const FRESH = { day: 'pd', week: 'pw', month: 'pm', year: 'py' }
 const SAFE = new Set(['off', 'moderate', 'strict'])
 
 export default async function handler(req, res) {
+  if (!guard(req, res, 'search', String(req.query?.q ?? '') + '|' + String(req.query?.offset ?? ''))) return
   const send = (status, body, cache = 'no-store') => { res.setHeader('cache-control', cache); res.status(status).json(body) }
   if (req.method !== 'GET') return send(405, { error: 'method not allowed' })
   const key = process.env.API_BRAVE

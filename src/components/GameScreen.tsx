@@ -34,10 +34,10 @@ function PlayerBar({ name, sub, color, clock, active, lost, advantage }: { name:
         <div className={cx('grid h-9 w-9 shrink-0 place-items-center rounded-lg text-lg', color === 'w' ? 'bg-white text-black' : 'bg-black text-white ring-1 ring-line')}>{color === 'w' ? '♔' : '♚'}</div>
         <div className="min-w-0">
           <div className="truncate text-sm font-medium">{name}</div>
-          <div className="flex h-4 items-center gap-0.5 text-sm leading-none text-muted">
-            {sub && <span className="mr-1 text-xs">{sub}</span>}
-            {lost.map((t, i) => <span key={i} className="-mr-0.5">{GLYPH[t][color === 'w' ? 1 : 0]}</span>)}
-            {advantage > 0 && <span className="ml-1.5 text-xs text-ink">+{advantage}</span>}
+          <div className="flex h-4 min-w-0 items-center gap-0.5 text-sm leading-none text-muted">
+            {sub && <span className="mr-1 min-w-0 truncate text-xs">{sub}</span>}
+            <span className="flex shrink-0 items-center">{lost.map((t, i) => <span key={i} className="-mr-0.5">{GLYPH[t][color === 'w' ? 1 : 0]}</span>)}</span>
+            {advantage > 0 && <span className="ml-1.5 shrink-0 text-xs text-ink">+{advantage}</span>}
           </div>
         </div>
       </div>

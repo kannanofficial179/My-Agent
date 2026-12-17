@@ -32,6 +32,8 @@ export default function Play() {
     setResume(null); setGame(g)
   }
   const level = levelById(cfg.levelId)
+  // the setup page is long and Start is at its end: a game must open at its top, not where Start was
+  useEffect(() => { if (game) window.scrollTo({ top: 0 }) }, [game?.id])   // eslint-disable-line react-hooks/exhaustive-deps
 
   if (game) {
     const lvlId = (game.playerColor === 'w' ? game.black : game.white).levelId ?? cfg.levelId
@@ -61,12 +63,12 @@ export default function Play() {
         <div className="space-y-6">
           <Card>
             <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-muted"><Cpu size={16} />Difficulty</h2>
-            <div className="grid gap-2 sm:grid-cols-2">
+            <div className="grid grid-cols-2 gap-2">
               {LEVELS.map((l) => (
                 <button key={l.id} onClick={() => setCfg({ ...cfg, levelId: l.id })} aria-pressed={cfg.levelId === l.id}
-                  className={cx('rounded-xl border p-3 text-left transition', cfg.levelId === l.id ? 'border-accent bg-accent/10' : 'border-line bg-surface-2 hover:bg-surface-3')}>
-                  <div className="flex items-center justify-between"><span className="font-medium">{l.id}. {l.name}</span><Badge tone={l.id > 6 ? 'gold' : 'muted'}>~{l.nominal}</Badge></div>
-                  <div className="mt-0.5 text-xs text-muted">{l.blurb}</div>
+                  className={cx('rounded-xl border p-2.5 text-left transition sm:p-3', cfg.levelId === l.id ? 'border-accent bg-accent/10' : 'border-line bg-surface-2 hover:bg-surface-3')}>
+                  <div className="flex flex-wrap items-center justify-between gap-x-1"><span className="text-[14px] font-medium sm:text-base">{l.id}. {l.name}</span><Badge tone={l.id > 6 ? 'gold' : 'muted'}>~{l.nominal}</Badge></div>
+                  <div className="mt-0.5 text-[11.5px] leading-snug text-muted sm:text-xs">{l.blurb}</div>
                 </button>
               ))}
             </div>
@@ -74,11 +76,11 @@ export default function Play() {
           </Card>
           <Card>
             <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-muted"><Sparkles size={16} />Personality</h2>
-            <div className="grid gap-2 sm:grid-cols-2">
+            <div className="grid grid-cols-2 gap-2">
               {PERSONALITIES.map((p) => (
                 <button key={p.id} onClick={() => setCfg({ ...cfg, personality: p.id })} aria-pressed={cfg.personality === p.id}
-                  className={cx('rounded-xl border p-3 text-left transition', cfg.personality === p.id ? 'border-accent bg-accent/10' : 'border-line bg-surface-2 hover:bg-surface-3')}>
-                  <div className="font-medium">{p.name}</div><div className="text-xs text-muted">{p.blurb}</div>
+                  className={cx('rounded-xl border p-2.5 text-left transition sm:p-3', cfg.personality === p.id ? 'border-accent bg-accent/10' : 'border-line bg-surface-2 hover:bg-surface-3')}>
+                  <div className="text-[14px] font-medium sm:text-base">{p.name}</div><div className="text-[11.5px] leading-snug text-muted sm:text-xs">{p.blurb}</div>
                 </button>
               ))}
             </div>
@@ -103,8 +105,15 @@ export default function Play() {
             <span className="text-sm"><b>Rated game</b><br /><span className="text-xs text-muted">Updates your local rating. Hints, undo and live engine evaluation are disabled.</span></span>
           </label>
           <div className="rounded-2xl bg-surface-2 p-3 text-sm"><div className="text-muted">Opponent</div><div className="font-medium">{level.name} · {PERSONALITIES.find((p) => p.id === cfg.personality)?.name}</div></div>
-          <Button variant="gold" size="lg" className="w-full" icon={<PlayIcon size={18} />} onClick={() => start()}>Start game</Button>
+          <div className="hidden lg:block"><Button variant="gold" size="lg" className="w-full" icon={<PlayIcon size={18} />} onClick={() => start()}>Start game</Button></div>
         </Card>
+      </div>
+      {/* On a phone Start is always on screen, above the tab bar and clear of the assistant button */}
+      <div className="sticky bottom-[calc(76px+env(safe-area-inset-bottom))] z-20 mt-4 lg:hidden">
+        <div className="glass flex items-center gap-2 rounded-2xl p-2 pr-[68px]">
+          <div className="min-w-0 flex-1 px-2 text-[12.5px] leading-tight"><div className="text-muted">Opponent</div><div className="truncate font-medium">{level.name} · {PERSONALITIES.find((p) => p.id === cfg.personality)?.name}</div></div>
+          <Button variant="gold" aria-label="Start game" icon={<PlayIcon size={16} />} onClick={() => start()}>Start</Button>
+        </div>
       </div>
     </div>
   )

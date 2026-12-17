@@ -19,10 +19,10 @@ async function run(p: z.infer<typeof schema>, write: boolean): Promise<ActionRes
     return fail(e instanceof IntegrationError ? e.message : `${def.name} didn’t work just now.`, { card: { kind: 'plugin', title: `${def.name} setup`, link: `/settings?s=plugins&p=${def.id}`, tone: 'warn' } })
   }
 }
-export const readPlugin = defineAction({ name: 'readPlugin', group: 'application', risk: 'low', description: 'Read from a connected plugin (GitHub, Todoist, Trello, Asana, Notion, Dropbox, GitLab, Stack Overflow, Maps).', schema, run: (p) => run(p, false) })
+export const readPlugin = defineAction({ name: 'readPlugin', group: 'application', risk: 'low', description: 'Read from a connected plugin (GitHub, Todoist, Trello, Asana, Notion, Dropbox, GitLab, Google Tasks/Drive, Microsoft To Do/Outlook/OneDrive, Spotify, News, Expenses…).', schema, run: (p) => run(p, false) })
 export const writePlugin = defineAction({
   name: 'writePlugin', group: 'application', risk: 'high', description: 'Send or create something through a connected plugin (always asks first).', schema,
-  confirmText: (p) => `${p.plugin === 'telegram' ? 'Send this Telegram message to your chat' : `Add this to ${pluginById(p.plugin)?.name ?? p.plugin}`}?\n“${p.input}”`,
+  confirmText: (p) => `${p.plugin === 'telegram' ? 'Send this Telegram message to your chat' : `${['slack', 'microsoft-teams', 'zapier', 'webhooks'].includes(p.plugin) ? 'Send this to' : 'Add this to'} ${pluginById(p.plugin)?.name ?? p.plugin}`}?\n“${p.input}”`,
   run: (p) => run(p, true),
 })
 export const INTEGRATION_ACTIONS = [readPlugin, writePlugin]

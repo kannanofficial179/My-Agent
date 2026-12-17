@@ -1,5 +1,7 @@
 /// <reference types="vitest/config" />
 import { defineConfig, loadEnv, type Plugin } from 'vite'
+import { robotsMeta, type Policy } from './security/lib'
+import securityPolicy from './security/policy.json'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
@@ -29,8 +31,8 @@ const devApi = (): Plugin => ({
   name: 'dev-api',
   apply: 'serve',
   configureServer(server) {
-    for (const [k, v] of Object.entries(loadEnv(server.config.mode, server.config.root, ['API_', 'ZOHO_']))) process.env[k] ??= v
-    for (const name of ['tmdb', 'zoho-token', 'zoho', 'search', 'page']) server.middlewares.use(`/api/${name}`, async (req, res) => {
+    for (const [k, v] of Object.entries(loadEnv(server.config.mode, server.config.root, ['API_', 'ZOHO_', 'CLOUDFLARE_', 'FIREBASE_', 'VITE_FIREBASE_PROJECT', 'IMAGE_']))) process.env[k] ??= v
+    for (const name of ['tmdb', 'zoho-token', 'zoho', 'search', 'page', 'image']) server.middlewares.use(`/api/${name}`, async (req, res) => {
       const reply = Object.assign(res, {
         status: (code: number) => { res.statusCode = code; return reply },
         json: (body: unknown) => { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(body)) },
@@ -51,7 +53,13 @@ const devApi = (): Plugin => ({
   },
 })
 
+/** Adds the robots meta tag the crawler policy asks for (nothing when public indexing is allowed). */
+const crawlerPolicy = (): Plugin => ({ name: 'crawler-policy', transformIndexHtml: (html) => html.replace('</head>', `${robotsMeta(securityPolicy as unknown as Policy)}</head>`) })
+
 export default defineConfig({
+  // Never publish source maps or debug output: the production bundle is minified, and that only slows reading it down.
+  build: { sourcemap: false },
+  esbuild: { ...(process.env.NODE_ENV === 'production' ? { drop: ['debugger' as const], pure: ['console.log', 'console.debug', 'console.trace'] } : {}) },
   base: process.env.VITE_BASE ?? '/',
   define: {
     __APP_COMMIT__: JSON.stringify(commit),
@@ -64,6 +72,7 @@ export default defineConfig({
     react(),
     tailwindcss(),
     devApi(),
+    crawlerPolicy(),
     versionFile(),
     VitePWA({
       // A new version waits until the person presses "Update now"; src/update/updater.ts registers the worker.

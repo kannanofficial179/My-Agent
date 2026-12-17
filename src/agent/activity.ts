@@ -67,6 +67,8 @@ const RUNNING: Record<string, string> = {
   getStreamingStatus: 'Checking playback availability…', searchYouTubeVideos: 'Searching for videos…', getVideoDetails: 'Retrieving video information…',
   playLearningVideo: 'Loading your selected video…', saveLearningVideo: 'Saving the video…', createLearningCollection: 'Creating your collection…',
   addVideoToCollection: 'Updating your video playlist…', removeVideoFromCollection: 'Updating your video playlist…', playCollection: 'Preparing the video player…',
+  // images
+  generateImage: 'Generating your image…', generateImagePaid: 'Generating your image…',
   // mail, calendar, plugins
   checkGmail: 'Retrieving your emails…', checkNewMail: 'Retrieving your emails…', readMailFrom: 'Reading the selected email…', searchMail: 'Searching your inbox…',
   checkGoogleCalendar: 'Retrieving your calendar…', getWeather: 'Retrieving the weather…', convertCurrency: 'Retrieving the exchange rate…',
@@ -145,6 +147,11 @@ export async function during<T>(text: string, work: () => Promise<T>): Promise<T
   try { return await work() } finally {
     if (mine === turn && useActivity.getState().text === text) useActivity.setState({ text: before })
   }
+}
+/** Shows a real step of a longer operation (an image being made). Does nothing outside a chat turn. */
+export function setActivity(text: string) {
+  if (useActivity.getState().text === null) return
+  useActivity.setState({ text }); if (!/^(?:Verifying|Checking whether)/.test(text)) worked = text
 }
 export function atStep(n: number, of: number) {
   if (useActivity.getState().text !== null) useActivity.setState({ step: { n, of } })

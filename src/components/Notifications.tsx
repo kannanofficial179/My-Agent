@@ -6,9 +6,27 @@ import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Bell, CheckCheck, X } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
+import { create } from 'zustand'
 import { useApp, type Notice } from '@/store/app'
 import { useChat } from '@/agent/ui/chatStore'
 import { cx } from '@/components/ui'
+
+/** One open/closed state for the list, so the bell, the Home tile and anything else open the same panel. */
+const useNoticePanel = create<{ open: boolean }>(() => ({ open: false }))
+export const openNotifications = () => useNoticePanel.setState({ open: true })
+/** How many notifications have not been read. */
+export const useUnreadCount = () => useApp((s) => s.notices.filter((n) => !n.read).length)
+
+/** A round bell like the theme button in Settings: opens the same list and shows how many are unread. */
+export function NotificationsButton() {
+  const unread = useUnreadCount()
+  return (
+    <button type="button" onClick={openNotifications} aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'} className="relative grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface-2 text-muted transition hover:text-ink active:scale-95">
+      <Bell size={18} strokeWidth={1.75} />
+      {unread > 0 && <span data-testid="home-unread" className="absolute -right-0.5 -top-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-accent px-1 text-[10px] font-semibold leading-none text-white ring-2 ring-bg">{unread > 99 ? '99+' : unread}</span>}
+    </button>
+  )
+}
 
 /** Tapping a notification opens the place it is about. */
 export function useOpenNotice() {
@@ -29,22 +47,24 @@ const ago = (at: number, now: number) => {
 const startOfToday = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime() }
 
 /** The bell. Its badge counts only what has not been read; the list keeps older ones until you clear them. */
-export function Notifications() {
+export function Notifications({ bell = true, panel = true }: { bell?: boolean; panel?: boolean } = {}) {
   const notices = useApp((s) => s.notices); const { markNoticeRead, markAllNoticesRead, removeNotice, clearNotices } = useApp.getState()
   const lock = useLock()
-  const [open, setOpen] = useState(false); const [tab, setTab] = useState<'all' | 'unread'>('all'); const openNotice = useOpenNotice()
+  const open = useNoticePanel((s) => s.open); const setOpen = (v: boolean | ((o: boolean) => boolean)) => useNoticePanel.setState((s) => ({ open: typeof v === 'function' ? v(s.open) : v }))
+  useEffect(() => () => { if (panel) useNoticePanel.setState({ open: false }) }, [panel])   // the panel never outlives the component that draws it
+  const [tab, setTab] = useState<'all' | 'unread'>('all'); const openNotice = useOpenNotice()
   const unread = notices.filter((n) => !n.read).length
   const [now, setNow] = useState(Date.now())
-  useEffect(() => { if (!open) return; setNow(Date.now()); const t = setInterval(() => setNow(Date.now()), 30000); const k = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }; window.addEventListener('keydown', k); return () => { clearInterval(t); window.removeEventListener('keydown', k) } }, [open])
+  useEffect(() => { if (!open || !panel) return; setNow(Date.now()); const t = setInterval(() => setNow(Date.now()), 30000); const k = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }; window.addEventListener('keydown', k); return () => { clearInterval(t); window.removeEventListener('keydown', k) } }, [open])
   const shown = useMemo(() => (tab === 'unread' ? notices.filter((n) => !n.read) : notices), [notices, tab])
   const today = startOfToday(); const groups = [{ label: 'Today', items: shown.filter((n) => n.at >= today) }, { label: 'Earlier', items: shown.filter((n) => n.at < today) }].filter((g) => g.items.length)
   return (
     <div className="relative">
-      <button onClick={() => setOpen((o) => !o)} aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'} aria-expanded={open} className="relative grid h-9 w-9 place-items-center rounded-full text-muted transition hover:bg-surface-2 hover:text-ink">
+      {bell && <button onClick={() => setOpen((o) => !o)} aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'} aria-expanded={open} className="relative grid h-9 w-9 place-items-center rounded-full text-muted transition hover:bg-surface-2 hover:text-ink">
         <Bell size={18} strokeWidth={1.75} />
         {unread > 0 && <span className="absolute -right-0.5 -top-0.5 grid h-[17px] min-w-[17px] place-items-center rounded-full bg-accent px-1 text-[10px] font-semibold leading-none text-white ring-2 ring-bg" data-testid="unread-count">{unread > 99 ? '99+' : unread}</span>}
-      </button>
-      {createPortal(<AnimatePresence>
+      </button>}
+      {panel && createPortal(<AnimatePresence>
         {open && (<>
           <div className="fixed inset-0 z-[89]" onClick={() => setOpen(false)} aria-hidden />
           <motion.div role="dialog" aria-label="Notifications" initial={{ opacity: 0, y: -6, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.18 }}
