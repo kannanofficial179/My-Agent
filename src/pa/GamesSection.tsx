@@ -77,7 +77,7 @@ export function GamesSection() {
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2"><h3 className="text-[19px] font-semibold tracking-tight sm:text-2xl">{selected.name}</h3>{resumable ? <Badge tone="gold">Unfinished session</Badge> : <Badge>No saved session</Badge>}</div>
           <p className="mt-1 hidden text-[14px] text-muted sm:block">{selected.blurb}</p>
-          <p className="mt-2 text-[13px] text-muted">{isChess ? (chess.active ? `${Math.ceil(chess.active.sans.length / 2)} moves played · ${chess.active.fen.split(' ')[1] === 'w' ? 'White' : 'Black'} to move` : 'Stockfish runs entirely on your device.') : save ? `${preview?.line ?? 'In progress'} · saved ${fmtAgo(save.updatedAt, Date.now())}` : 'Your progress for this game is saved separately.'}</p>
+          <p className="mt-2 text-[13px] text-muted">{isChess ? (chess.active ? `${Math.ceil(chess.active.sans.length / 2)} moves played · ${chess.active.fen.split(' ')[1] === 'w' ? 'White' : 'Black'} to move` : 'Intelligence runs entirely on your device.') : save ? `${preview?.line ?? 'In progress'} · saved ${fmtAgo(save.updatedAt, Date.now())}` : 'Your progress for this game is saved separately.'}</p>
           <div className="mt-3 grid max-w-md grid-cols-3 gap-1.5 text-[12px]">
             <div className="rounded-xl bg-surface-2 px-2.5 py-1.5"><div className="text-muted">Best</div><div className="font-medium tabular-nums">{bestText(selected, st, profile.rating)}</div></div>
             <div className="rounded-xl bg-surface-2 px-2.5 py-1.5"><div className="text-muted">Completed</div><div className="font-medium tabular-nums">{completed}</div></div>

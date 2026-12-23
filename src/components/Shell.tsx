@@ -1,3 +1,5 @@
+import { ControlOverlay } from '@/control/ui/ControlOverlay'
+import { useControl } from '@/control/store'
 import { veil } from '@/privacy/notices'
 import { useLock } from '@/privacy/store'
 import { startHealthMonitor } from '@/audit/monitor'
@@ -182,6 +184,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const tab = useTabNav()
   useEffect(() => { setNavigator((to, o) => navigate(to, o)); return () => setNavigator(null) }, [navigate])
   useEffect(() => { void startAgent() }, [])
+  useEffect(() => { void useControl.getState().load() }, [])
   useEffect(() => startHealthMonitor(), [])
   useEffect(() => updater.start(({ kind }) => {
     if (kind === 'offline-ready') notify({ title: 'Ready for offline use', body: 'Everything is cached on this device, including the chess engine.', kind: 'success' })
@@ -246,6 +249,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <MusicDock />
       <Assistant />
       <BoboIndicator />
+      <ControlOverlay />
       <RingOverlay />
     </div>
   )

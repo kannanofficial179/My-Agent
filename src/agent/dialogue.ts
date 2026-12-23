@@ -1,3 +1,5 @@
+import { controlFlow } from '@/control/bobo'
+import { commandFlow } from '@/commands/run'
 import { modulesForMessage, moduleLabel } from '@/privacy/modules'
 import { lockedOf } from '@/privacy/store'
 import type { ChatCard } from '@/db/types'
@@ -37,6 +39,9 @@ import { parseApp, runApp } from './appControl'
 import { parseIntegration } from './integrationFlow'
 import { imageFlow } from '@/imageStudio/flow'
 import { parseNeuro } from '@/games/neuroquest/chat'
+import { parseBudget, parseExpenseReply } from '@/budgets/chat'
+import { clearPendingExpense, getPendingExpense } from './actions/budgets'
+import { useBudgets } from '@/budgets/store'
 import { getSave } from '@/db/games'
 import { parseSchedule } from './schedule'
 import { parseDj } from './nlp/musicDj'
@@ -56,7 +61,7 @@ export interface Reply {
   signal?: 'new_conversation'
   ok?: boolean
 }
-export interface HandleOptions { now?: Date; source?: 'chat' | 'voice'; /** Internal: this text is already one clause of a compound request. */ single?: boolean }
+export interface HandleOptions { now?: Date; source?: 'chat' | 'voice'; /** Internal: do not look for custom Action Commands (this text was rewritten by one). */ noCommands?: boolean; /** Internal: this text is already one clause of a compound request. */ single?: boolean }
 
 /** Pluggable pre-processor so the workflow module can claim compound / automation requests without a circular import. */
 type Preprocessor = (text: string, now: Date, opts?: { when?: ParsedWhen; source?: 'chat' | 'voice' }) => Promise<Reply | null>
@@ -188,7 +193,7 @@ const onSudoku = () => currentPath() === '/g/sudoku'
 const HELP = [
   'I can work with your whole app — all on this device:',
   '• Notes, tasks, reminders, alarms, calendar events and focus timers',
-  '• Open any game, start Sudoku, or play chess against Stockfish (“Let’s play chess”, “You play Black”, “e4”)',
+  '• Open any game, start Sudoku, or play chess against Intelligence (“Let’s play chess”, “You play Black”, “e4”)',
   '• Hints, undo, game analysis and explanations of the AI’s moves',
   '• Music: “play my music”, “next song”, or paste a song link to add it',
   '• Progress summaries and settings (“switch to dark mode”)',
@@ -344,8 +349,35 @@ async function understand(textIn: string, opts: HandleOptions): Promise<Reply> {
     if (rec.intent === 'no' && o.otherwise) return exec(o.otherwise.action, o.otherwise.params, { source })
     if (rec.intent === 'no') return say(o.action === 'enableWebSearch' ? 'No problem — I will stay offline.' : 'Okay — I did not do that.')
   }
+  // Action Commands: the person's own trigger phrases for any action; the rest of the sentence is its details
+  if (!opts.noCommands && !ctx.frame && !ctx.pickSong) {
+    const c = await commandFlow(text, now, source, { exec: (a, p, o) => exec(a, p, o), say: (t) => handleMessage(t, { ...opts, noCommands: true }) })
+    if (c) return c
+  }
+  // Chromium Control: operate Hobbay on screen (only when it is switched on in Settings), plus stop / pause / chess-playing commands
+  if (!ctx.frame && !ctx.pickSong) { const c = await controlFlow(text, now); if (c) return { text: c.text, source: 'app', ok: c.ok, chips: c.chips } }
   // "where is the theme option here", "what is this page": answered from the screen, before any rule that acts on keywords
   if (ctx.frame?.asking !== 'title' && !ctx.pageAsk) { const r = await screenFlow(text, page); if (r) return r }
+  // Budgets: "create a budget for 5000", "add a Food category", "add a hotel expense", "Ann paid 500", "who owes me", "how much did we spend on food". Reads the stored budgets only.
+  if (!ctx.frame && !ctx.pickSong && !ctx.guidanceAsk) {
+    if (!useBudgets.getState().loaded) await useBudgets.getState().load().catch(() => undefined)
+    const bs = useBudgets.getState(), people = (title?: string) => bs.members.filter((m) => !m.removedAt && bs.budgets.find((b) => b.id === m.budgetId && !b.archivedAt && (!title || b.title === title))).map((m) => m.name)
+    // a question Bobo asked while recording an expense ("How much was it?", "Who paid?") is answered here
+    const pend = getPendingExpense()
+    if (pend) { const r = parseExpenseReply(text, pend.ask, people(pend.budget)); if (r) { clearPendingExpense(); return exec('addBudgetExpense', { name: pend.name, amount: r.amount ?? pend.amount, items: pend.items, category: pend.category, method: pend.method, paidBy: r.paidBy ?? pend.paidBy, split: pend.split, budget: pend.budget }, { source }) } else if (/^(?:no|cancel|never ?mind|stop|forget it)\b/i.test(text)) { clearPendingExpense(); return say('Okay, I did not add that expense.') } }
+    const n = parseBudget(text, { budgets: bs.budgets.filter((b) => !b.archivedAt).map((b) => ({ title: b.title, people: bs.members.filter((m) => m.budgetId === b.id && !m.removedAt).map((m) => m.name) })) })
+    if (n) { clearPendingExpense(); switch (n.kind) {
+      case 'create': return exec('createBudget', { title: n.title, total: n.total, currency: n.currency, purpose: n.purpose, members: n.members }, { source })
+      case 'addPerson': return exec('addBudgetParticipant', { name: n.name, budget: n.budget }, { source })
+      case 'setSelf': return exec('setBudgetSelf', { person: n.person, budget: n.budget }, { source })
+      case 'addCategory': return exec('addBudgetCategory', { name: n.name, planned: n.planned, budget: n.budget }, { source })
+      case 'pay': return exec('recordBudgetPayment', { person: n.person, amount: n.amount, budget: n.budget }, { source })
+      case 'settle': return exec('recordBudgetSettlement', { from: n.from, to: n.to, amount: n.amount, budget: n.budget }, { source })
+      case 'expense': return exec('addBudgetExpense', { name: n.name, amount: n.amount, items: n.items, category: n.category, paidBy: n.paidBy, split: n.split, budget: n.budget }, { source })
+      case 'items': return exec('addBudgetExpenseItems', { expense: n.expense, items: n.items, budget: n.budget }, { source })
+      case 'status': return exec('getBudgetStatus', { what: n.what, category: n.category, person: n.person, budget: n.budget }, { source })
+    } }
+  }
   // conversation: small talk, how-to questions, questions about what is saved, "don't …"
   if (!ctx.frame && !ctx.pickSong && !ctx.guidanceAsk) {
     const r = await chatFlow(text, now, ctx, { exec, search: doSearch, help: HELP, source }); if (r) return r

@@ -29,7 +29,7 @@ export interface GameDef {
 }
 
 export const GAMES: GameDef[] = [
-  { id: 'chess', name: 'Chess', blurb: 'Play Stockfish, solve puzzles, analyse and learn.', cats: ['strategy'], icon: Crown, route: '/play', difficulty: 5, levels: [], best: 'score', dailyType: 'chess',
+  { id: 'chess', name: 'Chess', blurb: 'Play Intelligence, solve puzzles, analyse and learn.', cats: ['strategy'], icon: Crown, route: '/play', difficulty: 5, levels: [], best: 'score', dailyType: 'chess',
     rules: ['Checkmate the opponent’s king.'] },
   { id: 'sudoku', name: 'Sudoku', blurb: 'Fill the grid so every row, column and box holds each number once.', cats: ['logic', 'number'], icon: Grid3x3, route: '/g/sudoku', difficulty: 3, levels: ['easy', 'medium', 'hard', 'expert'], best: 'time', dailyType: 'sudoku',
     rules: ['Fill every empty cell with a number.', 'Each row, column and box must contain every number exactly once.', 'Use notes (pencil marks) to track candidates.', '4×4 uses 2×2 boxes, 6×6 uses 3×2 boxes, 9×9 uses 3×3 boxes.'] },

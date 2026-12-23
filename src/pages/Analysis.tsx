@@ -104,7 +104,7 @@ export default function Analysis() {
     const s = side === 'w' ? analysis!.white : analysis!.black
     return (
       <div>
-        <div className="mb-3"><div className="truncate text-[13px] text-muted">{side === 'w' ? game.white.name : game.black.name}</div><div className="text-[32px] font-semibold leading-tight tabular-nums">{s.accuracy === null ? '–' : `${s.accuracy.toFixed(0)}%`}<span className="ml-1.5 text-[13px] font-normal text-muted">accuracy</span></div></div>
+        <div className="mb-3"><div className="truncate text-[13px] text-muted">{(side === 'w' ? game.white.name : game.black.name).replace(/^Stockfish/, 'Intelligence')}</div><div className="text-[32px] font-semibold leading-tight tabular-nums">{s.accuracy === null ? '–' : `${s.accuracy.toFixed(0)}%`}<span className="ml-1.5 text-[13px] font-normal text-muted">accuracy</span></div></div>
         <div className="grid grid-cols-3 gap-1.5 text-xs">
           {QUALITY_ORDER.map((q) => <div key={q} className="flex items-center justify-between rounded-lg bg-surface-2 px-2 py-1.5"><span className="flex items-center gap-1.5"><QualityDot q={q} /></span><b className="tabular-nums">{s.counts[q]}</b></div>)}
         </div>
@@ -125,11 +125,11 @@ export default function Analysis() {
 
   return (
     <div>
-      <PageHeader title="Game Analysis" subtitle={<>{game.white.name} vs {game.black.name} · {game.status === 'finished' ? reasonText(game.reason, game.result) : 'In progress'}{opening && <> · <span className="text-accent">{opening}</span></>}</>}
-        actions={<><Button onClick={() => setFlip((f) => !f)} icon={<FlipVertical2 size={15} />}>Flip</Button><Button variant="primary" disabled={!!progress} onClick={run} icon={<Microscope size={15} />}>{analysis ? 'Re-analyse' : 'Analyse with Stockfish'}</Button></>} />
-      {progress && <Card className="mb-5"><div className="mb-2 flex justify-between text-sm"><Spinner label={`Stockfish is analysing (depth ${settings.analysisDepth})…`} /><span className="tabular-nums text-muted">{progress.done}/{progress.total}</span></div><Progress value={(progress.done / progress.total) * 100} /><Button size="sm" variant="ghost" className="mt-2" onClick={() => { token.current.cancelled = true }}>Cancel</Button></Card>}
+      <PageHeader title="Game Analysis" subtitle={<>{game.white.name.replace(/^Stockfish/, 'Intelligence')} vs {game.black.name.replace(/^Stockfish/, 'Intelligence')} · {game.status === 'finished' ? reasonText(game.reason, game.result) : 'In progress'}{opening && <> · <span className="text-accent">{opening}</span></>}</>}
+        actions={<><Button onClick={() => setFlip((f) => !f)} icon={<FlipVertical2 size={15} />}>Flip</Button><Button variant="primary" disabled={!!progress} onClick={run} icon={<Microscope size={15} />}>{analysis ? 'Re-analyse' : 'Analyse with Intelligence'}</Button></>} />
+      {progress && <Card className="mb-5"><div className="mb-2 flex justify-between text-sm"><Spinner label={`Intelligence is analysing (depth ${settings.analysisDepth})…`} /><span className="tabular-nums text-muted">{progress.done}/{progress.total}</span></div><Progress value={(progress.done / progress.total) * 100} /><Button size="sm" variant="ghost" className="mt-2" onClick={() => { token.current.cancelled = true }}>Cancel</Button></Card>}
       {error && <Card className="mb-5 flex items-center gap-2 border-bad/30 text-bad"><AlertTriangle size={16} />{error}</Card>}
-      {!analysis && !progress && <Card className="mb-5 flex flex-wrap items-center justify-between gap-3"><div><div className="font-medium">This game has not been analysed yet</div><p className="text-sm text-muted">Analysis runs on your device with Stockfish and works offline. A 40-move game takes about 10–30 seconds.</p></div><Button variant="primary" onClick={run} icon={<Microscope size={16} />}>Start analysis</Button></Card>}
+      {!analysis && !progress && <Card className="mb-5 flex flex-wrap items-center justify-between gap-3"><div><div className="font-medium">This game has not been analysed yet</div><p className="text-sm text-muted">Analysis runs on your device with Intelligence and works offline. A 40-move game takes about 10–30 seconds.</p></div><Button variant="primary" onClick={run} icon={<Microscope size={16} />}>Start analysis</Button></Card>}
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,620px)_1fr]">
         <div className="board-fit-game mx-auto w-full space-y-3">
@@ -211,7 +211,7 @@ export default function Analysis() {
           <details className="card p-4 text-sm text-muted">
             <summary className="flex cursor-pointer items-center gap-2 text-ink"><Info size={15} />How are moves classified?</summary>
             <div className="mt-3 space-y-2">
-              <p>Stockfish evaluates the position before and after every move. Evaluations are converted to a win probability (a logistic curve in the style of Lichess). A move’s <b>loss</b> is how many win-probability points the mover gave up compared with the engine’s best move.</p>
+              <p>Intelligence evaluates the position before and after every move. Evaluations are converted to a win probability (a logistic curve in the style of Lichess). A move’s <b>loss</b> is how many win-probability points the mover gave up compared with the engine’s best move.</p>
               <p>Best = the engine’s top move (or ≤0.5 points lost) · Excellent &lt;2 · Good &lt;5 · Inaccuracy &lt;10 · Mistake &lt;20 · Blunder ≥20. <b>Accuracy</b> averages a per-move score derived from that loss.</p>
               <p>These are engine <i>estimates</i> at a fixed search depth ({analysis?.depth ?? settings.analysisDepth}); deeper analysis may change some labels. They measure how closely moves match the engine — not intelligence or an official rating.</p>
             </div>

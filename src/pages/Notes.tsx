@@ -9,8 +9,10 @@ import { ConfirmModal } from '@/games/shared/ui'
 import { usePA } from '@/pa/store'
 import { usePagePublish } from '@/agent/page/context'
 import { fmtAgo } from '@/pa/logic'
+import { BudgetTab } from '@/budgets/ui/BudgetTab'
+import { Segmented } from '@/components/ui'
 
-export default function Notes() {
+function NotesBoard() {
   const notes = usePA((s) => s.notes)
   const [sp, setSp] = useSearchParams()
   const [q, setQ] = useState('')
@@ -102,6 +104,18 @@ export default function Notes() {
       </div>
       {zoom && <div role="dialog" aria-label="Photo" onClick={() => setZoom(null)} className="fixed inset-0 z-[80] grid place-items-center bg-black/80 p-4"><img src={zoom} alt="" className="max-h-full max-w-full rounded-2xl" /><button aria-label="Close photo" className="absolute right-4 top-4 grid h-10 w-10 place-items-center rounded-full bg-white/20 text-white"><X size={20} /></button></div>}
       <ConfirmModal open={confirm} title="Delete this note?" body="It will be removed from this device. This cannot be undone." confirm="Delete" danger onClose={() => setConfirm(false)} onConfirm={() => { pending.current = null; void usePA.getState().deleteNote(sel!.id); setSp({}) }} />
+    </div>
+  )
+}
+
+/** Notes, with a dedicated Budget section beside them. The notes themselves are untouched. */
+export default function Notes() {
+  const [sp, setSp] = useSearchParams(); const tab = sp.get('tab') === 'budget' ? 'budget' : 'notes'
+  const go = (v: 'notes' | 'budget') => { const n = new URLSearchParams(); if (v === 'budget') n.set('tab', 'budget'); setSp(n) }
+  return (
+    <div>
+      <div className={cx('mb-4', tab === 'notes' && sp.get('id') && 'hidden lg:block')}><Segmented label="Notes sections" value={tab} onChange={go} options={[{ value: 'notes', label: 'Notes' }, { value: 'budget', label: 'Budget' }]} /></div>
+      {tab === 'budget' ? <><PageHeader title="Budget" subtitle="Plan, collect and track money for anything" /><BudgetTab /></> : <NotesBoard />}
     </div>
   )
 }

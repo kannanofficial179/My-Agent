@@ -1,3 +1,5 @@
+import { ActionCommandsPage } from '@/commands/ui/ActionCommandsPage'
+import { ControlSettings } from '@/control/ui/ControlSettings'
 import { Guard } from '@/privacy/ui/Guard'
 import { PrivacySettings } from '@/privacy/ui/PrivacySettings'
 import { useLock } from '@/privacy/store'
@@ -38,6 +40,8 @@ const PAGES: Record<SectionId, () => ReactNode> = {
   appearance: () => <AppearancePage />,
   notifications: () => <NotificationsPage />,
   assistant: () => <><BoboSettings /><AssistantStudio /><ResearchSettings /><PASettings /><AssistantSettings /></>,
+  control: () => <ControlSettings />,
+  commands: () => <ActionCommandsPage />,
   memory: () => <MemorySettings />,
   modules: () => <StreamingSettings />,
   share: () => <ShareSettings />,

@@ -1,6 +1,6 @@
 /**
  * Brain-training exercise generators. Every answer is derived from chess.js (rules) or from
- * verified puzzle lines / Stockfish evaluations — nothing is hand-guessed. These scores are
+ * verified puzzle lines / Intelligence evaluations — nothing is hand-guessed. These scores are
  * practice feedback only and are NOT an IQ or intelligence measure.
  */
 import { Chess, type Color, type Square, type PieceSymbol } from 'chess.js'
@@ -196,7 +196,7 @@ async function decision(d: number, r: Rng, engine: EngineLike): Promise<Exercise
     if (near > 2) continue
     const choices = shuffle(scored.slice(0, 3), r)
     const acceptable = choices.map((s, k) => (s.cp >= best.cp - 25 ? k : -1)).filter((k) => k >= 0)
-    return { module: 'decision', kind: 'choice', fen, orientation: orient(fen), showBoard: true, prompt: 'Which move is the most practical?', options: choices.map((s) => s.san), correct: acceptable, explain: scored.slice(0, 3).map((s) => `${s.san}: ${(s.cp / 100).toFixed(2)}`).join(' · ') + ' (evaluations from the mover’s perspective, Stockfish depth ' + (10 + d) + ')' }
+    return { module: 'decision', kind: 'choice', fen, orientation: orient(fen), showBoard: true, prompt: 'Which move is the most practical?', options: choices.map((s) => s.san), correct: acceptable, explain: scored.slice(0, 3).map((s) => `${s.san}: ${(s.cp / 100).toFixed(2)}`).join(' · ') + ' (evaluations from the mover’s perspective, Intelligence depth ' + (10 + d) + ')' }
   }
   throw new Error('no decision exercise found')
 }

@@ -72,7 +72,7 @@ export default function Play() {
                 </button>
               ))}
             </div>
-            <p className="mt-3 text-xs text-muted">Ratings are nominal labels for your local rating only. Stockfish’s strength settings do not map exactly to human Elo.</p>
+            <p className="mt-3 text-xs text-muted">Ratings are nominal labels for your local rating only. Intelligence’s strength settings do not map exactly to human Elo.</p>
           </Card>
           <Card>
             <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-muted"><Sparkles size={16} />Personality</h2>

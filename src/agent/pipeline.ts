@@ -4,6 +4,7 @@ import { ACTIONS } from './actions/registry'
 import type { Outcome } from './actions/types'
 import { logAction } from './storage'
 import { assistantMayUse } from '@/studio/store'
+import { blockedBy } from '@/commands/store'
 import { actionStatus, during, stopRequested, verifyStatus } from './activity'
 
 export interface RunOptions {
@@ -31,6 +32,12 @@ export async function runAction(name: string, rawParams: unknown, opts: RunOptio
   if (source !== 'workflow') {
     const locked = lockedOf(modulesForAction(name))
     if (locked.length) return { status: 'failed', message: `${moduleLabel(locked[0])} is locked. Open it and unlock it first.` }
+  }
+
+  // a command the person switched off in Settings → Action Commands does not run, whichever way it was asked for
+  if (source !== 'workflow') {
+    const off = blockedBy(name, rawParams)
+    if (off) return { status: 'failed', message: `“${off.name}” is switched off. You can turn it back on in Settings → Action Commands.` }
   }
 
   const parsed = def.schema.safeParse(rawParams ?? {})

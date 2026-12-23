@@ -4,8 +4,10 @@ import { askConfirm } from '../../components/Dialogs'
 import { useVideo } from '@/streaming/player'
 import { memo, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation } from 'react-router-dom'
+import { useControl } from '@/control/store'
+import { GAME_NAMES, PAGES } from '../nlp/intents'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Bot, Check, ChevronRight, Paperclip, Clock3, History, Maximize2, Mic, MicOff, Minimize2, Plus, SendHorizontal, Square, Trash2, WifiOff, X } from 'lucide-react'
+import { MonitorCog, Bot, Check, ChevronRight, Paperclip, Clock3, History, Maximize2, Mic, MicOff, Minimize2, Plus, SendHorizontal, Square, Trash2, WifiOff, X } from 'lucide-react'
 import { cx } from '@/components/ui'
 import type { ChatCard } from '@/db/types'
 import { downloadAttachment } from '@/plugins/zoho'
@@ -45,6 +47,24 @@ function useSuggestions(): string[] {
 const BoboIcon = () => <img src={`${import.meta.env.BASE_URL}bobo/icon.png`} alt="" aria-hidden draggable={false} className="h-8 w-8 object-contain" />
 
 /** Who is answering. Only shows once there is more than Bobo to choose from. */
+/** Attached automatically whenever the assistant opens: Bobo is looking at this Hobbay screen. Lit green when Chromium Control is on, so Bobo can also operate it. */
+function ScreenChip() {
+  const on = useControl((x) => x.prefs.enabled), busy = useControl((x) => x.session === 'running')
+  const path = useLocation().pathname
+  // named after the screen Bobo is actually looking at, and it follows you as you move around
+  const CHESS = /^\/(play|versus|puzzles|openings|learn|coach|games|analysis)(\/|$)/
+  const name = CHESS.test(path) ? 'Chess' : path.startsWith('/g/') ? (GAME_NAMES[path.slice(3)] ?? 'Game') : path.startsWith('/streaming') ? 'Streaming' : path.startsWith('/workflows') ? 'Automations' : (PAGES.find((p) => p[0] === path)?.[1] ?? null)
+  const label = name ? `${name} screen` : 'Chromium screen'
+  const state = busy ? 'working' : on ? 'watching, control on' : 'watching, view only'
+  return (
+    <Link to="/settings?s=control" data-testid="screen-chip" aria-label={`${label}, ${state}`}
+      title={on ? 'Bobo is watching this Chromium screen and can operate it when you ask. Tap for settings.' : 'Bobo is watching this Chromium screen. Turn on Chromium Control in Settings so it can operate it.'}
+      className="flex shrink-0 items-center gap-1.5 rounded-full bg-surface-2 px-2.5 py-1.5 text-[11.5px] font-medium text-muted hover:text-ink">
+      <span className={cx('h-1.5 w-1.5 rounded-full', busy ? 'animate-pulse bg-cyan-400' : on ? 'bg-emerald-400' : 'bg-muted')} /><MonitorCog size={13} /><span className="max-[380px]:hidden" data-testid="screen-chip-label">{label}</span>
+    </Link>
+  )
+}
+
 function AssistantPicker() {
   const { assistants, currentId } = useStudio(); const on = assistants.filter((a) => a.active)
   const cur = assistants.find((a) => a.id === currentId)
@@ -125,8 +145,9 @@ function Panel({ full }: { full: boolean }) {
   const online = typeof navigator === 'undefined' ? true : navigator.onLine
   const { settings } = useApp(); const suggestions = useSuggestions(); const workingWith = useWorkingWith()
   const [text, setText] = useState(''); const [listening, setListening] = useState(false); const [voiceMsg, setVoiceMsg] = useState('')
-  const endRef = useRef<HTMLDivElement>(null); const inputRef = useRef<HTMLInputElement>(null)
+  const endRef = useRef<HTMLDivElement>(null); const inputRef = useRef<HTMLTextAreaElement>(null)
   useEffect(() => { void chat.open() }, [])   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const t = inputRef.current; if (t && !text) t.style.height = 'auto' }, [text])
   useEffect(() => { endRef.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }) }, [chat.messages.length, chat.typing])
   useEffect(() => () => { stopListening(); stopSpeaking() }, [])
   // Voice conversation: what you say is sent, the reply is spoken back, and if the assistant asked a question
@@ -159,6 +180,7 @@ function Panel({ full }: { full: boolean }) {
         <div className="min-w-0 flex-1 leading-tight"><div className="text-[14.5px] font-semibold">{studio.assistants.find((a) => a.id === studio.currentId)?.name ?? 'Assistant'}</div>
           {workingWith && <div className="truncate text-[11px] text-muted" data-testid="working-with">Working with: {workingWith}</div>}
           {!online && <div className="flex items-center gap-1 text-[11px] text-[#b8913f]" role="status"><WifiOff size={11} />Offline — everything local still works</div>}</div>
+        <ScreenChip />
         <button onClick={() => void chat.newChat()} aria-label="New conversation" className="rounded-full p-2 text-muted hover:bg-surface-2 hover:text-ink"><Plus size={17} /></button>
         <button onClick={() => chat.setHistoryOpen(!chat.historyOpen)} disabled={hidden} title={hidden ? 'Unlock your pages to see history' : undefined} aria-label="Conversation history" aria-pressed={chat.historyOpen} className={cx('rounded-full p-2 hover:bg-surface-2', chat.historyOpen ? 'text-ink' : 'text-muted')}><History size={17} /></button>
         <button onClick={() => chat.setView(full ? 'panel' : 'full')} aria-label={full ? 'Shrink to panel' : 'Open full screen'} className="hidden rounded-full p-2 text-muted hover:bg-surface-2 hover:text-ink sm:block">{full ? <Minimize2 size={17} /> : <Maximize2 size={17} />}</button>
@@ -182,8 +204,10 @@ function Panel({ full }: { full: boolean }) {
       )}
 
       {voiceMsg && <div role="alert" className="mx-3 mb-1 rounded-xl bg-[#c4808f]/12 px-3 py-1.5 text-[12px]">{voiceMsg}</div>}
-      <form onSubmit={(e) => void submit(e)} className="flex items-center gap-2 border-t border-line p-2.5 pb-[max(10px,env(safe-area-inset-bottom))]">
-        <input ref={inputRef} value={text} onChange={(e) => setText(e.target.value)} aria-label="Message the assistant" placeholder={listening ? 'Listening…' : 'Ask me anything'} enterKeyHint="send" autoComplete="off" className="min-w-0 flex-1 rounded-full border border-line bg-bg px-4 py-2.5 text-[15px] outline-none focus:border-accent" />
+      <form onSubmit={(e) => void submit(e)} className="flex items-end gap-2 border-t border-line p-2.5 pb-[max(10px,env(safe-area-inset-bottom))]">
+        <textarea ref={inputRef} rows={1} value={text} onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form?.requestSubmit() } }}
+          onInput={(e) => { const t = e.currentTarget; t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 144) + 'px' }} aria-label="Message the assistant" placeholder={listening ? 'Listening…' : 'Ask me anything'} enterKeyHint="send" autoComplete="off" className="max-h-36 min-h-[42px] min-w-0 flex-1 resize-none overflow-y-auto rounded-[21px] border border-line bg-bg px-4 py-2.5 text-[15px] leading-[1.35] outline-none focus:border-accent" />
         {sttSupported() ? <button type="button" onClick={mic} aria-label={listening ? 'Stop listening' : 'Start voice input'} aria-pressed={listening} title="Speak to the assistant (uses your browser’s speech service)" className={cx('grid h-10 w-10 shrink-0 place-items-center rounded-full', listening ? 'animate-pulse bg-[#c4808f] text-white' : 'bg-surface-2 text-muted hover:text-ink')}>{listening ? <MicOff size={17} /> : <Mic size={17} />}</button> : null}
         {chat.typing
           ? <button key="stop" type="button" onClick={() => { stopSpeaking(); chat.stop() }} aria-label="Stop" title="Stop" className="send-swap grid h-10 w-10 shrink-0 place-items-center rounded-full bg-ink text-bg transition active:scale-95"><Square size={14} fill="currentColor" /></button>

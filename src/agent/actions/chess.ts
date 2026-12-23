@@ -45,7 +45,7 @@ const aiReplied = async (id: string, before: number, timeoutMs = 20000): Promise
 }
 
 export const startChessMatch = defineAction({
-  name: 'startChessMatch', group: 'chess', risk: 'low', description: 'Open the chess screen and start a new match against Stockfish.',
+  name: 'startChessMatch', group: 'chess', risk: 'low', description: 'Open the chess screen and start a new match against Intelligence.',
   schema: z.object({ color: z.enum(['w', 'b', 'random']).default('w'), level: z.number().int().min(1).max(8).optional(), personality: z.string().optional(), idempotencyKey: z.string().optional() }),
   async run(p) {
     const level = p.level ?? useApp.getState().settings.defaultLevel
@@ -55,7 +55,7 @@ export const startChessMatch = defineAction({
     const b = opened ? await waitForChess(7000, g.id) : null
     if (!b) return fail('I created the match but the chess screen did not open. Open Play vs AI to continue.', { data: { id: g.id } })
     const me = g.playerColor!
-    return ok(`Chess is ready! You play ${sideName(me)}, I play ${sideName(me === 'w' ? 'b' : 'w')} at the ${levelById(level).name} level (Stockfish).${me === 'w' ? ' Your move!' : ' I\'ll open — one moment.'}`, { data: { id: g.id, color: me, level }, card: { kind: 'chess', title: `Chess vs Stockfish · ${levelById(level).name}`, lines: [`You: ${sideName(me)}`, me === 'w' ? 'Your move' : 'Stockfish is thinking'], link: `/play?game=${g.id}`, tone: 'ok' } })
+    return ok(`Chess is ready! You play ${sideName(me)}, I play ${sideName(me === 'w' ? 'b' : 'w')} at the ${levelById(level).name} level (Intelligence).${me === 'w' ? ' Your move!' : ' I\'ll open — one moment.'}`, { data: { id: g.id, color: me, level }, card: { kind: 'chess', title: `Chess vs Intelligence · ${levelById(level).name}`, lines: [`You: ${sideName(me)}`, me === 'w' ? 'Your move' : 'Intelligence is thinking'], link: `/play?game=${g.id}`, tone: 'ok' } })
   },
   verify: (_p, r) => getChessBridge()?.gameId === (r.data as { id: string })?.id,
 })
@@ -71,7 +71,7 @@ export const setPlayerColor = defineAction({
 })
 
 export const setChessDifficulty = defineAction({
-  name: 'setChessDifficulty', group: 'chess', risk: 'normal', description: 'Change Stockfish’s strength (level 1–8) for the current match and/or your next ones.',
+  name: 'setChessDifficulty', group: 'chess', risk: 'normal', description: 'Change Intelligence’s strength (level 1–8) for the current match and/or your next ones.',
   schema: z.object({ level: z.number().int().min(1).max(8).optional(), delta: z.number().int().min(-7).max(7).optional(), scope: z.enum(['current', 'next', 'both']).default('both') }),
   async run(p) {
     const app = useApp.getState()
@@ -133,7 +133,7 @@ export const getChessLegalMoves = defineAction({
 })
 
 export const requestChessHint = defineAction({
-  name: 'requestChessHint', group: 'chess', risk: 'low', description: 'Ask Stockfish for the best move (makes the game unrated).',
+  name: 'requestChessHint', group: 'chess', risk: 'low', description: 'Ask Intelligence for the best move (makes the game unrated).',
   schema: z.object({ reveal: z.boolean().default(false) }),
   async run(p) {
     const s = await snapshot(); if (!s) return fail('There is no chess game in progress.')
@@ -144,7 +144,7 @@ export const requestChessHint = defineAction({
     if (!res.bestmove) return fail('I could not find a good move right now.')
     const c = new Chess(s.fen); const mv = c.move({ from: res.bestmove.slice(0, 2), to: res.bestmove.slice(2, 4), promotion: res.bestmove[4] })
     getChessBridge()?.markCasual()
-    return ok(p.reveal ? `Stockfish likes ${mv.san}.` : `Think about moving your ${PIECE_NAME[mv.piece]}. (Ask “show me the move” to reveal it.)`, { data: { san: mv.san, uci: res.bestmove, revealed: p.reveal } })
+    return ok(p.reveal ? `Intelligence likes ${mv.san}.` : `Think about moving your ${PIECE_NAME[mv.piece]}. (Ask “show me the move” to reveal it.)`, { data: { san: mv.san, uci: res.bestmove, revealed: p.reveal } })
   },
 })
 
@@ -197,12 +197,12 @@ export const analyseChessGame = defineAction({
     const g = p.gameId ? await getGame(p.gameId) : await lastAiGame()
     if (!g || g.sans.length === 0) return fail('There is no chess game with moves to analyse yet.')
     const opened = await go(`/analysis/${g.id}?run=1`)
-    return opened ? ok('Opening the analysis — Stockfish is checking every move now.', { data: { id: g.id }, card: { kind: 'chess', title: 'Game analysis', lines: [`${Math.ceil(g.sans.length / 2)} moves`], link: `/analysis/${g.id}` } }) : fail('I could not open the analysis page.')
+    return opened ? ok('Opening the analysis — Intelligence is checking every move now.', { data: { id: g.id }, card: { kind: 'chess', title: 'Game analysis', lines: [`${Math.ceil(g.sans.length / 2)} moves`], link: `/analysis/${g.id}` } }) : fail('I could not open the analysis page.')
   },
 })
 
 export const explainLastChessMove = defineAction({
-  name: 'explainLastChessMove', group: 'chess', risk: 'low', description: 'Explain why the engine played its last move (using a real Stockfish evaluation).',
+  name: 'explainLastChessMove', group: 'chess', risk: 'low', description: 'Explain why the engine played its last move (using a real Intelligence evaluation).',
   schema: z.object({}),
   async run() {
     const s = await snapshot(); if (!s || s.sans.length === 0) return fail('No moves have been played yet.')

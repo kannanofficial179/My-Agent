@@ -141,7 +141,7 @@ export const LESSONS: Lesson[] = [
       { type: 'text', title: 'King and pawn vs king', body: 'If your king is in front of the pawn (on the 6th rank for a pawn on the 5th, say), you win. Otherwise it often depends on the opposition. The “key squares” are the three squares directly ahead of the pawn.' },
       { type: 'quiz', fen: '4k3/8/4K3/4P3/8/8/8/8 w - - 0 1', prompt: 'King and pawn: White to move. Step aside with the king so the pawn can advance (win!).', answers: ['e6d6', 'e6f6'], explanation: 'With the king in front of the pawn on the 6th rank, White wins: Kd6/Kf6, then e6 and e7 forces the promotion.', hint: 'Keep the king in front of the pawn; do not push the pawn yet.' },
       { type: 'text', title: 'Rook endings', body: 'Rooks belong behind passed pawns. In the Lucena position (your king in front of your pawn on the 7th, rook behind), you “build a bridge” by moving your rook to the 4th rank. In the Philidor defence, keep your rook on the third rank until the pawn advances, then check from behind.' },
-      { type: 'quiz', fen: '1K1k4/1P6/8/8/8/8/r7/2R5 w - - 0 1', prompt: 'Lucena position — White to move wins. Start the bridge-building.', answers: ['c1d1', 'c1c4'], explanation: 'The textbook way is 1.Rd1+ Ke7 2.Rd4: the rook then shelters the king from checks (“building a bridge”). Stockfish rates 1.Rc4 equally — both lines win.' },
+      { type: 'quiz', fen: '1K1k4/1P6/8/8/8/8/r7/2R5 w - - 0 1', prompt: 'Lucena position — White to move wins. Start the bridge-building.', answers: ['c1d1', 'c1c4'], explanation: 'The textbook way is 1.Rd1+ Ke7 2.Rd4: the rook then shelters the king from checks (“building a bridge”). Intelligence rates 1.Rc4 equally — both lines win.' },
     ],
   },
   {

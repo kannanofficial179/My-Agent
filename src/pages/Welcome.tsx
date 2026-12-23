@@ -8,7 +8,7 @@ import { Button, Card } from '@/components/ui'
 const COLORS = ['#8a6d3b', '#5b8667', '#6b7f99', '#a1676a', '#7c6f8f', '#3a3b3f']
 
 const FEATURES = [
-  { icon: Cpu, title: 'Stockfish, on your device', text: 'Eight difficulty levels and six personalities, ready whenever you are.' },
+  { icon: Cpu, title: 'Chess intelligence, on your device', text: 'Eight difficulty levels and six personalities, ready whenever you are.' },
   { icon: WifiOff, title: 'Works fully offline', text: 'After the first load everything is cached — play, puzzles, coaching and analysis need no internet.' },
   { icon: LineChart, title: 'Engine-grounded analysis', text: 'Every evaluation and move label comes from real engine search, never invented.' },
   { icon: Puzzle, title: 'Verified puzzles', text: 'Each puzzle was checked by deep engine search for a forced, legal solution.' },
@@ -39,7 +39,7 @@ export default function Welcome() {
             <div className="text-sm font-medium text-accent">Offline chess academy</div>
           </div>
           <h1 className="font-semibold tracking-tight text-5xl font-semibold leading-[1.05] tracking-tight sm:text-6xl">Think deeper.<br /><span className="gold-text">Play like a grandmaster.</span></h1>
-          <p className="mt-5 max-w-xl text-lg text-muted">A complete chess academy that lives on your device: a Stockfish opponent, a rules-based coach, verified puzzles, openings, lessons and game analysis — with no account and no server.</p>
+          <p className="mt-5 max-w-xl text-lg text-muted">A complete chess academy that lives on your device: an intelligent opponent, a rules-based coach, verified puzzles, openings, lessons and game analysis — with no account and no server.</p>
           {profile && <div className="mt-6"><Button variant="primary" onClick={() => nav('/')}>Back to dashboard</Button></div>}
         </div>
         {!profile && (

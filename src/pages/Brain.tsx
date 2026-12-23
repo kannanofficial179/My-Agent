@@ -180,7 +180,7 @@ export default function Brain() {
           const Icon = ICONS[m.id]; const s = stats.get(m.id)
           return (
             <button key={m.id} disabled={loading} onClick={() => start(m.id)} className="card group p-5 text-left transition hover:border-accent/50 hover:bg-surface-2 disabled:opacity-60">
-              <div className="mb-3 flex items-center justify-between"><div className="grid h-11 w-11 place-items-center rounded-xl bg-accent/15 text-accent"><Icon size={22} /></div>{m.needsEngine && <Badge>uses Stockfish</Badge>}</div>
+              <div className="mb-3 flex items-center justify-between"><div className="grid h-11 w-11 place-items-center rounded-xl bg-accent/15 text-accent"><Icon size={22} /></div>{m.needsEngine && <Badge>uses Intelligence</Badge>}</div>
               <div className="font-medium">{m.title}</div><p className="mt-1 text-sm text-muted">{m.blurb}</p>
               <div className="mt-3 text-xs text-muted">{s ? `${s.n} session${s.n > 1 ? 's' : ''} · ${Math.round((s.correct / s.total) * 100)}% accuracy` : 'Not tried yet'}</div>
             </button>

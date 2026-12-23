@@ -24,15 +24,15 @@ export function orbStateFor(status: string | null): OrbState {
  * `level` is read once per frame while listening and must come from a real microphone; while speaking, the orb
  * pulses on the speech engine's own word events. Animations stop when the tab is hidden.
  */
-export function BoboOrb({ state, size = 48, level }: { state: OrbState; size?: number; level?: () => number }) {
+export function BoboOrb({ state, size = 48, level, paused = false }: { state: OrbState; size?: number; level?: () => number; paused?: boolean }) {
   const ref = useRef<HTMLSpanElement>(null)
   useEffect(() => {
     const el = ref.current; if (!el) return
     // Only a hidden tab pauses it. An on-screen check is not safe here: the row mounts below the fold and is scrolled into view.
-    const sync = () => el.toggleAttribute('data-paused', document.hidden)
+    const sync = () => el.toggleAttribute('data-paused', document.hidden || paused)
     document.addEventListener('visibilitychange', sync); sync()
     return () => document.removeEventListener('visibilitychange', sync)
-  }, [])
+  }, [paused])
   useEffect(() => {
     const el = ref.current; if (!el) return
     if (state === 'listening' && level) {

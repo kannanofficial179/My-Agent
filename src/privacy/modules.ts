@@ -49,6 +49,7 @@ export function noticeModules(n: { to?: string; focus?: string }): ModuleId[] {
 const ACTIONS: Record<string, ModuleId[]> = {}
 const own = (ids: ModuleId[], ...names: string[]) => names.forEach((n) => { ACTIONS[n] = ids })
 own(['notes'], 'createNote', 'updateNote', 'deleteNote', 'deleteAllNotes', 'searchNotes')
+own(['notes'], 'createBudget', 'setBudgetSelf', 'addBudgetParticipant', 'addBudgetCategory', 'recordBudgetPayment', 'addBudgetExpense', 'addBudgetExpenseItems', 'recordBudgetSettlement', 'getBudgetStatus')
 own(['tasks'], 'createTask', 'updateTask', 'completeTask', 'deleteTask', 'searchTasks', 'createReminder', 'listReminders', 'snoozeReminder', 'remindBeforeTaskDue', 'applyDayPlan', 'summarizeCompletedTasks')
 own(['calendar'], 'createCalendarEvent', 'checkGoogleCalendar')
 own(['notes', 'tasks', 'calendar'], 'searchApplication', 'showDailySummary')

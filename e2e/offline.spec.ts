@@ -58,7 +58,7 @@ test('offline-first acceptance run', async () => {
   await page.getByRole('button', { name: 'Start game' }).click()
   await clickSquare(page, 'e2'); await clickSquare(page, 'e4')
   const moves = page.locator('ol[aria-label="Move list"] button')
-  await expect(moves).toHaveCount(2, { timeout: 30_000 }) // our move + Stockfish’s reply
+  await expect(moves).toHaveCount(2, { timeout: 30_000 }) // our move + Intelligence’s reply
 
   // 8 (setup). finish the game by resigning so it can be analysed + saved.
   await page.getByRole('button', { name: 'Resign' }).click()
@@ -94,7 +94,7 @@ test('offline-first acceptance run', async () => {
   await ctx.setOffline(true)
   page = await ctx.newPage()
   await page.goto(`${BASE}/#/games`)
-  await expect(page.getByText('Tester vs Stockfish · Beginner')).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByText('Tester vs Intelligence · Beginner')).toBeVisible({ timeout: 30_000 })
   await expect(page.getByText('Analysed')).toBeVisible()
   await page.goto(`${BASE}/#/`)
   await expect(page.getByTestId('today-tasks')).toBeVisible()
@@ -119,7 +119,7 @@ test('offline-first acceptance run', async () => {
   await expect(page.getByText(/this deletes everything/)).toBeVisible() // overwrite warning shown
   await page.getByRole('button', { name: 'Replace my data' }).click()
   await page.goto(`${BASE}/#/games`)
-  await expect(page.getByText('Tester vs Stockfish · Beginner')).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByText('Tester vs Intelligence · Beginner')).toBeVisible({ timeout: 30_000 })
 
   expect(errors, errors.join('\n')).toEqual([])
   await ctx.close()

@@ -1,0 +1,56 @@
+/* Chromium Control — the glowing frame around the app while Bobo is operating it. Local to this feature: no global theme variables are touched. */
+@property --ctl-a { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+
+.ctl-border {
+  --ctl-c: var(--ctl-user-c, #3b9cff); --ctl-c2: var(--ctl-user-c2, #7c5cff); --ctl-base: .28; --ctl-spin: 3.6s; --ctl-glow: 7px;
+  position: fixed; inset: 2px; z-index: 8990; pointer-events: none; border-radius: 20px;
+  /* a soft light that bleeds inwards from the edge, like a lit window frame */
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ctl-c) 55%, transparent), inset 0 0 22px 2px color-mix(in srgb, var(--ctl-c) 38%, transparent), inset 0 0 90px 6px color-mix(in srgb, var(--ctl-c2) 14%, transparent);
+  filter: drop-shadow(0 0 var(--ctl-glow) color-mix(in srgb, var(--ctl-c) 80%, transparent));
+}
+.ctl-border::before, .ctl-border::after {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 4px;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+.ctl-border::before { background: var(--ctl-c); opacity: var(--ctl-base); }
+.ctl-border::after {
+  background: conic-gradient(from var(--ctl-a), transparent 0deg 120deg, var(--ctl-c2) 200deg, var(--ctl-c) 280deg, #22d3ee 330deg, #eaf8ff 352deg, transparent 360deg);
+  animation: ctl-spin var(--ctl-spin) linear infinite;
+}
+@keyframes ctl-spin { to { --ctl-a: 360deg; } }
+@keyframes ctl-pulse { 50% { opacity: .55; } }
+@keyframes ctl-breathe { 0%, 100% { opacity: .45; } 50% { opacity: 1; } }
+@keyframes ctl-flash { 0% { filter: drop-shadow(0 0 4px var(--ctl-c)); } 40% { filter: drop-shadow(0 0 22px var(--ctl-c)) brightness(1.5); } 100% { filter: drop-shadow(0 0 7px var(--ctl-c)); } }
+
+.ctl-border[data-state='active'] { --ctl-spin: 5s; }
+.ctl-border[data-state='navigating'] { --ctl-spin: 1.1s; --ctl-base: .4; --ctl-glow: 10px; }
+.ctl-border[data-state='typing'] { --ctl-spin: 4s; --ctl-base: .5; }
+.ctl-border[data-state='typing'], .ctl-border[data-state='typing']::before { animation: ctl-pulse 1.1s ease-in-out infinite; }
+.ctl-border[data-state='saving'] { --ctl-spin: 1.6s; --ctl-base: .8; animation: ctl-flash .6s ease-out 1; }
+.ctl-border[data-state='verifying'] { --ctl-spin: 9s; --ctl-base: .35; animation: ctl-breathe 2.8s ease-in-out infinite; }
+.ctl-border[data-state='paused'] { --ctl-base: .5; animation: ctl-breathe 3.6s ease-in-out infinite; }
+.ctl-border[data-state='paused']::after { animation: none; opacity: 0; }
+.ctl-border[data-state='completed'] { --ctl-c: #34d399; --ctl-c2: #34d399; --ctl-base: .95; --ctl-glow: 12px; }
+.ctl-border[data-state='completed']::after { animation: none; opacity: 0; }
+.ctl-border[data-state='failed'] { --ctl-c: #ff4d4f; --ctl-c2: #ff4d4f; --ctl-base: .95; --ctl-glow: 12px; }
+.ctl-border[data-state='failed']::after { animation: none; opacity: 0; }
+.ctl-border[data-state='stopped'], .ctl-border[data-state='idle'] { display: none; }
+
+/* the control being pressed or typed into, so it is clear what Bobo is doing */
+[data-control-target] { outline: 2px solid var(--ctl-user-c, #3b9cff) !important; outline-offset: 2px; box-shadow: 0 0 0 5px color-mix(in srgb, var(--ctl-user-c, #3b9cff) 25%, transparent) !important; transition: outline-color .15s, box-shadow .15s; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ctl-border, .ctl-border::before, .ctl-border::after { animation: none !important; }
+  .ctl-border::after { opacity: 0; }
+  .ctl-border[data-state='active'], .ctl-border[data-state='navigating'], .ctl-border[data-state='typing'], .ctl-border[data-state='saving'], .ctl-border[data-state='verifying'] { --ctl-base: .85; }
+}
+
+/* the virtual pointer: a blue circle that glides to whatever Bobo is about to press */
+.ctl-pointer { position: fixed; z-index: 9050; left: 0; top: 0; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, var(--ctl-user-c, #3b9cff) 0 38%, color-mix(in srgb, var(--ctl-user-c, #3b9cff) 28%, transparent) 40% 100%); box-shadow: 0 0 0 2px rgba(255,255,255,.85), 0 0 18px 4px color-mix(in srgb, var(--ctl-user-c, #3b9cff) 70%, transparent);
+  transition: transform .45s cubic-bezier(.22,1,.36,1), opacity .25s; opacity: 0; }
+.ctl-pointer[data-on] { opacity: 1; }
+.ctl-pointer[data-press] { animation: ctl-press .3s ease-out; }
+@keyframes ctl-press { 50% { scale: .6; } }
+@media (prefers-reduced-motion: reduce) { .ctl-pointer { transition: none; } }

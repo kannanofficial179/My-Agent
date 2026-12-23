@@ -80,7 +80,7 @@ export default function Games() {
                   {o === 'win' ? 'WIN' : o === 'loss' ? 'LOSS' : o === 'draw' ? 'DRAW' : o === 'live' ? 'LIVE' : g.result}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2 font-medium">{g.white.name} <span className="text-muted">vs</span> {g.black.name}
+                  <div className="flex flex-wrap items-center gap-2 font-medium">{g.white.name.replace(/^Stockfish/, 'Intelligence')} <span className="text-muted">vs</span> {g.black.name.replace(/^Stockfish/, 'Intelligence')}
                     {g.mode === 'ai' ? <Badge><Cpu size={11} />AI</Badge> : <Badge><Users size={11} />Local</Badge>}
                     {g.analysis && <Badge tone="accent"><Microscope size={11} />Analysed</Badge>}
                     {opp?.levelId && <Badge>Level {opp.levelId}</Badge>}
@@ -101,7 +101,7 @@ export default function Games() {
       )}
 
       <Modal open={!!del} onClose={() => setDel(null)} title="Delete this game?">
-        <p className="text-sm text-muted">{del?.white.name} vs {del?.black.name}, with its analysis and coach conversation, will be removed from this device. This cannot be undone — export the PGN first if you want a copy.</p>
+        <p className="text-sm text-muted">{del && del.white.name.replace(/^Stockfish/, 'Intelligence')} vs {del && del.black.name.replace(/^Stockfish/, 'Intelligence')}, with its analysis and coach conversation, will be removed from this device. This cannot be undone — export the PGN first if you want a copy.</p>
         <div className="mt-4 flex justify-end gap-2"><Button onClick={() => setDel(null)}>Cancel</Button><Button variant="danger" onClick={async () => { if (del) await deleteGame(del.id); setDel(null); await load() }}>Delete</Button></div>
       </Modal>
       <Modal open={importOpen} onClose={() => setImportOpen(false)} title="Import PGN" wide>

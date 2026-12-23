@@ -8,7 +8,7 @@ import { create } from 'zustand'
 import { useVideo } from '@/streaming/player'
 import { currentLocation } from '../nav'
 
-export type EntityType = 'playlist' | 'song' | 'note' | 'task' | 'video' | 'collection' | 'rule' | 'routine' | 'person' | 'assistant'
+export type EntityType = 'playlist' | 'song' | 'note' | 'task' | 'video' | 'collection' | 'rule' | 'routine' | 'person' | 'assistant' | 'budget'
 export interface Entity { type: EntityType; id: string; name: string }
 export interface Published {
   /** The thing this page is about (an open playlist or note). */
@@ -64,6 +64,7 @@ const ACTIONS_FOR: Record<EntityType, string[]> = {
   collection: ['add-video', 'remove-video', 'play'],
   rule: ['complete', 'pause', 'update', 'delete'],
   person: ['guidance', 'update', 'add-note', 'delete'],
+  budget: ['record-payment', 'add-expense', 'add-person'],
   assistant: ['update', 'activate', 'set-default', 'delete'],
   routine: ['complete', 'skip', 'reschedule', 'update', 'delete'],
 }

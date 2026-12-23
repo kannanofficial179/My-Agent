@@ -61,6 +61,15 @@ const backupSchema = z.object({
     learningHistory: rows.default([]),
     lifePlans: rows.default([]),
     brainSessions: rows.default([]),
+    budgets: rows.default([]),
+    budgetMembers: rows.default([]),
+    budgetPayments: rows.default([]),
+    budgetExpenses: rows.default([]),
+    budgetCategories: rows.default([]),
+    budgetItems: rows.default([]),
+    budgetAllocations: rows.default([]),
+    budgetSettlements: rows.default([]),
+    budgetReceipts: rows.default([]),
   }),
 })
 

@@ -84,7 +84,7 @@ export function GameScreen({ initial, onNewGame, onRematch }: { initial: GameRec
   const info = (c: 'w' | 'b') => {
     const p = c === 'w' ? game.white : game.black
     const lvl = p.kind === 'ai' ? s.level : null
-    return { name: p.name, sub: p.kind === 'ai' && lvl ? `Level ${lvl.id} · ${lvl.name}` : undefined }
+    return { name: p.name.replace(/^Stockfish/, 'Intelligence'), sub: p.kind === 'ai' && lvl ? `Level ${lvl.id} · ${lvl.name}` : undefined }
   }
   const lostBy = (c: 'w' | 'b') => (c === 'w' ? cap.blackLost : cap.whiteLost)  // pieces of the opponent that `c` has captured
   const advFor = (c: 'w' | 'b') => Math.max(0, c === 'w' ? cap.diff : -cap.diff)

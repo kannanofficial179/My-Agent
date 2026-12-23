@@ -6,12 +6,12 @@ import { getActiveGame, putGame } from '@/db/db'
 
 export interface MatchCfg { color: 'w' | 'b' | 'random'; levelId: number; personality: string; tcIndex: number; rated: boolean }
 
-/** A fresh, saved-ready chess match vs Stockfish. Shared by the Play screen and the assistant. */
+/** A fresh, saved-ready chess match vs Intelligence. Shared by the Play screen and the assistant. */
 export function makeGame(cfg: MatchCfg, color: 'w' | 'b', humanName: string): GameRecord {
   const level = levelById(cfg.levelId)
   const tc = TIME_CONTROLS[cfg.tcIndex]
   const human = { name: humanName, kind: 'human' as const }
-  const ai = { name: `Stockfish · ${level.name}`, kind: 'ai' as const, levelId: level.id, personality: cfg.personality }
+  const ai = { name: `Intelligence · ${level.name}`, kind: 'ai' as const, levelId: level.id, personality: cfg.personality }
   const t = Date.now()
   return {
     id: newId(), createdAt: t, updatedAt: t, mode: 'ai', status: 'active',

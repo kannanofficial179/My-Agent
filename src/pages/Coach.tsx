@@ -93,7 +93,7 @@ export default function Coach() {
           return `${i + 1}. **${san[0]}**  (${evalLabel(cp)})  ${formatLine(fen, san)}`
         })
         if (r.bestmove) setArrow({ from: r.bestmove.slice(0, 2), to: r.bestmove.slice(2, 4) })
-        return `Stockfish’s top candidates for ${turn === 'w' ? 'White' : 'Black'} (depth 14):\n\n${lines.join('\n')}\n\nEvaluations are from White’s point of view.`
+        return `Intelligence’s top candidates for ${turn === 'w' ? 'White' : 'Black'} (depth 14):\n\n${lines.join('\n')}\n\nEvaluations are from White’s point of view.`
       }
       case 'hint': {
         const r = await engineTop(fen, 1)
@@ -199,13 +199,13 @@ export default function Coach() {
             {msgs.length === 0 && (
               <div className="rounded-2xl bg-surface-2 p-4 text-sm leading-relaxed">
                 <div className="mb-1 font-medium">Hi {profile.name}!</div>
-                Pick a position, then ask me anything: <i>“Why was my move bad?”</i>, <i>“Show a better move”</i>, <i>“What are the threats?”</i> Every answer is based on Stockfish’s real evaluation of the position — I only explain what the engine verified.
+                Pick a position, then ask me anything: <i>“Why was my move bad?”</i>, <i>“Show a better move”</i>, <i>“What are the threats?”</i> Every answer is based on Intelligence’s real evaluation of the position — I only explain what the engine verified.
               </div>
             )}
             {msgs.map((m, i) => (
               <div key={i} className={cx('max-w-[92%] space-y-1.5 rounded-2xl px-4 py-3 text-sm leading-relaxed', m.role === 'user' ? 'ml-auto bg-accent text-white' : 'bg-surface-2')}>{render(m.text)}</div>
             ))}
-            {busy && <div className="rounded-2xl bg-surface-2 px-4 py-3"><Spinner label="Consulting Stockfish…" /></div>}
+            {busy && <div className="rounded-2xl bg-surface-2 px-4 py-3"><Spinner label="Consulting the engine…" /></div>}
             <div ref={endRef} />
           </div>
           <div className="space-y-3 border-t border-line p-4">

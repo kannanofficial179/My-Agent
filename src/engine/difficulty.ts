@@ -1,5 +1,5 @@
 /**
- * Difficulty is expressed with Stockfish's own strength controls (Skill Level,
+ * Difficulty is expressed with Intelligence's own strength controls (Skill Level,
  * UCI_LimitStrength/UCI_Elo) plus a search budget. The "nominal" rating is only a
  * rough label used for local Elo bookkeeping — it is NOT a calibrated human Elo.
  */
@@ -22,7 +22,7 @@ export const LEVELS: Level[] = [
   { id: 5, name: 'Advanced', blurb: 'Plans strategically.', limitElo: 1900, depth: 10, movetime: 900, nominal: 1900 },
   { id: 6, name: 'Expert', blurb: 'Strong tactical and positional play.', limitElo: 2300, depth: 12, movetime: 1200, nominal: 2300 },
   { id: 7, name: 'Master', blurb: 'Highly challenging.', limitElo: 2800, depth: 16, movetime: 1800, nominal: 2700 },
-  { id: 8, name: 'Grandmaster', blurb: 'Full-strength Stockfish (lite network).', depth: 40, movetime: 2500, nominal: 3000 },
+  { id: 8, name: 'Grandmaster', blurb: 'Full-strength engine.', depth: 40, movetime: 2500, nominal: 3000 },
 ]
 
 export type PersonalityId = 'coach' | 'attacker' | 'defender' | 'tactician' | 'positional' | 'random'
