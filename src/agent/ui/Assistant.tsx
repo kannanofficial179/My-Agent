@@ -20,6 +20,8 @@ import { getActiveGame } from '@/db/db'
 import { useChat, type UiMessage } from './chatStore'
 import { AuditCard } from './AuditCard'
 import { ActivityIndicator } from './ActivityIndicator'
+import { Energy, useFx } from '@/transform/Energy'
+import { useAnimation } from '@/transform/manager'
 import { useWorkingWith } from '../page/context'
 import { Avatar } from '@/studio/ui/AssistantStudio'
 import { BOBO_ID, useStudio } from '@/studio/store'
@@ -44,7 +46,16 @@ function useSuggestions(): string[] {
   }, [tasks, reminders, focus, active, chess])
 }
 
-const BoboIcon = () => <img src={`${import.meta.env.BASE_URL}bobo/icon.png`} alt="" aria-hidden draggable={false} className="h-8 w-8 object-contain" />
+/** Bobo's face in the header. It stays on screen after the reply, so it is where the transformation is seen from start to finish. */
+function BoboIcon() {
+  const ref = useRef<HTMLSpanElement>(null); const fx = useFx(); const phase = useAnimation((s) => s.phase)
+  return (
+    <span ref={ref} aria-hidden data-testid="bobo-face" data-phase={fx ? phase : undefined} className="fx-host relative block h-8 w-8 shrink-0">
+      <img src={`${import.meta.env.BASE_URL}bobo/icon.png`} alt="" draggable={false} className="fx-warm h-8 w-8 object-contain" />
+      {fx && <Energy host={ref} />}
+    </span>
+  )
+}
 
 /** Who is answering. Only shows once there is more than Bobo to choose from. */
 /** Attached automatically whenever the assistant opens: Bobo is looking at this Hobbay screen. Lit green when Chromium Control is on, so Bobo can also operate it. */

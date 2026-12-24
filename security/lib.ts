@@ -60,7 +60,7 @@ export function csp(): string {
     "img-src 'self' data: blob: https:",
     "media-src 'self' blob: data: https:",
     "font-src 'self' data:",
-    "connect-src 'self' https: wss: blob: data:",
+    "connect-src 'self' https: wss: ws://127.0.0.1:47821 blob: data:",
     "worker-src 'self' blob:",
     "frame-src https://www.youtube.com https://www.youtube-nocookie.com https://accounts.google.com https://*.firebaseapp.com https://*.web.app",
     "object-src 'none'", "base-uri 'self'", "form-action 'self' https:", "frame-ancestors 'self'", "manifest-src 'self'",

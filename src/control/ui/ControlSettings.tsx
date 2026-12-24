@@ -7,6 +7,9 @@ import { LEVELS } from '@/engine/difficulty'
 import { MODULES } from '../allowlist'
 import { stopNow } from '../engine'
 import { useControl } from '../store'
+import { LearningPanel } from '@/adaptive/ui/LearningPanel'
+import { AccessSettings } from '../browser/ui/AccessSettings'
+import { EffectsSettings } from '@/transform/EffectsSettings'
 import type { ModuleId } from '../allowlist'
 
 const SWATCHES: [string, string][] = [['Blue', ''], ['Cyan', '#06b6d4'], ['Violet', '#8b5cf6'], ['Pink', '#ec4899'], ['Coral', '#f97316'], ['Gold', '#eab308'], ['Green', '#22c55e'], ['White', '#e5e7eb']]
@@ -21,9 +24,13 @@ export function ControlSettings() {
   const toggleModule = (id: ModuleId, on: boolean) => void s.setPrefs({ modules: on ? [...prefs.modules, id] : prefs.modules.filter((m) => m !== id) })
   return (
     <div className="space-y-6" data-testid="control-settings">
-      <Section title="Chromium Control" icon={MonitorCog}
+      <AccessSettings />
+
+      <LearningPanel />
+
+      <Section title="Bobo inside Hobbay" icon={MonitorCog}
         description="Let Bobo operate Hobbay for you on screen — opening pages, typing, pressing buttons — and check the result before telling you it worked."
-        footer="Honest limits: this runs inside Hobbay itself. It cannot open, see or control your computer's Chromium, other tabs, other websites or other apps, because a web app is not allowed to.">
+        footer="This part runs inside Hobbay itself and touches nothing outside it. Real websites need Chromium Access, above.">
         <Toggle label="Enable Chromium Control" desc={prefs.enabled ? 'On. Bobo can operate Hobbay when you ask.' : 'Off. Bobo only works in the background.'} checked={prefs.enabled} onChange={(v) => void s.setEnabled(v)} />
         <Row label="Session" desc={s.activity && running ? s.activity : undefined}>
           <span className="flex items-center gap-2">
@@ -61,6 +68,8 @@ export function ControlSettings() {
         <div className="py-3"><div className="relative h-16 overflow-hidden rounded-2xl bg-surface-2" aria-hidden><div className="absolute inset-1 rounded-[14px]" style={{ boxShadow: 'inset 0 0 0 2px ' + (prefs.color || '#3b9cff') + ', inset 0 0 18px 2px color-mix(in srgb, ' + (prefs.color || '#3b9cff') + ' 45%, transparent)' }} /><span className="absolute inset-0 grid place-items-center text-[12px] text-muted">Preview</span></div></div>
       </Section>
 
+      <EffectsSettings />
+
       <Section title="Chess player" description="Used when you ask Bobo to play, e.g. “Act as White and beat the chess AI”. Bobo uses Hobbay's own Intelligence and plays on the real board.">
         <Select label="Opponent" value={prefs.chess.opponentLevel} onChange={(v) => void s.setPrefs({ chess: { ...prefs.chess, opponentLevel: v } })} options={LEVELS.map((l) => ({ value: l.id, label: `${l.id}. ${l.name}` }))} />
         <Select label="Bobo's search depth" desc="Deeper is stronger and slower." value={prefs.chess.depth} onChange={(v) => void s.setPrefs({ chess: { ...prefs.chess, depth: v } })} options={[8, 10, 12, 14, 16, 18, 20].map((d) => ({ value: d, label: `Depth ${d}` }))} />
@@ -68,7 +77,7 @@ export function ControlSettings() {
         <Toggle label="Explain moves" desc="Show a short reason under each move on the chess dashboard." checked={prefs.chess.explain} onChange={(v) => void s.setPrefs({ chess: { ...prefs.chess, explain: v } })} />
       </Section>
 
-      <Section title="Always blocked" icon={ShieldCheck} description="Whatever you tick above, Bobo will never use this feature to touch these.">
+      <Section title="Always blocked" icon={ShieldCheck} description="Whatever modules you tick, working inside Hobbay never touches these. Websites are only reachable through Chromium Access, with its own warning and approvals.">
         <div className="space-y-1 py-3 text-[13px] text-muted">
           <p>• Other websites, other tabs, Gmail, Google Drive, and any web address.</p>
           <p>• Your computer: other apps, files, terminals and system commands.</p>

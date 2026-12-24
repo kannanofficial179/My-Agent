@@ -348,7 +348,7 @@ input:disabled + .set-switch { opacity: .5; }
 @keyframes send-swap { from { scale: .7; opacity: .4 } }
 .orb { position: relative; display: inline-block; flex-shrink: 0; isolation: isolate; border-radius: 9999px; --orb-level: 0; --orb-loop: 1.5s; }
 .orb > span { position: absolute; border-radius: 9999px; pointer-events: none; }
-.orb-body { inset: 0; animation: orb-spin calc(var(--orb-loop) * 2) linear infinite; scale: calc(1 + var(--orb-level) * .18); transition: scale .12s linear, filter .6s ease; }
+.orb-body { inset: 0; animation: orb-spin calc(var(--orb-loop) * 2) linear infinite; scale: calc((1 + var(--orb-level) * .18) * (1 - var(--fx-morph, 0) * .45)); transition: scale .12s linear, filter .6s ease; }
 .orb > .orb-body { overflow: hidden; border-radius: 0; }
 .orb-frames { display: block; width: 4500%; max-width: none; height: 100%; animation: orb-frames var(--orb-loop) steps(45) infinite; }
 
@@ -371,6 +371,12 @@ input:disabled + .set-switch { opacity: .5; }
 .orb .orb-frames { animation-duration: var(--orb-loop) !important; }
 .orb .orb-body { animation-duration: calc(var(--orb-loop) * 2) !important; }
 .orb[data-paused], .orb[data-paused] * { animation-play-state: paused !important; }
+
+/* The transformation (src/transform). The renderer sets --fx-morph from 0 (warm Bobo) to 1 (fluid energy) on the host.
+   The warm symbol shrinks into the energy as it opens and grows back out of it at the end. */
+.fx-orb { position: absolute; left: -35%; top: -35%; width: 170%; height: 170%; max-width: none; pointer-events: none; }
+.orb > .orb-body, .fx-warm { opacity: clamp(0, calc(1.5 - var(--fx-morph, 0) * 2.4), 1); }
+.fx-warm { scale: calc(1 - var(--fx-morph, 0) * .45); }
 
 @keyframes orb-spin { to { rotate: 360deg } }
 @keyframes orb-frames { to { transform: translateX(-100%) } }

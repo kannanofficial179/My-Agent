@@ -7,7 +7,9 @@ import { Chess, type Square } from 'chess.js'
 import { getActiveGame, getGame } from '@/db/db'
 import { go } from '@/agent/nav'
 import { getAnalysisEngine } from '@/engine/browser'
-import type { UciEngine } from '@/engine/uci'
+import type { InfoLine, UciEngine } from '@/engine/uci'
+import type { Choice } from '@/adaptive/chessStyle'
+import { markBoboGame } from '@/adaptive/boboGames'
 import { LEVELS, levelById } from '@/engine/difficulty'
 import { replay } from '@/lib/game'
 import type { GameRecord } from '@/db/types'
@@ -21,7 +23,7 @@ import { MIN_THINK_MS, THINKING } from './thinking'
 let thinkIdx = 0
 
 export type Side = 'w' | 'b'
-export interface ChessJob { side: Side; levelId: number; depth: number; moveMs: number; explain: boolean; fresh: boolean; gameId?: string }
+export interface ChessJob { side: Side; levelId: number; depth: number; moveMs: number; explain: boolean; fresh: boolean; gameId?: string; /** Play Like Me: chooses among the engine's candidates by the person's learned style. */ style?: { pick(fen: string, lines: InfoLine[]): Choice | null } }
 
 /** The two things the agent needs from the outside world — the real UI/db by default, replaceable in tests. */
 export interface Hands {
@@ -109,6 +111,7 @@ export async function playChess(ctx: Ctx, job: ChessJob, deps: Deps = defaultDep
   let game = job.fresh ? await deps.hands.startGame(ctx, job.side, job.levelId) : await deps.hands.continueGame(ctx)
   const side: Side = job.fresh ? job.side : (game.playerColor ?? job.side)
   view({ side, gameId: game.id, opponent: (side === 'w' ? game.black : game.white).name })
+  markBoboGame(game.id)      // Bobo's own moves must never be learned as the person's style
   let moves = 0
   for (;;) {
     if (ctx.signal.aborted) throw new Stopped()
@@ -139,17 +142,18 @@ export async function playChess(ctx: Ctx, job: ChessJob, deps: Deps = defaultDep
     const ticker = setInterval(say, 550)
     let res
     try {
-      res = await engine.search(fen, { depth: job.depth, movetime: job.moveMs, multipv: 1 })
+      res = await engine.search(fen, { depth: job.depth, movetime: job.moveMs, multipv: job.style ? 6 : 1 })
       const left = MIN_THINK_MS[ctx.speed] - (Date.now() - t0)   // never so quick it cannot be followed
       if (left > 0) await sleep(left, ctx.signal)
     } finally { clearInterval(ticker) }
     if (ctx.signal.aborted) throw new Stopped()
-    const uci = res.bestmove
+    const styled = job.style?.pick(fen, res.lines) ?? null
+    const uci = styled?.uci ?? res.bestmove
     if (!uci) throw new Error('The engine found no move in this position.')
     const probe = new Chess(fen)
     let mv
     try { mv = probe.move({ from: uci.slice(0, 2) as Square, to: uci.slice(2, 4) as Square, promotion: uci[4] }) } catch { throw new Error(`The engine suggested ${uci}, which is not legal here. Nothing was played.`) }
-    const top = res.lines[0]
+    const top = (styled && res.lines.find((l) => l.pv?.[0] === uci)) || res.lines[0]
     const thinkMs = Date.now() - t0
     view({ thought: undefined })
     view({ evalText: evalText(top?.cp, top?.mate), thinkMs, depth: top?.depth ?? 0 })
@@ -177,7 +181,7 @@ export async function playChess(ctx: Ctx, job: ChessJob, deps: Deps = defaultDep
     }
     if (!accepted) throw new Error(`The board did not accept ${mv.san}.`)
     moves++
-    const why = explainMove(fen, uci, top?.cp, top?.mate, top?.depth ?? 0)
+    const why = explainMove(fen, uci, top?.cp, top?.mate, top?.depth ?? 0) + (styled ? ` ${styled.learned ? 'Your style' : 'Not from your style'}: ${styled.why}` : '')
     view({ explanation: why })
     useControl.getState().say(`Bobo played ${mv.san}`)
   }
@@ -247,12 +251,15 @@ const defaultDeps = (): Deps => ({ engine: getAnalysisEngine, hands: realHands }
 
 registerAction({
   kind: 'chess.play', module: 'chess', page: () => '/play',
-  label: (p) => `Play chess as ${p.side === 'w' ? 'White' : 'Black'}`,
+  label: (p) => `Play chess ${p.likeMe ? 'like you, ' : ''}as ${p.side === 'w' ? 'White' : 'Black'}`,
   validate: (p) => (p.side === 'w' || p.side === 'b' ? null : 'Which colour should Bobo play?'),
   async run(ctx, p) {
     const prefs = useControl.getState().prefs.chess
-    const r = await playChess(ctx, { side: p.side as Side, levelId: Number(p.levelId ?? prefs.opponentLevel), depth: prefs.depth, moveMs: prefs.moveMs, explain: prefs.explain, fresh: p.fresh !== false })
+    const adapt = p.likeMe ? await import('@/adaptive/adapt') : null, style = await adapt?.chessPlayer()
+    if (typeof style === 'string') throw new Error(style)
+    const r = await playChess(ctx, { style, side: p.side as Side, levelId: Number(p.levelId ?? prefs.opponentLevel), depth: prefs.depth, moveMs: prefs.moveMs, explain: prefs.explain, fresh: p.fresh !== false })
     ;(p as { _result?: string })._result = r
+    await adapt?.finishedLikeMe()
     return r
   },
   async verify(_ctx, p) {

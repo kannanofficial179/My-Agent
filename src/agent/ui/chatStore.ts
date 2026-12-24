@@ -74,7 +74,7 @@ export const useChat = create<ChatState>((set, get) => {
       // the answer exists from here on: Stop during the hold below only skips the wait
       giveUp = () => cancelActivity()
       if (!stopped && reply.signal !== 'new_conversation' && import.meta.env.MODE !== 'test') await settle()
-      giveUp = null; finished()
+      giveUp = null; finished(reply.pendingConfirm || reply.signal ? 'quiet' : reply.ok === false ? 'failed' : 'ok')
       set({ typing: false })
       if (stopped) { await push({ role: 'assistant', text: reply.text, source: 'local' }); return null }
       if (reply.signal === 'new_conversation') { await get().newChat(); return reply }

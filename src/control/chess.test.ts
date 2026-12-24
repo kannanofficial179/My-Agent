@@ -9,6 +9,7 @@ import { Stopped } from './driver'
 import { capturedPieces, explainMove, playChess, type Deps, type Hands, type Searcher, type Side } from './chess'
 import { useControl } from './store'
 import type { Ctx } from './types'
+import { buildStyle, choose, featuresOf } from '@/adaptive/chessStyle'
 
 let bobo: UciEngine, opp: UciEngine
 beforeAll(async () => { [bobo, opp] = await Promise.all([createNodeEngine(), createNodeEngine()]) }, 60000)
@@ -190,4 +191,16 @@ describe('autonomous chess player (real Stockfish)', () => {
     const c = new Chess(); for (const m of ['e4', 'd5', 'exd5', 'Qxd5']) c.move(m)
     expect(capturedPieces(c.fen(), 'w')).toEqual({ byBobo: ['p'], byOpponent: ['p'] })
   })
+})
+
+// last, because the opponent's engine is shared and remembers earlier games
+describe('play like me (real Stockfish)', () => {
+  it('plays like the person: their own opening, explained as learned, in a legal finished game', async () => {
+    const own = await createNodeEngine()      // its own engine: a shared one would carry this game's memory into the next test
+    const sim = new Sim('w'), first: string[] = [], sans = 'd4 d5 c4 e6 Nc3 Nf6 Bg5 Be7 e3 O-O Nf3 h6'.split(' ')
+    const review = { kind: 'game' as const, id: 'game:x', gameId: 'x', at: 1, session: 's', features: featuresOf(sans, 'w', START_FEN), mistakes: [], phases: {}, missedWins: 0, result: 'win' as const }
+    const style = buildStyle([review], [{ id: 'x', sans, startFen: START_FEN, playerColor: 'w' } as unknown as GameRecord])
+    const out = await playChess(mkCtx(), job('w', { style: { pick: (fen: string, lines: never[]) => { const c = choose(fen, lines, style, 12); if (c) first.push(c.why); return c } } }), deps(sim, { engine: async () => own as Searcher })); own.terminate()
+    expect(sim.game.sans[0]).toBe('d4'); expect(first[0]).toContain('You have played d4'); expect(sim.game.status).toBe('finished'); expect(replay(START_FEN, sim.game.sans).ok).toBe(true); expect(out).toMatch(/Bobo won|Draw|Bobo lost/)
+  }, 120000)
 })

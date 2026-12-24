@@ -7,19 +7,21 @@ import { isRunning, newPlan, runPlan, setPaused, stopNow } from './engine'
 import { hasMarker, parseControl, stripMarker, type ControlIntent } from './intent'
 import { planFromText } from './planner'
 import { useControl } from './store'
+import { browserFlow } from './browser/flow'
+import { adaptiveFlow } from '@/adaptive/flow'
 import './chess'
 
 export interface ControlReply { text: string; ok: boolean; chips?: string[] }
 const OFF = 'Chromium Control is turned off. Turn it on in Settings → Chromium Control and I can operate Hobbay for you on screen.'
 
-export function startChess(side: 'w' | 'b', levelId: number | undefined, fresh: boolean): ControlReply {
+export function startChess(side: 'w' | 'b', levelId: number | undefined, fresh: boolean, likeMe = false): ControlReply {
   const st = useControl.getState()
   if (!st.prefs.modules.includes('chess')) return { text: 'The Chess player module is switched off in Chromium Control settings.', ok: false }
   if (isRunning()) return { text: 'I am already working on something. Say “stop” first.', ok: false, chips: ['Stop'] }
   const lvl = levelById(levelId ?? st.prefs.chess.opponentLevel)
   const plan = newPlan(`Play chess as ${side === 'w' ? 'White' : 'Black'} against ${lvl.name}`, [
     { kind: 'navigate', params: { path: '/play', name: 'Chess' } },
-    { kind: 'chess.play', params: { side, levelId: lvl.id, fresh } },
+    { kind: 'chess.play', params: { side, levelId: lvl.id, fresh, likeMe } },
   ])
   void runPlan(plan).then((r) => {
     const v = useControl.getState().chess
@@ -28,7 +30,7 @@ export function startChess(side: 'w' | 'b', levelId: number | undefined, fresh: 
   })
   return {
     text: fresh
-      ? `Starting a game as ${side === 'w' ? 'White' : 'Black'} against ${lvl.name}. I'll set it up and play on the real board — say “pause” or “stop”, or press Stop, any time.`
+      ? `Starting a game ${likeMe ? 'in your style ' : ''}as ${side === 'w' ? 'White' : 'Black'} against ${lvl.name}. I'll set it up and play on the real board — say “pause” or “stop”, or press Stop, any time.`
       : `Continuing your chess game. I'll read the board and carry on — say “stop” any time.`,
     ok: true, chips: ['Pause', 'Stop', 'Explain your last move'],
   }
@@ -53,6 +55,12 @@ async function handle(i: ControlIntent): Promise<ControlReply> {
 /** Returns a reply when Chromium Control owns this message, otherwise null and Bobo carries on as usual. */
 export async function controlFlow(text: string, now: Date): Promise<ControlReply | null> {
   if (!useControl.getState().loaded) await useControl.getState().load()
+  // learning how the person does things, and playing chess the way they do
+  const learn = await adaptiveFlow(text, (side) => (useControl.getState().prefs.enabled ? startChess(side, undefined, true, true) : { text: OFF, ok: false }))
+  if (learn) return learn
+  // websites: real Chrome when it is connected, the in-app reader for a few things when it is not
+  const web = await browserFlow(hasMarker(text) ? stripMarker(text) : text, hasMarker(text))
+  if (web) return web
   const { prefs } = useControl.getState()
   const running = isRunning()
   const intent = parseControl(text, { running, hasChess: !!useControl.getState().chess })

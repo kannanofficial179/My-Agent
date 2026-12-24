@@ -1,5 +1,6 @@
 import { ControlOverlay } from '@/control/ui/ControlOverlay'
 import { useControl } from '@/control/store'
+import { LearningSign } from '@/adaptive/ui/LearningSign'
 import { veil } from '@/privacy/notices'
 import { useLock } from '@/privacy/store'
 import { startHealthMonitor } from '@/audit/monitor'
@@ -250,6 +251,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <Assistant />
       <BoboIndicator />
       <ControlOverlay />
+      <LearningSign />
       <RingOverlay />
     </div>
   )

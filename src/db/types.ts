@@ -79,6 +79,10 @@ export interface Settings {
   watchHistoryOn: boolean
   continueWatchingOn: boolean
   savePositionOn: boolean
+  // ---- transformation effects (Bobo's orb) ----
+  fxEnabled: boolean
+  fxIntensity: 'subtle' | 'normal' | 'cinematic'
+  fxReduceMotion: boolean
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -91,6 +95,7 @@ export const DEFAULT_SETTINGS: Settings = {
   displayMode: 'fullscreen', homeGame: 'chess', alarmSound: true, systemNotifications: false, focusMinutes: 25,
   replyLang: 'auto', replyStyle: 'friendly', learnPrefs: true, timezone: 'Asia/Kolkata', nightModeTime: '19:00', automationsPaused: false, savedTemplates: [], morningModeTime: '07:00', morningReminderTime: '', afternoonReminderTime: '', eveningReminderTime: '',
   streamingEnabled: false, watchHistoryOn: true, continueWatchingOn: true, savePositionOn: true,
+  fxEnabled: true, fxIntensity: 'normal', fxReduceMotion: false,
 }
 
 export interface PlayerInfo { name: string; kind: 'human' | 'ai'; levelId?: number; personality?: string }

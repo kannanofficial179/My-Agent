@@ -11,14 +11,17 @@ interface ActivityState {
   text: string | null
   /** For a message with several commands in it: which one is running. */
   step: { n: number; of: number } | null
+  /** How the last turn finished. 'quiet' is a stop, a reset, or a question back to the user: nothing was completed. */
+  ended: Ended | null
 }
-export const useActivity = create<ActivityState>(() => ({ text: null, step: null }))
+export type Ended = 'ok' | 'failed' | 'quiet'
+export const useActivity = create<ActivityState>(() => ({ text: null, step: null, ended: null }))
 
 let turn = 0
 /** The last real operation of this turn, and when the turn began. */
 let worked: string | null = null
 let startedAt = 0
-const idle: ActivityState = { text: null, step: null }
+const idle = (ended: Ended): ActivityState => ({ text: null, step: null, ended })
 let controller = new AbortController()
 /** Aborted when the user presses Stop. Network calls take it; no further action starts once it has fired. */
 export const turnSignal = () => controller.signal
@@ -83,7 +86,7 @@ const RUNNING: Record<string, string> = {
   runWorkflow: 'Executing your automation…', runAdhocWorkflow: 'Coordinating multiple actions…', retryWorkflow: 'Recovering from the previous error…',
   listWorkflows: 'Checking your automations…', getWorkflowStatus: 'Checking your automations…',
   // research
-  searchWeb: 'Searching for relevant information…', retrieveWebPage: 'Reading the source…', compareSources: 'Comparing search results…', summarizeResearch: 'Organising the findings…', getResearchSources: 'Retrieving your sources…',
+  searchWeb: 'Searching for relevant information…', retrieveWebPage: 'Reading the source…', browseWeb: 'Inspecting the browser…', compareSources: 'Comparing search results…', summarizeResearch: 'Organising the findings…', getResearchSources: 'Retrieving your sources…',
   // app
   searchApplication: 'Searching your app…', navigateTo: 'Opening the page…', changeTheme: 'Applying your selected theme…', setThemeAutomation: 'Configuring the schedule…', updateSettings: 'Saving your changes…',
   getApiUsageReport: 'Retrieving API usage information…', getDailyProgress: 'Reviewing your progress…', getWeeklyProgress: 'Reviewing your progress…', showDailySummary: 'Reviewing your day…', showWeeklyReport: 'Preparing your report…',
@@ -112,12 +115,12 @@ export function actionStatus(name: string, params?: unknown): string {
 export const verifyStatus = (name: string) => (/workflow/i.test(name) ? 'Verifying workflow results…' : 'Checking whether the action succeeded…')
 
 /** A message from the user is being handled. Call the returned function when the reply is ready, whatever the outcome. */
-export function beginTurn(message: string): () => void {
+export function beginTurn(message: string): (ended?: Ended) => void {
   const mine = ++turn
   controller = new AbortController()
   worked = null; startedAt = Date.now()
-  useActivity.setState({ text: intentStatus(message), step: null })
-  return () => { if (mine === turn) useActivity.setState(idle) }
+  useActivity.setState({ text: intentStatus(message), step: null, ended: null })
+  return (ended = 'ok') => { if (mine === turn) useActivity.setState(idle(ended)) }
 }
 
 /**
@@ -136,7 +139,7 @@ export async function settle(min = 1100): Promise<void> {
   })
 }
 /** The conversation was reset or abandoned: drop the line at once. */
-export function cancelActivity() { turn++; controller.abort(); useActivity.setState(idle) }
+export function cancelActivity() { turn++; controller.abort(); useActivity.setState(idle('quiet')) }
 
 /** Show `text` for exactly as long as `work` takes. Does nothing outside a chat turn (automations run silently). */
 export async function during<T>(text: string, work: () => Promise<T>): Promise<T> {

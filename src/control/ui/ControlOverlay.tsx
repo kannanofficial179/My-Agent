@@ -2,9 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { BoboOrb, type OrbState } from '@/agent/ui/BoboOrb'
 import { ChevronDown, ChevronUp, Pause, Play, Square, X, Check, AlertTriangle } from 'lucide-react'
+import { useFx } from '@/transform/Energy'
+import { useAnimation } from '@/transform/manager'
 import { useChat } from '@/agent/ui/chatStore'
 import { answerConfirm, setPaused, stopNow } from '../engine'
 import { useControl } from '../store'
+import { useAccess } from '../browser/access'
+import { EmergencyButton } from '../browser/ui/EmergencyButton'
 import { ChessDashboard } from './ChessDashboard'
 import { Checklist } from './Checklist'
 import './control.css'
@@ -13,6 +17,10 @@ import './control.css'
 export function ControlOverlay() {
   const { session, border, activity, plan, confirm, chess, notice, prefs } = useControl()
   const running = session === 'running' || session === 'paused'
+  const approval = useAccess((s) => s.approval)
+  const anim = useAnimation(), fxOrb = useFx()
+  // the orb stays for the finishing pulse, then gives way to the result icon
+  const orbOn = running || (fxOrb && anim.source === 'control' && (anim.phase === 'completed' || anim.phase === 'error'))
   // while paused the person has the app back; the shield returns when Bobo resumes
   const shield = running && prefs.blockInput && session !== 'paused'
   const [more, setMore] = useState(false)
@@ -51,6 +59,7 @@ export function ControlOverlay() {
   }, [running, shield])
   useEffect(() => { if (!notice) return; const t = setTimeout(() => useControl.getState().set({ notice: null }), notice.kind === 'ok' ? 20000 : 30000); return () => clearTimeout(t) }, [notice])
 
+  const isWeb = !!plan?.steps.some((x) => x.kind === 'browser.task')
   const isChess = !!plan?.steps.some((x) => x.kind === 'chess.play')
   const showPanel = running || !!notice || !!confirm || (isChess && !!chess && chess.status !== 'starting' && !running)
   if (!running && border === 'idle' && !showPanel) return null
@@ -68,7 +77,7 @@ export function ControlOverlay() {
             onPointerMove={(e) => { const d = bdrag.current; if (!d) return; if (!d.moved && Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 6) return; d.moved = true; setBubble({ x: Math.max(4, Math.min(window.innerWidth - 60, e.clientX - d.dx)), y: Math.max(4, Math.min(window.innerHeight - 60, e.clientY - d.dy)) }) }}
             onPointerUp={() => { const d = bdrag.current; bdrag.current = null; if (!d?.moved) setFolded(false); else try { localStorage.setItem('gm-control-bubble', JSON.stringify(bubbleRef.current)) } catch { /* ignore */ } }}
             className="glass glass-strong grid h-14 w-14 cursor-grab place-items-center rounded-full shadow-lg active:cursor-grabbing">
-            {running ? <BoboOrb state={orb} size={36} paused={session === 'paused'} /> : notice?.kind === 'error' ? <AlertTriangle size={22} className="text-red-500" /> : <Check size={22} className="text-emerald-500" />}
+            {orbOn ? <BoboOrb state={orb} size={36} paused={session === 'paused'} /> : notice?.kind === 'error' ? <AlertTriangle size={22} className="text-red-500" /> : <Check size={22} className="text-emerald-500" />}
           </button>
         </div>
       )}
@@ -80,9 +89,9 @@ export function ControlOverlay() {
             onPointerUp={() => { const d = drag.current; drag.current = null; if (d?.moved && dragY > 40) setFolded(true); setDragY(0) }}
             onPointerCancel={() => { drag.current = null; setDragY(0) }}
             className="glass glass-strong pointer-events-auto flex w-full max-w-[560px] cursor-grab touch-none items-center gap-3 rounded-2xl p-2.5 pl-3.5 text-[13px] shadow-lg active:cursor-grabbing" role="status" aria-live="polite">
-            <span className="grid h-7 w-7 shrink-0 place-items-center" aria-hidden>{running ? <BoboOrb state={orb} size={28} paused={session === 'paused'} /> : notice?.kind === 'error' ? <AlertTriangle size={18} className="text-red-500" /> : <Check size={18} className="text-emerald-500" />}</span>
+            <span className="grid h-7 w-7 shrink-0 place-items-center" aria-hidden>{orbOn ? <BoboOrb state={orb} size={28} paused={session === 'paused'} /> : notice?.kind === 'error' ? <AlertTriangle size={18} className="text-red-500" /> : <Check size={18} className="text-emerald-500" />}</span>
             <div className="min-w-0 flex-1">
-              <div className="font-medium leading-tight">{running ? (isChess ? 'Bobo is playing chess' : 'Bobo is working') : notice?.kind === 'error' ? 'Bobo stopped' : 'Bobo finished'}</div>
+              <div className="font-medium leading-tight">{running ? (isChess ? 'Bobo is playing chess' : isWeb ? 'Bobo is using the browser' : 'Bobo is working') : notice?.kind === 'error' ? 'Bobo stopped' : 'Bobo finished'}</div>
               <div className="line-clamp-2 leading-snug text-muted" data-testid="control-activity">{running ? `${session === 'paused' ? 'Paused · ' : ''}${activity}${total > 1 ? ` · step ${Math.min(done + 1, total)} of ${total}` : ''}` : notice?.text ?? ''}</div>
             </div>
             {!!plan && <button onClick={() => setMore(!more)} aria-expanded={more} aria-label={more ? (isChess ? 'Hide chess details' : 'Hide checklist') : (isChess ? 'Show chess details' : 'Show checklist')} className="flex h-9 items-center gap-1 rounded-full bg-surface-2 px-3 font-medium hover:bg-surface-3">Actions{more ? <ChevronUp size={14} /> : <ChevronDown size={14} />}</button>}
@@ -92,6 +101,7 @@ export function ControlOverlay() {
             </>}
             {!running && notice && <button onClick={() => useControl.getState().set({ notice: null })} aria-label="Dismiss" className="grid h-8 w-8 place-items-center rounded-full text-muted hover:bg-surface-2"><X size={14} /></button>}
           </div>
+          {isWeb && running && <div className="glass glass-strong pointer-events-auto flex w-full max-w-[560px] items-center justify-between gap-3 rounded-2xl p-2.5 pl-3.5 text-[13px] shadow-lg"><span className="min-w-0 text-muted">{approval ? <b className="text-ink">Waiting for your tap on the Bobo bar over Chrome</b> : 'Ends the browser session at once'}</span><EmergencyButton compact /></div>}
           {confirm && (
             <div className="glass glass-strong pointer-events-auto w-full max-w-[560px] rounded-2xl p-3.5 text-[13px] shadow-lg" role="alertdialog" aria-label="Confirm" data-testid="control-confirm">
               <p className="mb-3 font-medium">{confirm.text}</p>

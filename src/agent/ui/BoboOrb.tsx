@@ -1,31 +1,24 @@
 import { useEffect, useRef } from 'react'
 import { onSpeech } from '../voice'
+import { Energy, useFx } from '@/transform/Energy'
+import { orbStateFor, useAnimation, type OrbState } from '@/transform/manager'
 
-export type OrbState = 'idle' | 'listening' | 'analysing' | 'searching' | 'retrieving' | 'planning' | 'executing' | 'connecting' | 'verifying' | 'responding' | 'speaking' | 'muted' | 'error'
+export { orbStateFor, type OrbState }
+
 
 /** “Claude Icon Loading” by GadMotions (IconScout), cut from its white background into 45 transparent frames in one strip. Credited in About. */
 const FRAMES = `${import.meta.env.BASE_URL}bobo/thinking.png`
 
-/** Which motion goes with a status line from the ActivityStatusManager. */
-export function orbStateFor(status: string | null): OrbState {
-  if (!status) return 'idle'
-  if (/connection/i.test(status)) return 'connecting'
-  if (/^(?:Verifying|Checking whether)/.test(status)) return 'verifying'
-  if (/^(?:Searching|Looking|Discovering|Exploring|Finding)/.test(status)) return 'searching'
-  if (/^(?:Retrieving|Reading)/.test(status)) return 'retrieving'
-  if (/^(?:Designing|Building|Breaking|Organising|Coordinating|Configuring|Understanding your workflow)/.test(status)) return 'planning'
-  if (/^(?:Understanding|Thinking|Analysing|Checking|Resolving|Comparing|Evaluating|Reviewing)/.test(status)) return 'analysing'
-  if (/^(?:Writing|Preparing a response|Preparing suggestions|Finalising)/.test(status)) return 'responding'
-  return 'executing'
-}
-
 /**
  * Bobo's thinking animation: a frame strip stepped by CSS (see .orb in index.css). It moves according to `state`.
  * `level` is read once per frame while listening and must come from a real microphone; while speaking, the orb
- * pulses on the speech engine's own word events. Animations stop when the tab is hidden.
+ * pulses on the speech engine's own word events. While Bobo works, the AnimationStateManager turns it into fluid energy. Animations stop when the tab is hidden.
  */
 export function BoboOrb({ state, size = 48, level, paused = false }: { state: OrbState; size?: number; level?: () => number; paused?: boolean }) {
   const ref = useRef<HTMLSpanElement>(null)
+  const phase = useAnimation((s) => s.phase)
+  // hearing and answering keep the warm Bobo, which moves with the voice
+  const fx = useFx() && !/^(?:listening|speaking|muted|error)$/.test(state)
   useEffect(() => {
     const el = ref.current; if (!el) return
     // Only a hidden tab pauses it. An on-screen check is not safe here: the row mounts below the fold and is scrolled into view.
@@ -55,10 +48,11 @@ export function BoboOrb({ state, size = 48, level, paused = false }: { state: Or
     }
   }, [state, level])
   return (
-    <span ref={ref} aria-hidden className="orb" data-state={state} data-testid="bobo-orb" style={{ width: size, height: size }}>
+    <span ref={ref} aria-hidden className="orb" data-state={state} data-phase={fx ? phase : undefined} data-testid="bobo-orb" style={{ width: size, height: size }}>
       <span className="orb-body">
         <img className="orb-frames" src={FRAMES} alt="" draggable={false} />
       </span>
+      {fx && <Energy host={ref} />}
     </span>
   )
 }

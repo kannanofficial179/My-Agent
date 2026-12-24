@@ -45,7 +45,7 @@ export type ProviderErrorKind =
   | 'INVALID_API_KEY' | 'UNAUTHORIZED' | 'FORBIDDEN' | 'INVALID_PROVIDER_URL' | 'INVALID_MODEL' | 'CORS_ERROR' | 'NETWORK_ERROR'
   | 'TIMEOUT' | 'RATE_LIMITED' | 'PROVIDER_UNAVAILABLE' | 'INVALID_RESPONSE' | 'CANCELLED' | 'UNKNOWN_ERROR'
 export interface ChatFailure { error: string; kind: ProviderErrorKind; /** No reply ever arrived. */ unreachable?: boolean }
-export interface ChatOptions { signal?: AbortSignal; timeoutMs?: number; /** Extra tries, for passing faults only. */ retries?: number; backoffMs?: number }
+export interface ChatOptions { signal?: AbortSignal; timeoutMs?: number; /** Extra tries, for passing faults only. */ retries?: number; backoffMs?: number; /** Longer limits for the browser agent, which sends a page at a time. */ maxInput?: number; maxTokens?: number }
 
 /** What the last real request found. Kept in memory only. */
 let health: { at: number; ok: boolean; kind?: ProviderErrorKind } | null = null
@@ -115,7 +115,7 @@ export async function chat(system: string, user: string, f: typeof fetch, o: Cha
         method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer', signal: ctl.signal,
         headers: { 'Content-Type': 'application/json', ...(key ? { Authorization: `Bearer ${key}` } : {}) },
         // OpenAI's newer models reject `max_tokens` and a custom temperature; other compatible servers expect the older fields.
-        body: JSON.stringify({ model, ...(openai ? { max_completion_tokens: 2000 } : { temperature: 0.3, max_tokens: 700 }), messages: [{ role: 'system', content: system }, { role: 'user', content: user.slice(0, 1500) }] }),
+        body: JSON.stringify({ model, ...(openai ? { max_completion_tokens: Math.max(2000, o.maxTokens ?? 0) } : { temperature: 0.3, max_tokens: o.maxTokens ?? 700 }), messages: [{ role: 'system', content: system }, { role: 'user', content: user.slice(0, o.maxInput ?? 1500) }] }),
       })
       type Body = { choices?: { message?: { content?: string } }[]; error?: { code?: string; type?: string; message?: string } }
       const j = (await res.json().catch(() => null)) as Body | null

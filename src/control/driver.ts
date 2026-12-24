@@ -3,6 +3,7 @@
  * before it is touched, and every wait honours the stop signal.
  */
 import { checkElement } from './allowlist'
+import { kick } from '@/transform/manager'
 import type { Ctx, Speed } from './types'
 
 export class Stopped extends Error { constructor() { super('Stopped'); this.name = 'Stopped' } }
@@ -79,7 +80,7 @@ export async function click(el: Element | null, ctx: Pick<Ctx, 'signal' | 'speed
   movePointer(el)
   await pause(ctx)
   try {
-    movePointer(el, true)
+    movePointer(el, true); kick(.45)
     if (ctx.signal.aborted) throw new Stopped()
     ;(el as HTMLElement).click()
   } finally { setTimeout(() => el.removeAttribute('data-control-target'), 350) }
@@ -104,11 +105,11 @@ export async function typeInto(el: Element | null, text: string, ctx: Pick<Ctx, 
   try {
     setNative(el, '')
     const per = PACE[ctx.speed].char
-    if (!per) { setNative(el, text); return }
+    if (!per) { setNative(el, text); kick(.35); return }
     const chunk = Math.max(1, Math.ceil(text.length / 160))   // long text still finishes in a few seconds
     for (let i = chunk; ; i += chunk) {
       if (ctx.signal.aborted) throw new Stopped()
-      setNative(el, text.slice(0, i))
+      setNative(el, text.slice(0, i)); kick(.35)
       if (i >= text.length) break
       await sleep(per, ctx.signal)
     }

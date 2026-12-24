@@ -1,0 +1,77 @@
+/** What a person can say to the learning engine, including follow-ups. */
+import { isRunning } from '@/control/engine'
+import { useControl } from '@/control/store'
+import { enabled as chromeOn } from '@/control/browser/access'
+import { siteOf } from '@/control/browser/intent'
+import { runBrowser } from '@/control/browser/flow'
+import { avoided, chessPlayer, interests } from './adapt'
+import { topicsOf } from './adapters'
+import { improvements } from './chessStyle'
+import { usable } from './infer'
+import { askToLearn, blockSite, endSession, forget, judge, loadLearning, patchLearning, pauseLearning, state, useLearning } from './store'
+
+export interface LearnReply { text: string; ok: boolean; chips?: string[] }
+const say = (text: string, chips?: string[], ok = true): LearnReply => ({ text, ok, chips })
+/** Games whose rules forbid automation, or that a web app cannot see at all. */
+const CLOSED = /\b(free ?fire|bgmi|pubg|valorant|call of duty|codm?|fortnite|apex legends|clash royale|clash of clans|mobile legends|cs ?2|counter.?strike|league of legends|dota|roblox|among us|chess\.com|lichess)\b/i
+let topic: 'chess' | 'browse' | null = null, topicAt = 0, wipe: { what: Parameters<typeof forget>[0]; at: number } | null = null
+const about = (t: typeof topic) => { topic = t; topicAt = Date.now() }
+export const resetLearningTalk = () => { topic = null; wipe = null }
+const PANEL = 'Settings → Chromium Control → Universal learning'
+
+export async function adaptiveFlow(raw: string, play: (side: 'w' | 'b') => Promise<LearnReply> | LearnReply): Promise<LearnReply | null> {
+  const t = raw.toLowerCase().replace(/[’]/g, "'").replace(/^(?:hey |ok )?bobo[,!:]?\s*/, '').replace(/[.!?]+$/, '').replace(/\s+/g, ' ').trim(), s = () => useLearning.getState(), recent = Date.now() - topicAt < 10 * 60_000
+  if (wipe && Date.now() - wipe.at < 120_000) { const w = wipe; wipe = null; if (/^(?:yes|yeah|ok|okay|sure|delete|do it|aama|aamaam|ஆம்)\b/.test(t)) { const n = await forget(w.what); return say(n ? `Deleted. ${n} stored item${n === 1 ? '' : 's'} removed from this device.` : 'There was nothing stored for that.') } if (/^(?:no|cancel|venda|வேண்டாம்)/.test(t)) return say('Okay, I kept it.') }
+  const closed = CLOSED.exec(t)
+  if (closed && /\b(?:play|learn|analy[sz]e|watch|coach|improve|win|auto|bot|like me)\b/.test(t) && !/\b(?:youtube|video|song|music|movie|note|task|remind)\b/.test(t)) return say(`I can’t play ${closed[1]} or watch you play it. Its rules do not allow automated play, and Hobbay and its companion can only see Google Chrome, not other apps or games. If you describe a round, what you had, where you were and how it ended, I can go through the decisions with you. The game I can learn from and play is Hobbay’s own chess board.`, ['Learn how I play chess'])
+
+  if (/^(?:show|open|what'?s|see|view)?\s*(?:me )?(?:my )?(?:player|playing|chess) (?:profile|style)$|^(?:what is|what's) my (?:playstyle|play ?style|playing style)$/.test(t)) { await loadLearning(); about('chess'); return profile('gaming') }
+  if (/^(?:show|open|see|view)(?: me)? (?:my )?(?:behaviou?r|learning|browsing) (?:profile|preferences?)$|^what (?:have|did) you (?:learn(?:ed|t)?|learnt) (?:about|from) (?:me|my browsing)$/.test(t)) { await loadLearning(); about('browse'); return profile() }
+  if (/^(?:learn|study|watch|observe) (?:how|the way) i play(?: (?:chess|games?))?$|^learn my (?:game ?play|chess|play(?:ing)? ?style)(?: style)?$|^(?:naan|na) (?:epdi|eppadi) (?:vilaiyaduren|velayaduren|play pan\w+)(?: (?:nu )?(?:kathuko|paaru))?$/.test(t)) { await loadLearning(); about('chess'); askToLearn('chess'); return say(`I can learn from one game properly: chess on Hobbay’s board, where I can read your saved moves. Please approve it in the window that just opened. For other games I cannot see your play.`) }
+  if (/^(?:learn|observe|study|watch|analy[sz]e) (?:how i (?:browse|use|scroll|read|shop|watch)|my (?:browsing|reading|scrolling|habits|behaviou?r))\b/.test(t) || /^learn (?:this|that) (?:type|kind|sort) of (?:content|videos?|posts?|articles?)$/.test(t) && !s().now) { await loadLearning(); about('browse'); const site = siteOf(t.replace(/^.*\b(?:on|from|in)\b /, '')); askToLearn(chromeOn() ? 'chrome' : 'reader', site?.name.replace(/^www\./, '')); return say(chromeOn() ? 'Please choose which sites I may learn from in the window that just opened. Nothing is observed before that.' : 'Chrome is not connected, so I can only learn from pages you open in Hobbay’s in-app browser. Please approve that in the window that just opened.') }
+
+  // everything below is about learning that exists or a session that is running
+  const live = s().session
+  if (/^(?:pause|hold) (?:the )?(?:learning|analysis|analysing|observing)$/.test(t)) { if (!live) return say('No learning session is running.'); await pauseLearning(true); return say('Learning is paused. Nothing is being observed. Say “resume learning” to carry on.', ['Resume learning', 'Stop learning']) }
+  if (/^(?:resume|continue|restart) (?:the )?(?:learning|analysis|observing)$/.test(t)) { if (!live) return say('No learning session is running. Say “learn how I browse” or “learn how I play chess” to start one.'); await pauseLearning(false); return say('Learning again.') }
+  if (/^(?:stop|end|finish) (?:the )?(?:learning|analysis|observing|analysing|gameplay session|learning session|game ?play)(?: session)?$/.test(t)) { if (!live) { if (isRunning()) return null; return say('No learning session is running.') } const n = live.observed; await endSession(); return say(`Learning has stopped. This session gave ${n} observation${n === 1 ? '' : 's'}.`, n ? ['Show my learning profile'] : undefined) }
+  if (/^(?:stop|don'?t|do not|never) (?:analy[sz](?:e|ing)|learn(?:ing)?(?: from)?|watch(?:ing)?|observ(?:e|ing)) (?:this|that|the) (?:website|site|page)$/.test(t)) { const site = s().now?.site; if (!site) return say('I am not observing any site right now.'); await blockSite(site); return say(`I stopped learning from ${site} and will not use it again unless you allow it.`) }
+  const day = new Date(); day.setHours(0, 0, 0, 0)
+  if (/^(?:forget|delete|erase) (?:this|the|that|last) (?:learning )?session$/.test(t)) { await loadLearning(); const id = live?.id ?? s().sessions[0]?.id; if (!id) return say('There is no learning session to forget.'); wipe = { what: { session: id }, at: Date.now() }; return say('Delete everything learned in the latest session? This cannot be undone.', ['Yes', 'No']) }
+  if (/^(?:forget|delete|erase) (?:everything |all |what )?(?:that )?you(?:'ve| have)? learn(?:ed|t)(?: about me)?(?: from me)? today$/.test(t)) { await loadLearning(); wipe = { what: { since: day.getTime() }, at: Date.now() }; return say('Delete everything learned today? This cannot be undone.', ['Yes', 'No']) }
+  if (/^(?:forget|delete|erase) (?:(?:everything|all) you(?:'ve| have)? learn(?:ed|t)(?: about me)?|(?:all )?my (?:learning data|behaviou?r profile|player profile|learning profile))$/.test(t)) { await loadLearning(); wipe = { what: 'all', at: Date.now() }; return say('Delete your whole learning profile, with every session, preference and saved method? This cannot be undone.', ['Yes', 'No']) }
+
+  if (/^(?:play|act)(?: chess)? (?:like|as) me(?: (?:in|at) chess)?(?: as (white|black))?$|^(?:enna maadhiri|en style la) (?:vilaiyadu|play pannu)$/.test(t)) { about('chess'); const p = await chessPlayer(); if (typeof p === 'string') return say(p, ['Learn how I play chess'], false); return play(/black/.test(t) ? 'b' : 'w') }
+  if (/^(?:improve|fix) my (?:game ?play|chess|game|play(?:ing)?(?: style)?|style)$|^how (?:can|do) i (?:improve|get better)(?: at chess)?$|^analy[sz]e my (?:first |last |latest )?(?:round|games?|match|chess)$/.test(t) && (!/^analy/.test(t) || s().loaded && s().reviews.length > 0 || /round/.test(t))) {
+    await loadLearning(); about('chess'); const r = s().reviews; if (r.length < 2) return say(`I have studied ${r.length} of your chess games. I need at least 2 to point out a pattern honestly.`, ['Learn how I play chess'], false)
+    const tips = improvements(r); if (!tips.length) return say(`I looked at ${r.length} games and found no mistake pattern repeated often enough to mention.`)
+    return say(`From ${r.length} of your games:\n${tips.map((x, i) => `${i + 1}. ${x.text}\n   ${x.evidence} Confidence ${Math.round(x.confidence * 100)}%.`).join('\n')}\n\nYour style stays as it is unless you choose otherwise. Right now I am set to ${GROWTH[s().settings.growth]}.`, ['Apply suggested improvements', 'Improve gradually', 'Keep my style'])
+  }
+  if (/^apply (?:the )?(?:suggested )?improvements$/.test(t)) { await loadLearning(); await patchLearning({ growth: 'improve' }); about('chess'); return say('When I play like you, I will now choose the stronger move unless a move in your style is nearly as good.') }
+  if (/^(?:improve|adapt) (?:it |me )?gradually$/.test(t)) { await loadLearning(); await patchLearning({ growth: 'gradual' }); about('chess'); return say('I will start close to your style and ask for stronger moves little by little, over about ten games.') }
+  const keep = /^(?:but )?(?:please )?(?:keep|preserve|retain) my (?:(aggressive|defensive|tactical|balanced) )?(?:play ?style|playing style|style)$/.exec(t)
+  if (keep) { await loadLearning(); about('chess'); if (keep[1]) { const v = keep[1][0].toUpperCase() + keep[1].slice(1); await state({ adapter: 'gaming', attribute: 'chess:playstyle', label: 'Playing style', value: v }); return say(`Kept: ${v}. That now outranks anything I infer from your games.${s().settings.growth === 'preserve' ? '' : ' Improvements will work around it.'}`) } await patchLearning({ growth: 'preserve' }); return say('I will preserve your original style.') }
+  if (/^why did you (?:make|take|choose) (?:that|this) (?:decision|move|choice)$/.test(t)) { const c = useControl.getState().chess; if (c?.explanation) return say(c.explanation); if (!recent) return null; return say('I have not made a decision for you in this conversation yet.') }
+  if (/^(?:don'?t|do not|never) repeat (?:that|this)(?: mistake)?$/.test(t)) { const c = useControl.getState().chess; if (topic === 'chess' && recent || c) return say('Understood. When I play like you, I skip moves that turned out to be serious mistakes in the same position before. Each finished game I study adds to that list.'); if (s().now) return dislike(); return null }
+
+  if (/^(?:i )?(?:don'?t|do not) (?:like|want|show me) (?:this|these|that|those|such) (?:type of |kind of )?(?:videos?|content|posts?|reels?|shorts?|articles?|pages?|topics?)$|^not interested(?: in (?:this|these|that))?$/.test(t)) return s().loaded && (s().now || live || recent) ? dislike() : null
+  if (/^(?:i like (?:this|these|that)(?: \w+)?|learn (?:this|that) (?:type|kind|sort) of (?:content|videos?|posts?|articles?))$/.test(t) && s().now) { const n = s().now!, tp = topicsOf({ host: n.site, url: '', title: n.title, text: n.title }); if (!tp.length) return say('I can’t tell what this page is about from what it shows, so I have not saved a preference. Tell me the topic, for example “I like cooking videos”.', undefined, false); for (const x of tp) await state({ adapter: n.adapter, attribute: `topic:${x}`, label: `Interest in ${x}`, value: 'Interested' }); return say(`Saved: you are interested in ${tp.join(' and ')}.`) }
+  if (/^(?:show|find|suggest|recommend)(?: me)? (?:something|more)(?: (?:like (?:that|this|it)|i'?d like|i would like|for me))?$/.test(t) && s().loaded && s().preferences.length) { if (s().settings.mode === 'observe') return say(`I am set to Observe only, so I don’t make suggestions. Switch to Adaptive assistance in ${PANEL}.`); const i = interests(), no = avoided(); if (!i.length) return say('Nothing I have learned is certain enough to base a suggestion on yet.'); return say(`You seem most interested in ${i.slice(0, 3).join(', ')}${no.length ? `, and you tend to skip ${no.slice(0, 2).join(' and ')}` : ''}. Tap one and I will search for it. I won’t open anything by myself.`, i.slice(0, 3).map((x) => `Search for ${x}`)) }
+  if (/^remember my (?:browsing |reading )?(?:preferences?|habits?)$/.test(t)) { await loadLearning(); const p = s().preferences.filter((x) => x.origin === 'inferred' && usable(x)).slice(0, 5); if (!p.length) return say('I have nothing certain enough to remember yet. I only keep a preference for good when there is solid evidence or you tell me directly.'); for (const x of p) await judge(x.id, 'confirm'); return say(`Remembered for good:\n${p.map((x) => `• ${x.label}: ${x.value}`).join('\n')}`) }
+  if (/^(?:use|do|run) my (?:usual|normal|saved) (?:method|way|workflow|steps?)(?: (?:on|for) (.+))?$/.test(t)) {
+    await loadLearning(); const where = / (?:on|for) (.+)$/.exec(t)?.[1], m = s().methods.filter((x) => x.status === 'approved' && (!where || x.site.includes(where.replace(/\s/g, ''))))
+    if (!m.length) return say(s().methods.some((x) => x.status === 'suggested') ? `I noticed a repeated routine but you have not approved it. Review it in ${PANEL}.` : 'You have no saved method yet. I suggest one after seeing the same path at least three times.', undefined, false)
+    if (s().settings.mode !== 'automate') return say(`Saved methods run only in Authorised automation mode. You can change that in ${PANEL}.`, undefined, false)
+    if (!chromeOn()) return say('Chrome is not connected, so I can’t run it right now.', undefined, false)
+    if (m.length > 1) return say(`Which one? ${m.map((x) => x.site).join(', ')}`, m.slice(0, 3).map((x) => `Use my usual method on ${x.site}`))
+    return runBrowser(`Your usual method on ${m[0].site}`, { via: 'chrome', steps: [...m[0].steps.map((x) => ({ do: 'open' as const, url: `https://${x.url.replace(/^https?:\/\//, '')}`, name: x.title.slice(0, 60) })), { do: 'read' as const }] })
+  }
+  return null
+}
+export const GROWTH = { preserve: 'preserve your original style', improve: 'apply suggested improvements', gradual: 'improve gradually' } as const
+
+async function dislike(): Promise<LearnReply> { const n = useLearning.getState().now; if (!n) return say('I am not looking at anything right now, so I don’t know what you mean. Name the topic, or correct it in your profile.', undefined, false); const tp = topicsOf({ host: n.site, url: '', title: n.title, text: n.title }); if (!tp.length) return say('I can’t tell what this is about from what the page shows, so I saved nothing. You can name the topic instead.', undefined, false); for (const x of tp) await state({ adapter: n.adapter, attribute: `topic:${x}`, label: `Interest in ${x}`, value: 'Not interested' }); return say(`Noted: not interested in ${tp.join(' and ')}. I only remember that; I can’t change what the site itself shows you.`) }
+function profile(only?: string): LearnReply {
+  const all = useLearning.getState().preferences.filter((p) => p.origin !== 'rejected' && (!only || p.adapter === only)); if (!all.length) return say(only ? 'I have not studied any of your chess games yet, so there is no player profile.' : 'I have not learned anything yet.', [only ? 'Learn how I play chess' : 'Learn how I browse'], false)
+  return say(`${only ? 'Your player profile, from your chess games' : 'What I have learned so far'}:\n${all.slice(0, 10).map((p) => `• ${p.label}: ${p.value} (${p.origin === 'inferred' ? `${Math.round(p.confidence * 100)}% sure${p.term === 'temporary' ? ', early days' : ''}` : 'you confirmed this'}). ${p.evidence}`).join('\n')}\n\nYou can correct or delete any of this in ${PANEL}.`)
+}

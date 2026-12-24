@@ -49,6 +49,17 @@ export function extract(html) {
   const text = decode(body).split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter((l) => l.length > 40).join('\n').slice(0, 8000)
   return { title, published, image, text }
 }
+/** The page's own links, for the in-app browser. Web addresses only. */
+export function linksOf(html, base) {
+  const out = [], seen = new Set()
+  for (const m of html.replace(/<(script|style|noscript|svg)[\s\S]*?<\/\1>/gi, ' ').matchAll(/<a\s[^>]*?href\s*=\s*["']([^"'#][^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
+    const text = decode(m[2].replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim().slice(0, 140); if (text.length < 3) continue
+    let u; try { u = new URL(decode(m[1]), base) } catch { continue }
+    if (!/^https?:$/.test(u.protocol) || u.username || u.password || seen.has(u.href)) continue
+    seen.add(u.href); out.push({ text, url: u.href }); if (out.length >= 80) break
+  }
+  return out
+}
 
 export default async function handler(req, res) {
   if (!guard(req, res, 'page', String(req.query?.url ?? ''))) return
@@ -69,7 +80,7 @@ export default async function handler(req, res) {
       reader.cancel().catch(() => {})
       const html = Buffer.concat(chunks).toString('utf8')
       const out = extract(html)
-      return send(200, out.text.length > 120 ? { state: 'ok', url: u.href, ...out } : { state: 'failed', reason: 'No readable text was found on the page.' }, 'public, s-maxage=3600')
+      return send(200, out.text.length > 120 ? { state: 'ok', url: u.href, ...out, links: linksOf(html, u.href) } : { state: 'failed', reason: 'No readable text was found on the page.' }, 'public, s-maxage=3600')
     }
     return send(200, { state: 'failed', reason: 'Too many redirects.' })
   } catch { return send(200, { state: 'failed', reason: 'The page could not be reached in time.' }) }

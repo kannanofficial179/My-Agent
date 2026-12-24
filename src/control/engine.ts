@@ -88,7 +88,9 @@ export interface RunResult { plan: Plan; ok: boolean; summary: string }
 export async function runPlan(plan: Plan): Promise<RunResult> {
   const store = useControl.getState()
   const enabled = store.prefs.modules
-  if (!store.prefs.enabled) return reject(plan, 'Chromium Control is turned off. Turn it on in Settings → Chromium Control.')
+  const own = plan.steps.length > 0 && plan.steps.every((s) => REGISTRY[s.kind]?.gate)
+  if (own) { for (const s of plan.steps) { const no = REGISTRY[s.kind].gate!(s.params); if (no) return reject(plan, no) } }
+  else if (!store.prefs.enabled) return reject(plan, 'Chromium Control is turned off. Turn it on in Settings → Chromium Control.')
   if (current) return reject(plan, 'Bobo is already working on something. Stop it first, or wait for it to finish.')
   phase('VALIDATE')
   const bad = validatePlan(plan, enabled)

@@ -19,6 +19,7 @@ import { AboutCard, DeveloperCredit } from '@/components/AboutCard'
 import { ProfileCard } from '@/components/ProfileCard'
 import { MemorySettings } from '@/components/MemorySettings'
 import { ApiUsage } from '@/components/ApiUsage'
+import { EffectsSettings } from '@/transform/EffectsSettings'
 import { AssistantSettings } from '@/agent/ui/AssistantSettings'
 import { ResearchSettings } from '@/research/ui/ResearchSettings'
 import { AssistantStudio } from '@/studio/ui/AssistantStudio'
@@ -39,7 +40,7 @@ const PAGES: Record<SectionId, () => ReactNode> = {
   privacy: () => <PrivacySettings />,
   appearance: () => <AppearancePage />,
   notifications: () => <NotificationsPage />,
-  assistant: () => <><BoboSettings /><AssistantStudio /><ResearchSettings /><PASettings /><AssistantSettings /></>,
+  assistant: () => <><BoboSettings /><AssistantStudio /><ResearchSettings /><PASettings /><AssistantSettings /><EffectsSettings /></>,
   control: () => <ControlSettings />,
   commands: () => <ActionCommandsPage />,
   memory: () => <MemorySettings />,
