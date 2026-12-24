@@ -20,7 +20,9 @@ export interface PlanStep {
   error?: string
   verification?: string
   /** The small things inside this step, ticked off as they really happen. */
-  micro?: { label: string; state: 'active' | 'done' | 'failed' }[]
+  micro?: { label: string; state: 'active' | 'done' | 'failed'; progress?: number }[]
+  /** Measured share of this step that is finished, 0 to 1. Never goes back. */
+  progress?: number
   startedAt?: number
   endedAt?: number
 }
@@ -44,7 +46,7 @@ export interface Prefs {
   color: string
   /** Put a transparent shield over the app while Bobo drives it, so a stray tap can't disturb the run. */
   blockInput: boolean
-  /** Run every Bobo command visibly through the interface (otherwise only when you ask, e.g. “use Chromium Control to …”). */
+  /** Run every Bobo command visibly through the interface (otherwise only when you ask, e.g. “use Bobo Control to …”). */
   runAll: boolean
   chess: { depth: number; moveMs: number; explain: boolean; opponentLevel: number }
 }
@@ -60,5 +62,7 @@ export interface Ctx {
   activity: (text: string) => void
   /** Report the next small action inside the current step; the one before it is ticked. */
   micro?: (label: string) => void
+  /** Measured progress of the current step, and of the small action inside it, 0 to 1. */
+  progress?: (step: number, item?: number) => void
   plan: Plan
 }

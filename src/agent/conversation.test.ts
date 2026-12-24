@@ -132,7 +132,7 @@ describe('adding a task by chat', () => {
     expect(t?.title).toBe(title); expect(t?.priority).toBe(priority)
   })
   it('says tomorrow, never a raw date', async () => {
-    const r = await say('add task call dentist tomorrow')
+    const r = await handleMessage('add task call dentist tomorrow', { now: new Date() })          // the reply words the day from the real clock
     expect(r.text).toMatch(/for (today|tomorrow)/); expect(r.text).not.toMatch(/\d{4}-\d{2}-\d{2}/)
   })
 })

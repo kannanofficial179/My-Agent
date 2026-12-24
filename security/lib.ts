@@ -51,7 +51,7 @@ export function llmsTxt(p: Policy): string {
   ].join('\n')
 }
 
-/** Content Security Policy. Allows what Hobbay uses: YouTube embeds, Firebase / Google sign-in, WebRTC, speech and chess engines (WebAssembly workers), and user-chosen plugin services. */
+/** Content Security Policy. Allows what Hobbay uses: YouTube embeds, Firebase / Google sign-in, WebRTC, speech and chess engines (WebAssembly workers), user-chosen plugin services, and the websites a person opens in the browser (framed and sandboxed; frames may use any https address). */
 export function csp(): string {
   return [
     "default-src 'self'",
@@ -60,9 +60,9 @@ export function csp(): string {
     "img-src 'self' data: blob: https:",
     "media-src 'self' blob: data: https:",
     "font-src 'self' data:",
-    "connect-src 'self' https: wss: ws://127.0.0.1:47821 blob: data:",
+    "connect-src 'self' https: wss: blob: data:",
     "worker-src 'self' blob:",
-    "frame-src https://www.youtube.com https://www.youtube-nocookie.com https://accounts.google.com https://*.firebaseapp.com https://*.web.app",
+    "frame-src https:",
     "object-src 'none'", "base-uri 'self'", "form-action 'self' https:", "frame-ancestors 'self'", "manifest-src 'self'",
   ].join('; ')
 }

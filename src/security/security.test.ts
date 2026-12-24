@@ -32,7 +32,7 @@ describe('security headers', () => {
     expect(all['Content-Security-Policy']).toBe(BASELINE_CSP)
   })
   it('the full policy keeps YouTube, Firebase sign-in, WebRTC, wasm engines and plugin APIs working', () => {
-    const c = csp(); expect(c).toContain('https://www.youtube.com'); expect(c).toContain('https://*.firebaseapp.com'); expect(c).toContain('https://apis.google.com')
+    const c = csp(); expect(c).toMatch(/frame-src[^;]* https:(?: |;|$)/) /* the browser frames any https site, YouTube and sign-in included */; expect(c).toContain('https://apis.google.com')
     expect(c).toMatch(/connect-src[^;]*https:[^;]*wss:/); expect(c).toContain("'wasm-unsafe-eval'"); expect(c).toContain("worker-src 'self' blob:"); expect(c).toContain("object-src 'none'")
     expect(c).not.toContain("script-src 'self' 'unsafe-inline'"); expect(c).not.toContain("'unsafe-eval'")
   })

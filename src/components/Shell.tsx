@@ -13,7 +13,7 @@ import { updater } from '@/update/updater'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   LayoutDashboard, StickyNote, Swords, Users, Puzzle, Library, GraduationCap, Bot, History, ListTodo, Timer, Activity, Dices,
-  Settings as Cog, Music as MusicIcon, WifiOff, X, Crown, Flame, Zap,
+  Globe, Settings as Cog, Music as MusicIcon, WifiOff, X, Crown, Flame, Zap,
   Share2,
 } from 'lucide-react'
 import { Notifications } from '@/components/Notifications'
@@ -116,7 +116,7 @@ function Sidebar() {
       {PRIMARY.map((n) => link(n.to, n.label, n.icon))}
       <div className="mb-1 mt-4 px-3 text-[11px] font-medium text-muted/80">Chess</div>
       {CHESS.map((n) => link(n.to, n.label, n.icon, true))}
-      <div className="mt-3">{link('/workflows', 'Automations', Zap)}{link('/notes', 'Notes', StickyNote)}{link('/share', 'Share', Share2)}{link('/settings', 'Settings', Cog)}</div>
+      <div className="mt-3">{link('/browser', 'Browser', Globe)}{link('/workflows', 'Automations', Zap)}{link('/notes', 'Notes', StickyNote)}{link('/share', 'Share', Share2)}{link('/settings', 'Settings', Cog)}</div>
     </nav>
   )
 }
@@ -183,6 +183,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const loc = useLocation()
   const navigate = useNavigate()
   const tab = useTabNav()
+  const browsing = loc.pathname === '/browser'          // the browser fills the space between the edges and the tab bar
   useEffect(() => { setNavigator((to, o) => navigate(to, o)); return () => setNavigator(null) }, [navigate])
   useEffect(() => { void startAgent() }, [])
   useEffect(() => { void useControl.getState().load() }, [])
@@ -227,7 +228,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <div className="flex min-w-0 flex-1 flex-col">
         {(!online || focusing) && <StatusBar online={online} />}
         <Notifications bell={false} />
-        <main className={`mx-auto w-full max-w-[1320px] flex-1 px-[max(14px,env(safe-area-inset-left))] pt-4 sm:px-6 lg:px-10 lg:pt-8 ${hasTrack || hasVideo ? 'pb-[calc(196px+env(safe-area-inset-bottom))] lg:pb-28' : 'pb-[calc(136px+env(safe-area-inset-bottom))] lg:pb-14'}`} id="main">
+        <main className={browsing ? 'w-full flex-1 px-2 pt-[max(8px,env(safe-area-inset-top))] sm:px-3' : `mx-auto w-full max-w-[1320px] flex-1 px-[max(14px,env(safe-area-inset-left))] pt-4 sm:px-6 lg:px-10 lg:pt-8 ${hasTrack || hasVideo ? 'pb-[calc(196px+env(safe-area-inset-bottom))] lg:pb-28' : 'pb-[calc(136px+env(safe-area-inset-bottom))] lg:pb-14'}`} id="main">
           <div ref={setStageTop} />
           {hasVideo && streamingOn && !videoLocked && <Suspense fallback={null}><VideoStage /></Suspense>}
           <motion.div key={loc.pathname} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}>{children}</motion.div>

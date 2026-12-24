@@ -354,7 +354,7 @@ async function understand(textIn: string, opts: HandleOptions): Promise<Reply> {
     const c = await commandFlow(text, now, source, { exec: (a, p, o) => exec(a, p, o), say: (t) => handleMessage(t, { ...opts, noCommands: true }) })
     if (c) return c
   }
-  // Chromium Control: operate Hobbay on screen (only when it is switched on in Settings), plus stop / pause / chess-playing commands
+  // Bobo Control: operate Hobbay on screen (only when it is switched on in Settings), plus stop / pause / chess-playing commands
   if (!ctx.frame && !ctx.pickSong) { const c = await controlFlow(text, now); if (c) return { text: c.text, source: 'app', ok: c.ok, chips: c.chips } }
   // "where is the theme option here", "what is this page": answered from the screen, before any rule that acts on keywords
   if (ctx.frame?.asking !== 'title' && !ctx.pageAsk) { const r = await screenFlow(text, page); if (r) return r }

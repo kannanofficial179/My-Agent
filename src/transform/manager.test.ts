@@ -43,9 +43,9 @@ describe('a chat turn', () => {
   })
 })
 
-describe('Chromium Control', () => {
+describe('Bobo Control', () => {
   it('drives the shared state while it runs, and its turn does not light up again afterwards', () => {
-    const done = beginTurn('use chromium control to create a note'); play(700)
+    const done = beginTurn('use bobo control to create a note'); play(700)
     control('running', 'active', 'Starting'); expect(now().source).toBe('control')
     for (const b of ['navigating', 'typing', 'saving', 'verifying', 'paused'] as const) { control(b === 'paused' ? 'paused' : 'running', b); expect(now().phase).toBe(b) }
     control('running', 'active', 'Create note'); expect(now().phase).toBe('executing')
@@ -55,7 +55,7 @@ describe('Chromium Control', () => {
     done(); expect(now().phase).toBe('idle')
   })
   it('Stop is immediate, even during the opening', () => {
-    beginTurn('use chromium control'); control('running', 'navigating'); expect(now().phase).toBe('activating')
+    beginTurn('use bobo control'); control('running', 'navigating'); expect(now().phase).toBe('activating')
     control('running', 'stopped'); expect(now().phase).toBe('idle')
     play(250); expect(motion.morph).toBe(0); expect(now().phase).toBe('idle')
   })

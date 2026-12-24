@@ -69,7 +69,7 @@ function planClause(clause: string, now: Date, strict: boolean): { steps: S[] } 
     if (!title) return { reply: 'What is the budget for? Give it a title.' }
     return { steps: [nav('/notes?tab=budget', 'Budget'), { kind: 'budgets.create', params: { title, ...(b.total ? { total: String(toMajor(b.total, b.currency ?? 'INR')) } : {}) } }] }
   }
-  return strict ? null : { reply: `I can't do “${clause.slice(0, 80)}” with Chromium Control. ${CAN}` }
+  return strict ? null : { reply: `I can't do “${clause.slice(0, 80)}” with Bobo Control. ${CAN}` }
 }
 
 export function planFromText(text: string, now: Date, strict: true): Planned | null

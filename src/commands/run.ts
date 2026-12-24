@@ -38,7 +38,7 @@ export function describe(def: CommandDef, rest: string): { summary: string; args
     return { summary: `Hand “${r.say(rest.trim())}” to Bobo`, args: { text: r.say(rest.trim()) } }
   }
   if (r.kind === 'chess') return { summary: `Bobo plays ${r.side === 'w' ? 'White' : 'Black'} on the real board${rest ? `, then: ${rest}` : ''}` }
-  const ops = { enable: 'Turn Chromium Control on', disable: 'Turn Chromium Control off', start: 'Turn Chromium Control on and start a session', stop: 'Stop the current run', pause: 'Pause the current run', resume: 'Resume the current run' }
+  const ops = { enable: 'Turn Bobo Control on', disable: 'Turn Bobo Control off', start: 'Turn Bobo Control on and start a session', stop: 'Stop the current run', pause: 'Pause the current run', resume: 'Resume the current run' }
   return { summary: ops[r.op] + (rest && r.op === 'start' ? `, then do: ${rest}` : '') }
 }
 
@@ -67,17 +67,17 @@ async function runControl(def: CommandDef, op: string, rest: string, now: Date):
   const c = useControl.getState()
   if (!c.loaded) await c.load()
   const prefs = () => useControl.getState().prefs
-  if (op === 'enable') { await useControl.getState().setEnabled(true); return reply('Chromium Control is on. Bobo can now operate Hobbay on screen when you ask.') }
-  if (op === 'disable') { stopNow('Chromium Control turned off'); await useControl.getState().setEnabled(false); return reply('Chromium Control is off.') }
+  if (op === 'enable') { await useControl.getState().setEnabled(true); return reply('Bobo Control is on. Bobo can now operate Hobbay on screen when you ask.') }
+  if (op === 'disable') { stopNow('Bobo Control turned off'); await useControl.getState().setEnabled(false); return reply('Bobo Control is off.') }
   if (op === 'stop') return reply(stopNow() ? 'Stopped. Anything already finished stays; nothing else will be changed.' : 'Nothing is running.')
   if (op === 'pause') { if (!isRunning()) return reply('Nothing is running.'); setPaused(true); return reply('Paused. Say your resume phrase to carry on.') }
   if (op === 'resume') { if (!isRunning()) return reply('Nothing is paused.'); setPaused(false); return reply('Carrying on.') }
   // start: switch on if needed, open a session, then do whatever followed the phrase
   if (!prefs().enabled) await useControl.getState().setEnabled(true)
   useControl.getState().startSession()
-  if (!rest.trim()) return reply('Chromium Control is on and ready. Tell me what to do and I will do it on screen.', true, { chips: ['Create a note', 'Add a task'] })
-  const done = await controlFlow(`use chromium control to ${rest}`, now)
-  return done ? reply(done.text, done.ok, { chips: done.chips }) : reply('Chromium Control is on, but I could not turn that into an action I can do on screen.', false)
+  if (!rest.trim()) return reply('Bobo Control is on and ready. Tell me what to do and I will do it on screen.', true, { chips: ['Create a note', 'Add a task'] })
+  const done = await controlFlow(`use bobo control to ${rest}`, now)
+  return done ? reply(done.text, done.ok, { chips: done.chips }) : reply('Bobo Control is on, but I could not turn that into an action I can do on screen.', false)
   void def
 }
 
@@ -88,7 +88,7 @@ async function execute(hit: Hit | { def: CommandDef; rest: string }, deps: Deps,
   const r = def.run
   if (r.kind === 'control') return runControl(def, r.op, rest, now)
   if (r.kind === 'chess') {
-    if (!useControl.getState().prefs.enabled) return reply('Chromium Control is off, so Bobo cannot play on the board. Turn it on in Settings → Chromium Control, or use your start phrase first.', false)
+    if (!useControl.getState().prefs.enabled) return reply('Bobo Control is off, so Bobo cannot play on the board. Turn it on in Settings → Bobo Control, or use your start phrase first.', false)
     const lvl = /\b(?:level\s*([1-8])|beginner|easy|casual|intermediate|advanced|expert|master|grand ?master)\b/i.exec(rest)
     const map: Record<string, number> = { beginner: 1, easy: 2, casual: 3, intermediate: 4, advanced: 5, expert: 6, master: 7, grandmaster: 8 }
     const level = lvl ? (lvl[1] ? Number(lvl[1]) : map[lvl[0].toLowerCase().replace(/\s/g, '')]) : undefined
@@ -129,8 +129,8 @@ export async function commandFlow(text: string, now: Date, source: 'chat' | 'voi
     return reply(`“${res.hits[0].phrase}” could mean ${names.slice(0, -1).join(', ')} or ${names.at(-1)}. Which one do you want?`, true, { chips: res.hits.map((h) => h.def.name) })
   }
   if (res.kind === 'hit') {
-    // the built-in “use Chromium Control to …” sentence belongs to Chromium Control's own planner, which also handles it when switched off
-    if (res.hit.def.id === 'control.start' && !res.hit.custom && /^(?:control\s+)?to\b/i.test(res.hit.rest)) return null
+    // the built-in “use Bobo Control to …” sentence belongs to Bobo Control's own planner, which also handles it when switched off
+    if (res.hit.def.id === 'control.start' && !res.hit.custom && /\bbobo control\s+to\b/i.test(text)) return null
     pendingArgs = null; return execute(res.hit, deps, now, source)
   }
 

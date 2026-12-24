@@ -30,7 +30,7 @@ test('Action Commands: change a trigger in Settings, use it with Bobo, keep it a
   test.setTimeout(180_000)
   const ctx = await launch(); const page = await open(ctx, '/settings?s=commands'); page.setDefaultTimeout(10_000); const errors: string[] = []; page.on('pageerror', (e) => errors.push(String(e)))
   await expect(page.getByTestId('action-commands')).toBeVisible()
-  for (const c of ['Browser control', 'Navigation', 'Notes', 'Tasks', 'Budget', 'Music', 'Games', 'Streaming', 'Automation', 'Other modules']) await expect(page.getByRole('tab', { name: new RegExp('^' + c) })).toBeVisible()
+  for (const c of ['Bobo control', 'Navigation', 'Notes', 'Tasks', 'Budget', 'Music', 'Games', 'Streaming', 'Automation', 'Other modules']) await expect(page.getByRole('tab', { name: new RegExp('^' + c) })).toBeVisible()
 
   // search, then edit the Notes trigger
   await page.getByLabel('Search commands').fill('note')

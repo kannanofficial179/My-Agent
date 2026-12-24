@@ -1,4 +1,4 @@
-/** Chromium Control in real Chromium against the production build: Bobo operating Hobbay's own UI, verified against stored state. */
+/** Bobo Control in real Chromium against the production build: Bobo operating Hobbay's own UI, verified against stored state. */
 import { test, expect, chromium, type BrowserContext, type Page } from '@playwright/test'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -24,22 +24,22 @@ const notesInDb = (p: Page) => p.evaluate(() => new Promise<{ title: string; bod
 const store = (p: Page, name: string) => p.evaluate((n) => new Promise<Record<string, unknown>[]>((res) => { const r = indexedDB.open('grandmaster-ai'); r.onsuccess = () => { const g = r.result.transaction(n).objectStore(n).getAll(); g.onsuccess = () => res(g.result) } }), name)
 const setSwitch = async (p: Page, name: string, on: boolean) => { const s = p.getByRole('switch', { name }); if ((await s.isChecked()) !== on) await s.click({ force: true }) }
 
-test('Chromium Control: off by default, then Bobo operates the real UI and proves it', async () => {
+test('Bobo Control: off by default, then Bobo operates the real UI and proves it', async () => {
   test.setTimeout(240_000)
   const ctx = await launch(); const page = await open(ctx, '/settings?s=control'); page.setDefaultTimeout(20_000); const errors: string[] = []; page.on('pageerror', (e) => errors.push(String(e)))
 
   // disabled by default, and Bobo says so instead of doing anything
-  await expect(page.getByRole('switch', { name: 'Enable Chromium Control' })).not.toBeChecked()
+  await expect(page.getByRole('switch', { name: 'Enable Bobo Control' })).not.toBeChecked()
   await expect(page.getByTestId('control-session')).toHaveText('Off')
-  await say(page, 'use chromium control to create a note: Should not exist')
-  await lastReply(page, /Chromium Control is turned off/)
-  // opening the assistant attaches the Chromium screen chip next to + automatically
+  await say(page, 'use bobo control to create a note: Should not exist')
+  await lastReply(page, /Bobo Control is turned off/)
+  // opening the assistant attaches the Hobbay screen chip next to + automatically
   await expect(page.getByTestId('screen-chip')).toContainText('Settings screen'); await expect(page.getByTestId('screen-chip')).toHaveAttribute('aria-label', /view only/)
   expect(await notesInDb(page)).toHaveLength(0)
 
   // turn it on (fast, so the test is quick), allow Settings out of the box? no — it stays off the allowlist
   await page.getByRole('button', { name: 'Close assistant' }).click()
-  await setSwitch(page, 'Enable Chromium Control', true)
+  await setSwitch(page, 'Enable Bobo Control', true)
   await expect(page.getByTestId('control-session')).toHaveText('Ready')
   await page.getByRole('radio', { name: 'Fast' }).click()
   await expect(page.getByRole('switch', { name: 'Settings' })).not.toBeChecked()
@@ -51,10 +51,10 @@ test('Chromium Control: off by default, then Bobo operates the real UI and prove
   await page.screenshot({ path: 'e2e/shots/control-settings.png', fullPage: true })
 
   // a note: Bobo opens Notes, presses New note, types, waits for the save, then reads the stored note back
-  await say(page, 'use chromium control to create a note: Buy oat milk')
+  await say(page, 'use bobo control to create a note: Buy oat milk')
   const border = page.getByTestId('control-border'); await expect(border).toBeVisible({ timeout: 10_000 })
   const states = new Set<string>()
-  for (let i = 0; i < 40 && (await border.count()); i++) { const s = await border.getAttribute('data-state').catch(() => null); if (s) states.add(s); await page.waitForTimeout(40) }
+  for (let i = 0; i < 40 && (await border.count()); i++) { const s = await border.getAttribute('data-state', { timeout: 300 }).catch(() => null); if (s) states.add(s); await page.waitForTimeout(40) }
   const reply = await lastReply(page, /Saved note/)
   expect(reply).toMatch(/Buy oat milk/)
   expect(await page.evaluate(() => location.hash)).toContain('/notes')
@@ -88,23 +88,23 @@ test('Chromium Control: off by default, then Bobo operates the real UI and prove
   await page.screenshot({ path: 'e2e/shots/control-note-done.png' })
 
   // several actions in order: a task, then a budget
-  await say(page, 'use chromium control to add a task: Call Priya and then create a budget called Goa trip for 5000')
+  await say(page, 'use bobo control to add a task: Call Priya and then create a budget called Goa trip for 5000')
   await lastReply(page, /Saved task.*Saved budget/s, 40_000)
   console.log('TASKS', JSON.stringify((await store(page, 'tasks')).map((t) => t.title)))
   expect((await store(page, 'tasks')).filter((t) => t.title === 'Call Priya')).toHaveLength(1)
   const budgets = await store(page, 'budgets'); expect(budgets).toHaveLength(1); expect(budgets[0]).toMatchObject({ title: 'Goa trip', total: 500000 })
 
   // a task completed by clicking its real checkbox
-  await say(page, 'use chromium control to complete task Call Priya')
+  await say(page, 'use bobo control to complete task Call Priya')
   await lastReply(page, /Task “Call Priya” is done/s, 30_000)
   expect((await store(page, 'tasks')).find((t) => t.title === 'Call Priya')).toMatchObject({ done: true })
 
   // a focus session through the Home screen
-  await say(page, 'use chromium control to start a 15 minute focus session')
+  await say(page, 'use bobo control to start a 15 minute focus session')
   await lastReply(page, /Focus timer is running for 15 minutes/, 30_000)
 
   // deleting asks first; declining changes nothing, accepting deletes exactly that note
-  await say(page, 'use chromium control to delete the note Buy oat milk')
+  await say(page, 'use bobo control to delete the note Buy oat milk')
   await expect(page.getByTestId('control-confirm')).toBeVisible({ timeout: 20_000 })
   await page.getByRole('button', { name: 'Cancel' }).click()
   await lastReply(page, /declined/, 20_000)
@@ -112,9 +112,9 @@ test('Chromium Control: off by default, then Bobo operates the real UI and prove
 
   // anything outside Hobbay is refused, and nothing navigates away
   const url = page.url()
-  await say(page, 'use chromium control to open gmail and read my mail')
+  await say(page, 'use bobo control to open gmail and read my mail')
   await lastReply(page, /only operates Hobbay/)
-  await say(page, 'use chromium control to go to https://example.com')
+  await say(page, 'use bobo control to go to https://example.com')
   await lastReply(page, /only operates Hobbay/)
   expect(page.url()).toBe(url)
 
@@ -125,13 +125,13 @@ test('Chromium Control: off by default, then Bobo operates the real UI and prove
   await ctx.close()
 })
 
-test('Chromium Control: Stop mid-run, refresh mid-run, no duplicates', async () => {
+test('Bobo Control: Stop mid-run, refresh mid-run, no duplicates', async () => {
   test.setTimeout(180_000)
   const ctx = await launch(); const page = await open(ctx, '/settings?s=control')
-  await setSwitch(page, 'Enable Chromium Control', true); await page.getByRole('radio', { name: 'Slow' }).click()
+  await setSwitch(page, 'Enable Bobo Control', true); await page.getByRole('radio', { name: 'Slow' }).click()
 
   // Stop: the shield and border go away at once, the half-done step is cancelled, nothing after it runs
-  await say(page, 'use chromium control to create a note: First note and then add a task: Never created')
+  await say(page, 'use bobo control to create a note: First note and then add a task: Never created')
   await expect(page.getByTestId('control-shield')).toBeVisible({ timeout: 10_000 })
   await expect(page.getByTestId('control-border')).toBeVisible()
   await page.getByRole('button', { name: 'Stop Bobo' }).click()
@@ -144,7 +144,7 @@ test('Chromium Control: Stop mid-run, refresh mid-run, no duplicates', async () 
   await expect(page.getByTestId('control-session')).toHaveText('Ready').catch(() => undefined)
 
   // Escape stops it too
-  await say(page, 'use chromium control to add a task: Escape me')
+  await say(page, 'use bobo control to add a task: Escape me')
   await expect(page.getByTestId('control-shield')).toBeVisible({ timeout: 10_000 })
   await page.keyboard.press('Escape'); await page.waitForTimeout(1200)
   await expect(page.getByTestId('control-shield')).toHaveCount(0)
@@ -152,7 +152,7 @@ test('Chromium Control: Stop mid-run, refresh mid-run, no duplicates', async () 
   // refresh in the middle of a run: it is reported as interrupted, never silently repeated
   await page.waitForTimeout(500)
   const before = (await notesInDb(page)).length
-  await say(page, 'use chromium control to create a note: Survives refresh')
+  await say(page, 'use bobo control to create a note: Survives refresh')
   await expect(page.getByTestId('control-shield')).toBeVisible({ timeout: 10_000 })
   await page.reload()
   await page.waitForTimeout(3000)
@@ -164,10 +164,10 @@ test('Chromium Control: Stop mid-run, refresh mid-run, no duplicates', async () 
   await ctx.close()
 })
 
-test('Chromium Control: Bobo plays chess on the real board — pause, resume, stop, then a full game', async () => {
+test('Bobo Control: Bobo plays chess on the real board — pause, resume, stop, then a full game', async () => {
   test.setTimeout(420_000)
   const ctx = await launch(); const page = await open(ctx, '/settings?s=control'); const errors: string[] = []; page.on('pageerror', (e) => errors.push(String(e)))
-  await setSwitch(page, 'Enable Chromium Control', true); await page.getByRole('radio', { name: 'Fast' }).click()
+  await setSwitch(page, 'Enable Bobo Control', true); await page.getByRole('radio', { name: 'Fast' }).click()
   await page.getByLabel("Bobo's search depth").selectOption('8'); await page.getByLabel('Longest thinking time per move').selectOption('500')
 
   await say(page, 'Act as White and beat the chess AI on beginner')

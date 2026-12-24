@@ -16,7 +16,7 @@ export interface ActionDef {
   label(p: Record<string, unknown>): string
   validate(p: Record<string, unknown>): string | null
   destructive?: boolean
-  /** An action with its own permission, checked instead of the in-app Chromium Control switch. Returns why it may not run. */
+  /** An action with its own permission, checked instead of the Bobo Control switch. Returns why it may not run. */
   gate?(p: Record<string, unknown>): string | null
   /** The route this action works on. If the app is elsewhere, the executor navigates back before retrying. */
   page?(p: Record<string, unknown>): string

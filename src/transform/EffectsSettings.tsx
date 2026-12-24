@@ -5,7 +5,7 @@ import { Row, Section, Toggle } from '@/settings/kit'
 import { saveSettings } from '@/settings/save'
 import { useApp } from '@/store/app'
 
-/** Shown on both the Assistant and Chromium Control pages: one set of choices for the orb. */
+/** Shown on both the Assistant and Bobo Control pages: one set of choices for the orb. */
 export function EffectsSettings() {
   const s = useApp((x) => x.settings)
   const off = !s.fxEnabled

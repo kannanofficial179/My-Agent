@@ -114,7 +114,7 @@ const PLACES: { label: string; path: string; also: string }[] = [
   { label: 'Progress', path: '/progress', also: 'stats' }, { label: 'Progress → Rules', path: '/progress?tab=rules', also: 'habits' },
   { label: 'Progress → People', path: '/progress?tab=people', also: 'contacts' }, { label: 'Progress → Plan', path: '/progress?tab=plan', also: 'life plan' },
   { label: 'Notes', path: '/notes', also: '' }, { label: 'Calendar', path: '/calendar', also: 'events' }, { label: 'Automations', path: '/workflows', also: 'workflows' },
-  { label: 'Share', path: '/share', also: 'send files qr' }, { label: 'Streaming', path: '/streaming', also: 'videos movies' }, { label: 'Settings', path: '/settings', also: '' },
+  { label: 'Share', path: '/share', also: 'send files qr' }, { label: 'Browser', path: '/browser', also: 'web internet websites bookmarks tabs' }, { label: 'Streaming', path: '/streaming', also: 'videos movies' }, { label: 'Settings', path: '/settings', also: '' },
 ]
 function elsewhere(asked: string[]): { label: string; path: string } | null {
   let top: { label: string; path: string; score: number } | null = null

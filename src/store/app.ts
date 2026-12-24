@@ -72,7 +72,7 @@ export const useApp = create<AppState>((set, get) => ({
 
   async init() {
     const [profile, raw, ach] = await Promise.all([getProfile(), getSettingsRaw(), listAchievements()])
-    const { musicCuration: _c, musicDismissed: _d, musicSyncEpoch: _e, chromiumControl: _cc, actionCommands: _ac, ...saved } = raw   // records kept by Music, not settings
+    const { musicCuration: _c, musicDismissed: _d, musicSyncEpoch: _e, chromiumControl: _cc, chromiumAccess: _ca, boboControl: _bc, browser: _br, adaptiveLearning: _al, actionCommands: _ac, ...saved } = raw   // records kept by Music, not settings
     const settings = { ...DEFAULT_SETTINGS, ...(saved as Partial<Settings>) }
     applyTheme(settings)
     // one-time palette migration from the previous neon accent colours

@@ -104,7 +104,7 @@ const surfaces = new Set<Live>()
 
 const GAIN: Record<Intensity, number> = { subtle: .7, normal: 1, cinematic: 1.2 }
 const WARN: [number, number, number] = [1, .36, .2]
-/** The colour picked for Chromium Control, so the orb always matches its border. Blue is that setting's default. */
+/** The colour picked for Bobo Control, so the orb always matches its border. Blue is that setting's default. */
 const colour = (): [number, number, number] => { const c = useControl.getState().prefs.color || '#3b9cff'; return [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255) as [number, number, number] }
 
 /** Lowered when the device can't keep up, never raised again in the same visit. */

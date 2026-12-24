@@ -70,16 +70,17 @@ describe('matching', () => {
     const tie = resolve('jot milk', defs(), cfgOf({ 'notes.create': { primary: 'jot', alts: [], enabled: true }, 'tasks.create': { primary: 'jot', alts: [], enabled: true } }))
     expect(tie.kind).toBe('conflict')
     // a custom phrase beats a default that matches equally well
-    const beat = resolve('use chromium create a note', defs(), cfgOf({ 'notes.create': { primary: 'use chromium', alts: [], enabled: true } }))
+    const beat = resolve('use bobo control create a note', defs(), cfgOf({ 'notes.create': { primary: 'use bobo control', alts: [], enabled: true } }))
     expect(beat.kind === 'hit' && beat.hit.def.id).toBe('notes.create')
   })
+  it('“use bobo control to …” never switches Bobo Control on by itself', async () => { useControl.setState({ prefs: { ...DEFAULT_PREFS, enabled: false } }); const r = await handleMessage('use bobo control to create a note: x'); expect(r.text).toContain('turned off'); expect(useControl.getState().prefs.enabled).toBe(false) })
   it('does not touch ordinary sentences', () => {
     const cfg = cfgOf({ 'notes.create': { primary: 'jot', alts: ['scribble'], enabled: true } })
     for (const t of ['remind me to call mom tomorrow', 'play some music', 'what is the time', 'I jot things down']) expect(resolve(t, defs(), cfg).kind).toBe('none')
   })
   it('a changed primary replaces the default phrase for commands matched here', () => {
-    expect(resolve('use chromium', defs(), {}).kind).toBe('hit')
-    expect(resolve('use chromium', defs(), cfgOf({ 'control.start': { primary: 'Start Browser', alts: [], enabled: true } })).kind).toBe('none')
+    expect(resolve('use bobo control', defs(), {}).kind).toBe('hit')
+    expect(resolve('use bobo control', defs(), cfgOf({ 'control.start': { primary: 'Start Browser', alts: [], enabled: true } })).kind).toBe('none')
     expect(resolve('Start Browser', defs(), cfgOf({ 'control.start': { primary: 'Start Browser', alts: ['Bobo Control', 'Activate Browser'], enabled: true } })).kind).toBe('hit')
     expect(resolve('activate browser now', defs(), cfgOf({ 'control.start': { primary: 'Start Browser', alts: ['Bobo Control', 'Activate Browser'], enabled: true } })).kind).toBe('hit')
   })
@@ -113,7 +114,7 @@ describe('settings, persistence and live updates', () => {
     const r = await s.setPrimary('tasks.create', 'JOT')
     expect(r).toMatchObject({ ok: false, reason: 'conflict', with: { id: 'notes.create', replaceable: true } })
     expect(useCommands.getState().cfg['notes.create'].primary).toBe('jot')
-    const builtIn = await s.setPrimary('tasks.create', 'use chromium')
+    const builtIn = await s.setPrimary('tasks.create', 'use bobo control')
     expect(builtIn).toMatchObject({ ok: false, reason: 'conflict', with: { id: 'control.start', replaceable: false } })
     expect(await s.setPrimary('tasks.create', 'JOT', { replace: true })).toEqual({ ok: true })
     expect(useCommands.getState().cfg['notes.create'].primary).toBeUndefined()
@@ -196,12 +197,12 @@ describe('Bobo uses the configured commands', () => {
   })
   it('the trigger and the task are separated: “Start Browser and create a note about shopping”', async () => {
     await useCommands.getState().setPrimary('control.start', 'Start Browser')
-    // Chromium Control starts switched off in this test, so the phrase must switch it on and carry on with the task
+    // Bobo Control starts switched off in this test, so the phrase must switch it on and carry on with the task
     expect(useControl.getState().prefs.enabled).toBe(false)
     const planOnly = preview('Start Browser and create a note about shopping')
     expect(planOnly).toMatchObject({ kind: 'hit', id: 'control.start', rest: 'create a note about shopping' })
     const r = await handleMessage('Start Browser', { now: NOW })
-    expect(r.text).toMatch(/Chromium Control is on/)
+    expect(r.text).toMatch(/Bobo Control is on/)
     expect(useControl.getState().prefs.enabled).toBe(true)
   })
   it('does not disturb normal conversation', async () => {

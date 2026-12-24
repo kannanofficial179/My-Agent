@@ -1,4 +1,4 @@
-/** Bobo ⇄ Chromium Control. The single hook dialogue.ts calls before its other flows. */
+/** Bobo ⇄ Bobo Control. The single hook dialogue.ts calls before its other flows. */
 import { useApp } from '@/store/app'
 import { getActiveGame } from '@/db/db'
 import { levelById } from '@/engine/difficulty'
@@ -7,16 +7,16 @@ import { isRunning, newPlan, runPlan, setPaused, stopNow } from './engine'
 import { hasMarker, parseControl, stripMarker, type ControlIntent } from './intent'
 import { planFromText } from './planner'
 import { useControl } from './store'
-import { browserFlow } from './browser/flow'
+import { browserFlow } from '@/browser/bobo/flow'
 import { adaptiveFlow } from '@/adaptive/flow'
 import './chess'
 
 export interface ControlReply { text: string; ok: boolean; chips?: string[] }
-const OFF = 'Chromium Control is turned off. Turn it on in Settings → Chromium Control and I can operate Hobbay for you on screen.'
+const OFF = 'Bobo Control is turned off. Turn it on in Settings → Bobo Control and I can operate Hobbay for you on screen.'
 
 export function startChess(side: 'w' | 'b', levelId: number | undefined, fresh: boolean, likeMe = false): ControlReply {
   const st = useControl.getState()
-  if (!st.prefs.modules.includes('chess')) return { text: 'The Chess player module is switched off in Chromium Control settings.', ok: false }
+  if (!st.prefs.modules.includes('chess')) return { text: 'The Chess player module is switched off in Bobo Control settings.', ok: false }
   if (isRunning()) return { text: 'I am already working on something. Say “stop” first.', ok: false, chips: ['Stop'] }
   const lvl = levelById(levelId ?? st.prefs.chess.opponentLevel)
   const plan = newPlan(`Play chess as ${side === 'w' ? 'White' : 'Black'} against ${lvl.name}`, [
@@ -52,14 +52,14 @@ async function handle(i: ControlIntent): Promise<ControlReply> {
   }
 }
 
-/** Returns a reply when Chromium Control owns this message, otherwise null and Bobo carries on as usual. */
+/** Returns a reply when Bobo Control owns this message, otherwise null and Bobo carries on as usual. */
 export async function controlFlow(text: string, now: Date): Promise<ControlReply | null> {
   if (!useControl.getState().loaded) await useControl.getState().load()
   // learning how the person does things, and playing chess the way they do
   const learn = await adaptiveFlow(text, (side) => (useControl.getState().prefs.enabled ? startChess(side, undefined, true, true) : { text: OFF, ok: false }))
   if (learn) return learn
-  // websites: real Chrome when it is connected, the in-app reader for a few things when it is not
-  const web = await browserFlow(hasMarker(text) ? stripMarker(text) : text, hasMarker(text))
+  // websites, in Hobbay's own browser
+  const web = await browserFlow(hasMarker(text) ? stripMarker(text) : text)
   if (web) return web
   const { prefs } = useControl.getState()
   const running = isRunning()

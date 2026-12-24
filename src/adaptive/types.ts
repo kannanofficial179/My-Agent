@@ -2,7 +2,7 @@
 export type AdapterId = 'social' | 'video' | 'reading' | 'research' | 'shopping' | 'navigation' | 'productivity' | 'gaming' | 'custom'
 /** Watch and learn only · also adapt answers and suggestions · also carry out saved methods when asked. */
 export type Mode = 'observe' | 'assist' | 'automate'
-export type Source = 'chrome' | 'reader' | 'chess'
+export type Source = 'browser' | 'chess'
 
 /** What a person did, as seen. Never page contents: a page is reduced to these facts and dropped. */
 export interface Observation {
@@ -24,7 +24,7 @@ export interface Preference {
   term: 'temporary' | 'long-term'
   /** Days after which an unconfirmed observation counts half. Null: kept until the person changes it. */ halfLife: number | null
 }
-export interface LearnSession { kind: 'session'; id: string; owner?: string; adapter: AdapterId | 'any'; source: Source; sites: string[]; startedAt: number; endedAt?: number; observed: number; status: 'learning' | 'paused' | 'ended'; why?: string; summary?: string }
+export interface LearnSession { kind: 'session'; id: string; owner?: string; adapter: AdapterId | 'any'; source: Source; startedAt: number; endedAt?: number; observed: number; status: 'learning' | 'paused' | 'ended'; why?: string; summary?: string }
 /** A repeated path the person approved as “my usual method”. Only ordinary page visits. */
 export interface Method { kind: 'method'; id: string; owner?: string; site: string; steps: { title: string; url: string }[]; seen: number; status: 'suggested' | 'approved' | 'dismissed'; at: number }
 /** Findings from chess games, with the version of the person's style in force. */

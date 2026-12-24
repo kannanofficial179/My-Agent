@@ -28,8 +28,8 @@ export function validatePlan(plan: Plan, enabled: readonly string[]): string | n
   const seen = new Set<string>()
   for (const s of plan.steps) {
     const def = REGISTRY[s.kind]
-    if (!def) return `“${s.kind}” is not an action Chromium Control knows.`
-    if (def.module && !enabled.includes(def.module)) return `${def.module} is not allowed in Chromium Control settings.`
+    if (!def) return `“${s.kind}” is not an action Bobo Control knows.`
+    if (def.module && !enabled.includes(def.module)) return `${def.module} is not allowed in Bobo Control settings.`
     const bad = def.validate(s.params); if (bad) return bad
     if (s.kind === 'navigate') { const v = checkPath(String(s.params.path), enabled as never); if (!v.ok) return v.reason }
     for (const d of s.dependsOn) if (!seen.has(d)) return `Step ${s.id} depends on ${d}, which does not come before it.`
@@ -90,7 +90,7 @@ export async function runPlan(plan: Plan): Promise<RunResult> {
   const enabled = store.prefs.modules
   const own = plan.steps.length > 0 && plan.steps.every((s) => REGISTRY[s.kind]?.gate)
   if (own) { for (const s of plan.steps) { const no = REGISTRY[s.kind].gate!(s.params); if (no) return reject(plan, no) } }
-  else if (!store.prefs.enabled) return reject(plan, 'Chromium Control is turned off. Turn it on in Settings → Chromium Control.')
+  else if (!store.prefs.enabled) return reject(plan, 'Bobo Control is turned off. Turn it on in Settings → Bobo Control.')
   if (current) return reject(plan, 'Bobo is already working on something. Stop it first, or wait for it to finish.')
   phase('VALIDATE')
   const bad = validatePlan(plan, enabled)
@@ -105,6 +105,11 @@ export async function runPlan(plan: Plan): Promise<RunResult> {
   const ctx: Ctx = { signal: abort.signal, speed: store.prefs.speed, plan, border: (b) => { if (!abort.signal.aborted) set({ border: b }) }, activity: (t) => { if (!abort.signal.aborted) set({ activity: t }) } }
   let cur: PlanStep = plan.steps[0]
   ctx.micro = (label) => { const m = (cur.micro ??= []); for (const x of m) if (x.state === 'active') x.state = 'done'; m.push({ label, state: 'active' }); touch() }
+  ctx.progress = (step, item) => {
+    const clamp = (n: number) => Math.max(0, Math.min(1, n)), seen = (n?: number) => Math.floor((n ?? 0) * 100), m = cur.micro?.find((x) => x.state === 'active'), was = [seen(cur.progress), seen(m?.progress)]
+    cur.progress = Math.max(cur.progress ?? 0, clamp(step)); if (m && item !== undefined) m.progress = Math.max(m.progress ?? 0, clamp(item))
+    if (!abort.signal.aborted && (seen(cur.progress) !== was[0] || seen(m?.progress) !== was[1])) touch()
+  }
   const touch = () => { set({ plan: { ...plan, steps: plan.steps.map((s) => ({ ...s })) } }); markRunning(plan) }
   let failure = ''
 

@@ -32,7 +32,7 @@ export const PAGES: [string, string, RegExp][] = [
   ['/share', 'Share', /\b(share|sharing)\b/], ['/music', 'Music', /\b(music|music library|music player|my songs)\b/], ['/workflows', 'Workflows', /\b(workflows?|automations?|routines?)\b/], ['/games', 'Chess history', /\b(chess history|game history|my past games|past games)\b/], ['/tasks', 'Tasks', /\b(tasks?|to-?dos?|todo list)\b/],
   ['/notes', 'Notes', /\bnotes?\b/], ['/settings', 'Settings', /\b(settings?|preferences|options)\b/], ['/calendar', 'Calendar', /\b(calendar|schedule|agenda)\b/], ['/progress', 'Progress', /\b(progress|statistics|stats|analytics)\b/],
   ['/hub', 'Games', /\b(game hub|games hub|all games|games)\b/], ['/puzzles', 'Puzzles', /\bpuzzles?\b/], ['/openings', 'Openings', /\bopenings?\b/], ['/learn', 'Lessons', /\blessons?\b/], ['/coach', 'AI Coach', /\b(coach|ai coach)\b/],
-  ['/leaderboard', 'Leaderboard', /\bleaderboard\b/], ['/achievements', 'Achievements', /\bachievements?\b/], ['/profile', 'Profile', /\bprofile\b/], ['/', 'Home', /\b(home|dashboard|main screen|home screen)\b/],
+  ['/browser', 'Browser', /\b(?:web )?browser\b/], ['/leaderboard', 'Leaderboard', /\bleaderboard\b/], ['/achievements', 'Achievements', /\bachievements?\b/], ['/profile', 'Profile', /\bprofile\b/], ['/', 'Home', /\b(home|dashboard|main screen|home screen)\b/],
 ]
 
 const LEVELS: [RegExp, number][] = [[/\bbeginner\b/, 1], [/\b(very easy)\b/, 1], [/\beasy\b/, 2], [/\bcasual\b/, 3], [/\b(intermediate|medium|normal)\b/, 4], [/\badvanced\b/, 5], [/\b(very hard)\b/, 7], [/\b(hard|difficult|tough)\b/, 6], [/\bexpert\b/, 6], [/\bmaster\b/, 7], [/\bgrand ?master\b/, 8], [/\b(maximum|strongest|hardest)\b/, 8]]

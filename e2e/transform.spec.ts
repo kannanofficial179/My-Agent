@@ -36,10 +36,10 @@ for (const [name, viewport] of [['desktop', { width: 1280, height: 900 }], ['pho
   test(`${name}: the orb works in the chosen colour, in step with the border, then rests`, async ({ page }) => {
     await page.setViewportSize(viewport); const errors: string[] = []; page.on('pageerror', (e) => errors.push(String(e)))
     await open(page)
-    await page.getByRole('switch', { name: 'Enable Chromium Control' }).click({ force: true })
+    await page.getByRole('switch', { name: 'Enable Bobo Control' }).click({ force: true })
     await page.getByRole('radio', { name: 'Slow' }).click(); await page.getByRole('radio', { name: 'Violet' }).click()   // slow enough that every state is on screen for several frames
     await watch(page)
-    await say(page, 'use chromium control to create a note: Buy oat milk')
+    await say(page, 'use bobo control to create a note: Buy oat milk')
     await expect(page.getByTestId('control-panel')).toBeVisible({ timeout: 10_000 })
     await page.waitForTimeout(900); await page.screenshot({ path: `e2e/shots/transform-${name}.png` })
     await expect(page.getByText('Bobo finished')).toBeVisible({ timeout: 30_000 })
@@ -57,8 +57,8 @@ for (const [name, viewport] of [['desktop', { width: 1280, height: 900 }], ['pho
 
 test('Stop returns the orb to rest at once', async ({ page }) => {
   await open(page)
-  await page.getByRole('switch', { name: 'Enable Chromium Control' }).click({ force: true }); await page.getByRole('radio', { name: 'Slow' }).click()
-  await say(page, 'use chromium control to create a note: Something quite long to type')
+  await page.getByRole('switch', { name: 'Enable Bobo Control' }).click({ force: true }); await page.getByRole('radio', { name: 'Slow' }).click()
+  await say(page, 'use bobo control to create a note: Something quite long to type')
   await expect(page.locator('[data-testid=control-panel] .orb')).toHaveAttribute('data-phase', 'typing', { timeout: 20_000 })
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('control-border')).toBeHidden({ timeout: 300 })
@@ -66,7 +66,7 @@ test('Stop returns the orb to rest at once', async ({ page }) => {
   await expect(page.getByTestId('bobo-face')).toHaveAttribute('data-phase', 'idle', { timeout: 5000 })
 })
 
-test('with Chromium Control off, Bobo still transforms in chat; the switch turns it off', async ({ page }) => {
+test('with Bobo Control off, Bobo still transforms in chat; the switch turns it off', async ({ page }) => {
   await open(page, '/settings?s=assistant')
   await say(page, 'what time is it')
   await expect(page.getByTestId('bobo-face')).toHaveAttribute('data-phase', /activating|analysing|executing/)
@@ -90,8 +90,8 @@ for (const [name, still] of [['animations off on the device: the orb still flows
   test(name, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' }); await open(page)
     if (still) await page.getByRole('switch', { name: 'Reduce motion in these effects' }).click({ force: true })
-    await page.getByRole('switch', { name: 'Enable Chromium Control' }).click({ force: true }); await page.getByRole('radio', { name: 'Slow' }).click()
-    await say(page, 'use chromium control to create a note: Something quite long to type here please, so that there is time to look')
+    await page.getByRole('switch', { name: 'Enable Bobo Control' }).click({ force: true }); await page.getByRole('radio', { name: 'Slow' }).click()
+    await say(page, 'use bobo control to create a note: Something quite long to type here please, so that there is time to look')
     await expect(page.locator('[data-testid=control-panel] .orb')).toHaveAttribute('data-phase', 'typing', { timeout: 20_000 })
     const c = await changes(page); console.log(name, c.map((v) => v.toFixed(2)).join(' '))
     if (still) expect(Math.max(...c)).toBeLessThan(0.02); else expect(Math.min(...c)).toBeGreaterThan(0.05)

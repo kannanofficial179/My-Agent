@@ -118,7 +118,7 @@ export default function App() {
             <Route path="/workflows/:id" element={<Guard module="automations"><WorkflowBuilder /></Guard>} />
             <Route path="/workflows/template/:templateId" element={<Guard module="automations"><WorkflowBuilder /></Guard>} />
             <Route path="/automations" element={<Navigate to="/workflows" replace />} />
-            <Route path="/browser" element={<BrowserPage />} />
+            <Route path="/browser" element={<Guard module="browser"><BrowserPage /></Guard>} />
             <Route path="/share" element={<Share />} />
             <Route path="/share/join" element={<Share />} />
             <Route path="/share/import" element={<Share />} />

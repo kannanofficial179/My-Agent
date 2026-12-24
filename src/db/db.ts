@@ -6,6 +6,7 @@ import type {
   Video, VideoCollection, WatchEntry, ActivityDay,
 } from './types'
 import type { PersonalRule, RuleEntry, Routine, RoutineCompletion } from '@/life/types'
+import type { BrowserRow } from '@/browser/types'
 import type { BehaviourRow } from '@/adaptive/types'
 import type { PersonProfile, PersonNote } from '@/people/types'
 import type { CustomAssistant } from '@/studio/types'
@@ -17,7 +18,7 @@ import type { ShareRecord } from '@/share/history'
 import type { Budget, BudgetMember, BudgetPayment, BudgetExpense, BudgetCategory, ExpenseItem, ExpenseAllocation, BudgetSettlement, BudgetReceipt } from '@/budgets/types'
 
 export const DB_NAME = 'grandmaster-ai'
-export const DB_VERSION = 16
+export const DB_VERSION = 17
 
 interface Schema extends DBSchema {
   profile: { key: string; value: Profile }
@@ -78,6 +79,8 @@ interface Schema extends DBSchema {
   budgetAllocations: { key: string; value: ExpenseAllocation; indexes: { byBudget: string; byExpense: string } }
   budgetSettlements: { key: string; value: BudgetSettlement; indexes: { byBudget: string } }
   budgetReceipts: { key: string; value: BudgetReceipt; indexes: { byBudget: string; byExpense: string } }
+  /** Hobbay's browser: bookmarks, history, reading list and open tabs (addresses only, never page contents). */
+  browser: { key: string; value: BrowserRow; indexes: { byKind: string } }
   /** What Bobo learned from activity the person chose to share: sessions, observations, preferences and saved methods. */
   behaviour: { key: string; value: BehaviourRow; indexes: { byKind: string } }
   /** Sharing: what was sent or received (details only), and files received from other devices. Device-only: not in backups or the cloud. */
@@ -95,7 +98,7 @@ export type StoreName =
   | 'conversations' | 'messages' | 'agentActions' | 'agentContext' | 'workflows' | 'workflowRuns' | 'memories'
   | 'tracks' | 'playlists' | 'playHistory'
   | 'videos' | 'videoCollections' | 'watchHistory' | 'activity'
-  | 'personalRules' | 'ruleHistory' | 'dailyRoutines' | 'routineCompletions' | 'personProfiles' | 'personNotes' | 'customAssistants' | 'researchHistory' | 'learningCollections' | 'learningHistory' | 'lifePlans' | 'brainSessions' | 'budgets' | 'budgetMembers' | 'budgetPayments' | 'budgetExpenses' | 'budgetCategories' | 'budgetItems' | 'budgetAllocations' | 'budgetSettlements' | 'budgetReceipts' | 'behaviour'
+  | 'personalRules' | 'ruleHistory' | 'dailyRoutines' | 'routineCompletions' | 'personProfiles' | 'personNotes' | 'customAssistants' | 'researchHistory' | 'learningCollections' | 'learningHistory' | 'lifePlans' | 'brainSessions' | 'budgets' | 'budgetMembers' | 'budgetPayments' | 'budgetExpenses' | 'budgetCategories' | 'budgetItems' | 'budgetAllocations' | 'budgetSettlements' | 'budgetReceipts' | 'behaviour' | 'browser'
 /** Every persistent store, in a stable order. Used by backup/restore. */
 export const STORES: StoreName[] = [
   'profile', 'settings', 'games', 'analyses', 'puzzleProgress', 'puzzleAttempts',
@@ -105,10 +108,10 @@ export const STORES: StoreName[] = [
   'conversations', 'messages', 'agentActions', 'agentContext', 'workflows', 'workflowRuns', 'memories',
   'tracks', 'playlists', 'playHistory',
   'videos', 'videoCollections', 'watchHistory', 'activity',
-  'personalRules', 'ruleHistory', 'dailyRoutines', 'routineCompletions', 'personProfiles', 'personNotes', 'customAssistants', 'researchHistory', 'learningCollections', 'learningHistory', 'lifePlans', 'brainSessions', 'budgets', 'budgetMembers', 'budgetPayments', 'budgetExpenses', 'budgetCategories', 'budgetItems', 'budgetAllocations', 'budgetSettlements', 'budgetReceipts', 'behaviour',
+  'personalRules', 'ruleHistory', 'dailyRoutines', 'routineCompletions', 'personProfiles', 'personNotes', 'customAssistants', 'researchHistory', 'learningCollections', 'learningHistory', 'lifePlans', 'brainSessions', 'budgets', 'budgetMembers', 'budgetPayments', 'budgetExpenses', 'budgetCategories', 'budgetItems', 'budgetAllocations', 'budgetSettlements', 'budgetReceipts', 'behaviour', 'browser',
 ]
 /** Personal rules, notes about other people and assistant instructions: kept out of the cloud copy. They are in a backup file you export yourself. */
-export const PRIVATE_STORES = new Set<StoreName>(['personalRules', 'ruleHistory', 'personProfiles', 'personNotes', 'customAssistants', 'researchHistory', 'learningCollections', 'learningHistory', 'lifePlans', 'brainSessions', 'behaviour'])
+export const PRIVATE_STORES = new Set<StoreName>(['personalRules', 'ruleHistory', 'personProfiles', 'personNotes', 'customAssistants', 'researchHistory', 'learningCollections', 'learningHistory', 'lifePlans', 'brainSessions', 'behaviour', 'browser'])
 /** Stores whose rows carry no in-row key (key-value style). */
 const KV_STORES = new Set<StoreName>(['settings'])
 
@@ -198,6 +201,7 @@ export function getDb(): Promise<IDBPDatabase<Schema>> {
         db.createObjectStore('budgetSettlements', { keyPath: 'id' }).createIndex('byBudget', 'budgetId')
         for (const n of ['budgetItems', 'budgetAllocations', 'budgetReceipts'] as const) { const st = db.createObjectStore(n, { keyPath: 'id' }); st.createIndex('byBudget', 'budgetId'); st.createIndex('byExpense', 'expenseId') }
       }
+      if (oldVersion < 17) db.createObjectStore('browser', { keyPath: 'id' }).createIndex('byKind', 'kind')
       if (oldVersion < 16) db.createObjectStore('behaviour', { keyPath: 'id' }).createIndex('byKind', 'kind')
       if (oldVersion < 12) db.createObjectStore('brainSessions', { keyPath: 'id' }).createIndex('byAt', 'finishedAt')
     },

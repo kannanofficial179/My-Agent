@@ -5,6 +5,7 @@ import securityPolicy from './security/policy.json'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
+import { statSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { execSync } from 'node:child_process'
@@ -43,7 +44,9 @@ const devApi = (): Plugin => ({
         if (req.method === 'POST') for await (const chunk of req) chunks.push(chunk as Buffer)
         const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : undefined
         // from the project folder: this file itself runs from a temporary copy elsewhere
-        const { default: handler } = await import(/* @vite-ignore */ pathToFileURL(path.resolve(server.config.root, `api/${name}.js`)).href)
+        const file = path.resolve(server.config.root, `api/${name}.js`)
+        // the saved time makes an edited function load again without restarting the server
+        const { default: handler } = await import(/* @vite-ignore */ `${pathToFileURL(file).href}?t=${statSync(file).mtimeMs}`)
         await handler(Object.assign(req, { body, query: Object.fromEntries(new URL(req.url ?? '', 'http://dev').searchParams) }), reply)
       } catch (e) {
         server.config.logger.error(`api/${name} failed: ${e instanceof Error ? e.message : e}`)

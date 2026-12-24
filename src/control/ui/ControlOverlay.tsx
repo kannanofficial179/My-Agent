@@ -4,11 +4,10 @@ import { BoboOrb, type OrbState } from '@/agent/ui/BoboOrb'
 import { ChevronDown, ChevronUp, Pause, Play, Square, X, Check, AlertTriangle } from 'lucide-react'
 import { useFx } from '@/transform/Energy'
 import { useAnimation } from '@/transform/manager'
+import { planPct } from '../progress'
 import { useChat } from '@/agent/ui/chatStore'
 import { answerConfirm, setPaused, stopNow } from '../engine'
 import { useControl } from '../store'
-import { useAccess } from '../browser/access'
-import { EmergencyButton } from '../browser/ui/EmergencyButton'
 import { ChessDashboard } from './ChessDashboard'
 import { Checklist } from './Checklist'
 import './control.css'
@@ -17,7 +16,6 @@ import './control.css'
 export function ControlOverlay() {
   const { session, border, activity, plan, confirm, chess, notice, prefs } = useControl()
   const running = session === 'running' || session === 'paused'
-  const approval = useAccess((s) => s.approval)
   const anim = useAnimation(), fxOrb = useFx()
   // the orb stays for the finishing pulse, then gives way to the result icon
   const orbOn = running || (fxOrb && anim.source === 'control' && (anim.phase === 'completed' || anim.phase === 'error'))
@@ -57,14 +55,15 @@ export function ControlOverlay() {
     window.addEventListener('keydown', key, true); window.addEventListener('keypress', key, true)
     return () => { window.removeEventListener('keydown', key, true); window.removeEventListener('keypress', key, true) }
   }, [running, shield])
-  useEffect(() => { if (!notice) return; const t = setTimeout(() => useControl.getState().set({ notice: null }), notice.kind === 'ok' ? 20000 : 30000); return () => clearTimeout(t) }, [notice])
+  const web = !!plan?.steps.some((x) => x.kind === 'browser.task')
+  useEffect(() => { if (!notice) return; const t = setTimeout(() => useControl.getState().set({ notice: null }), notice.kind === 'ok' ? (web && !more ? 6000 : 20000) : 30000); return () => clearTimeout(t) }, [notice, web, more])          // in the browser it lies over the toolbar, so it goes sooner
 
-  const isWeb = !!plan?.steps.some((x) => x.kind === 'browser.task')
+  const isWeb = web
   const isChess = !!plan?.steps.some((x) => x.kind === 'chess.play')
   const showPanel = running || !!notice || !!confirm || (isChess && !!chess && chess.status !== 'starting' && !running)
   if (!running && border === 'idle' && !showPanel) return null
   const done = plan ? plan.steps.filter((s) => s.status === 'done').length : 0
-  const total = plan?.steps.length ?? 0
+  const total = plan?.steps.length ?? 0, percent = plan && running ? planPct(plan) : null
 
   return createPortal(
     <>
@@ -82,7 +81,7 @@ export function ControlOverlay() {
         </div>
       )}
       {showPanel && !folded && (
-        <div data-control-ui data-testid="control-panel" role="region" aria-label="Chromium Control" className="pointer-events-none fixed inset-x-0 top-[max(10px,env(safe-area-inset-top))] z-[9100] flex flex-col items-center gap-2 px-3">
+        <div data-control-ui data-testid="control-panel" role="region" aria-label="Bobo Control" className="pointer-events-none fixed inset-x-0 top-[max(10px,env(safe-area-inset-top))] z-[9100] flex flex-col items-center gap-2 px-3">
           <div style={{ transform: dragY ? `translateY(${dragY}px)` : undefined, transition: drag.current ? 'none' : 'transform .2s' }} title="Drag down to fold into a round button" data-testid="control-handle"
             onPointerDown={(e) => { if ((e.target as Element).closest('button')) return; drag.current = { y0: e.clientY, moved: false }; (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId) }}
             onPointerMove={(e) => { const d = drag.current; if (!d) return; const dy = e.clientY - d.y0; if (Math.abs(dy) > 4) d.moved = true; setDragY(Math.max(0, Math.min(dy, 160))) }}
@@ -91,17 +90,16 @@ export function ControlOverlay() {
             className="glass glass-strong pointer-events-auto flex w-full max-w-[560px] cursor-grab touch-none items-center gap-3 rounded-2xl p-2.5 pl-3.5 text-[13px] shadow-lg active:cursor-grabbing" role="status" aria-live="polite">
             <span className="grid h-7 w-7 shrink-0 place-items-center" aria-hidden>{orbOn ? <BoboOrb state={orb} size={28} paused={session === 'paused'} /> : notice?.kind === 'error' ? <AlertTriangle size={18} className="text-red-500" /> : <Check size={18} className="text-emerald-500" />}</span>
             <div className="min-w-0 flex-1">
-              <div className="font-medium leading-tight">{running ? (isChess ? 'Bobo is playing chess' : isWeb ? 'Bobo is using the browser' : 'Bobo is working') : notice?.kind === 'error' ? 'Bobo stopped' : 'Bobo finished'}</div>
+              <div className="font-medium leading-tight">{running ? (isChess ? 'Bobo is playing chess' : isWeb ? 'Bobo is browsing' : 'Bobo is working') : notice?.kind === 'error' ? 'Bobo stopped' : 'Bobo finished'}</div>
               <div className="line-clamp-2 leading-snug text-muted" data-testid="control-activity">{running ? `${session === 'paused' ? 'Paused · ' : ''}${activity}${total > 1 ? ` · step ${Math.min(done + 1, total)} of ${total}` : ''}` : notice?.text ?? ''}</div>
             </div>
-            {!!plan && <button onClick={() => setMore(!more)} aria-expanded={more} aria-label={more ? (isChess ? 'Hide chess details' : 'Hide checklist') : (isChess ? 'Show chess details' : 'Show checklist')} className="flex h-9 items-center gap-1 rounded-full bg-surface-2 px-3 font-medium hover:bg-surface-3">Actions{more ? <ChevronUp size={14} /> : <ChevronDown size={14} />}</button>}
+            {!!plan && <button onClick={() => setMore(!more)} aria-expanded={more} aria-label={more ? (isChess ? 'Hide chess details' : 'Hide checklist') : (isChess ? 'Show chess details' : 'Show checklist')} className="flex h-9 items-center gap-1 rounded-full bg-surface-2 px-3 font-medium hover:bg-surface-3"><span className={running ? 'max-sm:hidden' : ''}>Actions</span>{percent !== null && <span className="tabular-nums" aria-hidden>{percent}%</span>}{more ? <ChevronUp size={14} /> : <ChevronDown size={14} />}</button>}
             {running && <>
               <button onClick={() => setPaused(session !== 'paused')} aria-label={session === 'paused' ? 'Resume Bobo' : 'Pause Bobo'} className="grid h-9 w-9 place-items-center rounded-full bg-surface-2 hover:bg-surface-3">{session === 'paused' ? <Play size={15} /> : <Pause size={15} />}</button>
               <button onClick={() => stopNow()} aria-label="Stop Bobo" data-testid="control-stop" className="flex h-9 items-center gap-1.5 rounded-full bg-red-600 px-3.5 font-semibold text-white hover:bg-red-500"><Square size={13} fill="currentColor" />Stop</button>
             </>}
             {!running && notice && <button onClick={() => useControl.getState().set({ notice: null })} aria-label="Dismiss" className="grid h-8 w-8 place-items-center rounded-full text-muted hover:bg-surface-2"><X size={14} /></button>}
           </div>
-          {isWeb && running && <div className="glass glass-strong pointer-events-auto flex w-full max-w-[560px] items-center justify-between gap-3 rounded-2xl p-2.5 pl-3.5 text-[13px] shadow-lg"><span className="min-w-0 text-muted">{approval ? <b className="text-ink">Waiting for your tap on the Bobo bar over Chrome</b> : 'Ends the browser session at once'}</span><EmergencyButton compact /></div>}
           {confirm && (
             <div className="glass glass-strong pointer-events-auto w-full max-w-[560px] rounded-2xl p-3.5 text-[13px] shadow-lg" role="alertdialog" aria-label="Confirm" data-testid="control-confirm">
               <p className="mb-3 font-medium">{confirm.text}</p>

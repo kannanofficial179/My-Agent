@@ -1,7 +1,7 @@
 /**
  * AnimationStateManager: the one place that decides which transformation Bobo's orb shows, wherever it appears.
  * It has no story of its own. The phase is derived from the ActivityStatusManager (what a chat turn is doing) and the
- * Chromium Control store (what the executor is doing); Control wins while a run is live, so the orb and the
+ * Bobo Control store (what the executor is doing); Control wins while a run is live, so the orb and the
  * Control border (which follows the same store) always tell the same story.
  * `motion` holds the matching numbers, advanced once per frame and read by every surface, so they move in step too.
  */

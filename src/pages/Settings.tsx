@@ -1,4 +1,5 @@
 import { ActionCommandsPage } from '@/commands/ui/ActionCommandsPage'
+import { BrowserSettings } from '@/browser/ui/BrowserSettings'
 import { ControlSettings } from '@/control/ui/ControlSettings'
 import { Guard } from '@/privacy/ui/Guard'
 import { PrivacySettings } from '@/privacy/ui/PrivacySettings'
@@ -17,6 +18,7 @@ import { AccountCard } from '@/components/AccountCard'
 import { UpdateCard } from '@/components/UpdateCard'
 import { AboutCard, DeveloperCredit } from '@/components/AboutCard'
 import { ProfileCard } from '@/components/ProfileCard'
+import { LearningPanel } from '@/adaptive/ui/LearningPanel'
 import { MemorySettings } from '@/components/MemorySettings'
 import { ApiUsage } from '@/components/ApiUsage'
 import { EffectsSettings } from '@/transform/EffectsSettings'
@@ -42,8 +44,9 @@ const PAGES: Record<SectionId, () => ReactNode> = {
   notifications: () => <NotificationsPage />,
   assistant: () => <><BoboSettings /><AssistantStudio /><ResearchSettings /><PASettings /><AssistantSettings /><EffectsSettings /></>,
   control: () => <ControlSettings />,
+  browser: () => <BrowserSettings />,
   commands: () => <ActionCommandsPage />,
-  memory: () => <MemorySettings />,
+  memory: () => <><MemorySettings /><LearningPanel /></>,
   modules: () => <StreamingSettings />,
   share: () => <ShareSettings />,
   images: () => <ImageApiPanel />,

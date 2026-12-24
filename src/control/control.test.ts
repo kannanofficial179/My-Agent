@@ -92,8 +92,8 @@ describe('understanding', () => {
     expect(parseControl('resume', { running: true, hasChess: true })).toEqual({ kind: 'resume' })
     expect(parseControl('Explain your last move', { running: false, hasChess: true })).toEqual({ kind: 'explain' })
     expect(parseControl('create a note as white', o)).toBeNull()
-    expect(hasMarker('use Chromium Control to create a note x')).toBe(true)
-    expect(stripMarker('use Chromium Control to create a note x')).toBe('create a note x')
+    expect(hasMarker('use Bobo Control to create a note x')).toBe(true)
+    expect(stripMarker('use Bobo Control to create a note x')).toBe('create a note x')
   })
 })
 
@@ -127,7 +127,7 @@ describe('executor', () => {
     expect(ran).toBe(false)
     expect(validatePlan({ ...newPlan('x', [{ kind: 't.x', params: {} }]), steps: [{ ...newPlan('x', [{ kind: 't.x', params: {} }]).steps[0], dependsOn: ['s9'] }] }, ['notes'])).toMatch(/depends on/)
   })
-  it('does nothing while Chromium Control is off', async () => {
+  it('does nothing while Bobo Control is off', async () => {
     useControl.setState({ prefs: { ...DEFAULT_PREFS, enabled: false } })
     let ran = false; def('t.off', { async run() { ran = true } })
     const r = await runPlan(newPlan('x', [{ kind: 't.off', params: {} }]))

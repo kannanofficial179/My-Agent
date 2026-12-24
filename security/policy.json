@@ -27,6 +27,10 @@
       "limit": 15,
       "windowSeconds": 60
     },
+    "frame": {
+      "limit": 60,
+      "windowSeconds": 60
+    },
     "tmdb": {
       "limit": 60,
       "windowSeconds": 60

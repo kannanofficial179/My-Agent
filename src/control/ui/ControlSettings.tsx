@@ -7,8 +7,6 @@ import { LEVELS } from '@/engine/difficulty'
 import { MODULES } from '../allowlist'
 import { stopNow } from '../engine'
 import { useControl } from '../store'
-import { LearningPanel } from '@/adaptive/ui/LearningPanel'
-import { AccessSettings } from '../browser/ui/AccessSettings'
 import { EffectsSettings } from '@/transform/EffectsSettings'
 import type { ModuleId } from '../allowlist'
 
@@ -24,14 +22,10 @@ export function ControlSettings() {
   const toggleModule = (id: ModuleId, on: boolean) => void s.setPrefs({ modules: on ? [...prefs.modules, id] : prefs.modules.filter((m) => m !== id) })
   return (
     <div className="space-y-6" data-testid="control-settings">
-      <AccessSettings />
-
-      <LearningPanel />
-
       <Section title="Bobo inside Hobbay" icon={MonitorCog}
         description="Let Bobo operate Hobbay for you on screen — opening pages, typing, pressing buttons — and check the result before telling you it worked."
-        footer="This part runs inside Hobbay itself and touches nothing outside it. Real websites need Chromium Access, above.">
-        <Toggle label="Enable Chromium Control" desc={prefs.enabled ? 'On. Bobo can operate Hobbay when you ask.' : 'Off. Bobo only works in the background.'} checked={prefs.enabled} onChange={(v) => void s.setEnabled(v)} />
+        footer="This works inside Hobbay only and touches nothing outside it. Websites open in Hobbay’s own browser, which has its own controls in Settings → Browser.">
+        <Toggle label="Enable Bobo Control" desc={prefs.enabled ? 'On. Bobo can operate Hobbay when you ask.' : 'Off. Bobo only works in the background.'} checked={prefs.enabled} onChange={(v) => void s.setEnabled(v)} />
         <Row label="Session" desc={s.activity && running ? s.activity : undefined}>
           <span className="flex items-center gap-2">
             <span className="rounded-full bg-surface-2 px-3 py-1 text-[13px] font-medium" data-testid="control-session">{SESSION[s.session]}</span>
@@ -50,7 +44,7 @@ export function ControlSettings() {
       <Section title="How it works">
         <Row label="Speed" desc="How slowly Bobo types and clicks, so you can follow along."><Segmented label="Speed" value={prefs.speed} onChange={(v) => void s.setPrefs({ speed: v })} options={[{ value: 'fast', label: 'Fast' }, { value: 'normal', label: 'Normal' }, { value: 'slow', label: 'Slow' }]} /></Row>
         <Toggle label="Shield Hobbay while Bobo works" desc="Ignore taps and keys in Hobbay during a run so nothing gets disturbed. Stop and the Escape key always work." checked={prefs.blockInput} onChange={(v) => void s.setPrefs({ blockInput: v })} />
-        <Toggle label="Do every Bobo command on screen" desc="Otherwise Bobo works quietly, and only operates the screen when you say “use Chromium Control to …” or ask it to play chess." checked={prefs.runAll} onChange={(v) => void s.setPrefs({ runAll: v })} />
+        <Toggle label="Do every Bobo command on screen" desc="Otherwise Bobo works quietly, and only operates the screen when you say “use Bobo Control to …” or ask it to play chess." checked={prefs.runAll} onChange={(v) => void s.setPrefs({ runAll: v })} />
       </Section>
 
       <Section title="Appearance" description="The glowing frame and pointer shown while Bobo works. Pick any colour — green and red are still used for done and failed.">
@@ -77,7 +71,7 @@ export function ControlSettings() {
         <Toggle label="Explain moves" desc="Show a short reason under each move on the chess dashboard." checked={prefs.chess.explain} onChange={(v) => void s.setPrefs({ chess: { ...prefs.chess, explain: v } })} />
       </Section>
 
-      <Section title="Always blocked" icon={ShieldCheck} description="Whatever modules you tick, working inside Hobbay never touches these. Websites are only reachable through Chromium Access, with its own warning and approvals.">
+      <Section title="Always blocked" icon={ShieldCheck} description="Whatever modules you tick, working inside Hobbay never touches these. Websites are only opened in Hobbay’s own browser.">
         <div className="space-y-1 py-3 text-[13px] text-muted">
           <p>• Other websites, other tabs, Gmail, Google Drive, and any web address.</p>
           <p>• Your computer: other apps, files, terminals and system commands.</p>
@@ -101,7 +95,7 @@ export function ControlSettings() {
 
       {s.log.length > 0 && <Section title="Activity log"><ul className="space-y-0.5 py-3 font-mono text-[12px] text-muted">{s.log.slice(0, 20).map((l, i) => <li key={i}>{l}</li>)}</ul></Section>}
 
-      <ConfirmModal open={resetOpen} title="Reset Chromium Control?" body="It goes back to off, with default settings, and the history is cleared. Your notes, tasks, budgets and games are not touched." confirm="Reset" danger onClose={() => setResetOpen(false)} onConfirm={() => { setResetOpen(false); void s.reset() }} />
+      <ConfirmModal open={resetOpen} title="Reset Bobo Control?" body="It goes back to off, with default settings, and the history is cleared. Your notes, tasks, budgets and games are not touched." confirm="Reset" danger onClose={() => setResetOpen(false)} onConfirm={() => { setResetOpen(false); void s.reset() }} />
     </div>
   )
 }

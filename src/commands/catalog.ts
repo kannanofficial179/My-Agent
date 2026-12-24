@@ -1,13 +1,13 @@
 /**
  * The command catalogue: every action the person can give a spoken or typed trigger to. Each entry is tied to a real
- * capability — a registry action, the navigator, Chromium Control — and is only offered when that capability exists.
+ * capability — a registry action, the navigator, Bobo Control — and is only offered when that capability exists.
  * Anything in the Action Registry that no curated entry claims is discovered automatically (category "Other modules").
  */
 import type { z } from 'zod'
 import { ACTIONS } from '@/agent/actions/registry'
 
-export type Category = 'Browser control' | 'Navigation' | 'Notes' | 'Tasks' | 'Budget' | 'Music' | 'Games' | 'Streaming' | 'Automation' | 'Other modules'
-export const CATEGORIES: Category[] = ['Browser control', 'Navigation', 'Notes', 'Tasks', 'Budget', 'Music', 'Games', 'Streaming', 'Automation', 'Other modules']
+export type Category = 'Bobo control' | 'Navigation' | 'Notes' | 'Tasks' | 'Budget' | 'Music' | 'Games' | 'Streaming' | 'Automation' | 'Other modules'
+export const CATEGORIES: Category[] = ['Bobo control', 'Navigation', 'Notes', 'Tasks', 'Budget', 'Music', 'Games', 'Streaming', 'Automation', 'Other modules']
 
 type Params = Record<string, unknown>
 type Ask = { ask: string }
@@ -45,18 +45,18 @@ function nav(id: string, name: string, def: string, to: string, match: (p: Param
   return { id, category: 'Navigation', name, description: `Go to ${name.replace(/^Open /, '')}.`, default: def, needs: ['navigateTo'], blocks: [{ action: 'navigateTo', match }], run: { kind: 'action', action: 'navigateTo', params: () => ({ path: to }) }, destination: to }
 }
 const ctl = (id: string, name: string, description: string, def: string, op: Extract<Run, { kind: 'control' }>['op']): CommandDef => ({
-  id: 'control.' + id, category: 'Browser control', name, description, default: def, needs: [], blocks: [], run: { kind: 'control', op }, engineDefault: true,
-  destination: 'Settings → Chromium Control', takes: op === 'start' ? 'a task to do straight after, e.g. “create a note about shopping”' : undefined,
+  id: 'control.' + id, category: 'Bobo control', name, description, default: def, needs: [], blocks: [], run: { kind: 'control', op }, engineDefault: true,
+  destination: 'Settings → Bobo Control', takes: op === 'start' ? 'a task to do straight after, e.g. “create a note about shopping”' : undefined,
 })
 const cmd = (c: Omit<CommandDef, 'blocks'> & { blocks?: CommandDef['blocks'] }): CommandDef => ({ blocks: [], ...c })
 
 const CURATED: CommandDef[] = [
-  ctl('start', 'Start controlled session', 'Turn Chromium Control on and start a session. Anything you say after the phrase is then done on screen.', 'use chromium', 'start'),
-  ctl('enable', 'Enable Chromium Control', 'Switch Chromium Control on in Settings.', 'enable chromium control', 'enable'),
-  ctl('disable', 'Disable Chromium Control', 'Switch Chromium Control off (stops anything running first).', 'disable chromium control', 'disable'),
-  ctl('stop', 'Stop controlled session', 'Stop what Bobo is doing on screen right now.', 'stop chromium control', 'stop'),
-  ctl('pause', 'Pause automation', 'Pause the run in progress.', 'pause chromium control', 'pause'),
-  ctl('resume', 'Resume automation', 'Carry on a paused run.', 'resume chromium control', 'resume'),
+  ctl('start', 'Start controlled session', 'Turn Bobo Control on and start a session. Anything you say after the phrase is then done on screen.', 'use bobo control', 'start'),
+  ctl('enable', 'Enable Bobo Control', 'Switch Bobo Control on in Settings.', 'enable bobo control', 'enable'),
+  ctl('disable', 'Disable Bobo Control', 'Switch Bobo Control off (stops anything running first).', 'disable bobo control', 'disable'),
+  ctl('stop', 'Stop controlled session', 'Stop what Bobo is doing on screen right now.', 'stop bobo control', 'stop'),
+  ctl('pause', 'Pause automation', 'Pause the run in progress.', 'pause bobo control', 'pause'),
+  ctl('resume', 'Resume automation', 'Carry on a paused run.', 'resume bobo control', 'resume'),
 
   nav('nav.home', 'Open Home', 'open home', '/', (p) => path(p) === '/'),
   nav('nav.notes', 'Open Notes', 'open notes', '/notes', (p) => path(p) === '/notes' && !budgetTab(p)),
@@ -65,6 +65,7 @@ const CURATED: CommandDef[] = [
   nav('nav.music', 'Open Music', 'open music', '/music', (p) => path(p) === '/music'),
   nav('nav.games', 'Open Games', 'open games', '/hub', (p) => path(p) === '/hub'),
   cmd({ id: 'nav.streaming', category: 'Navigation', name: 'Open Streaming', description: 'Open the Streaming page.', default: 'open streaming', needs: ['openStreaming'], blocks: [{ action: 'openStreaming' }, { action: 'navigateTo', match: (p) => path(p) === '/streaming' }], run: { kind: 'action', action: 'openStreaming', params: none }, destination: '/streaming' }),
+  nav('nav.browser', 'Open Browser', 'open browser', '/browser', (p) => path(p) === '/browser'),
   nav('nav.settings', 'Open Settings', 'open settings', '/settings', (p) => path(p) === '/settings'),
   nav('nav.progress', 'Open Progress', 'open progress', '/progress', (p) => path(p) === '/progress'),
 
@@ -100,8 +101,8 @@ const CURATED: CommandDef[] = [
 
   cmd({ id: 'games.open_chess', category: 'Games', name: 'Open chess', description: 'Open the chess page.', default: 'open chess', needs: ['navigateTo'], blocks: [{ action: 'navigateTo', match: (p) => path(p) === '/play' }], run: { kind: 'action', action: 'navigateTo', params: () => ({ path: '/play' }) }, destination: '/play' }),
   cmd({ id: 'games.start_chess', category: 'Games', name: 'Start chess', description: 'Start a game against the chess AI, where you play.', default: 'start chess', needs: ['startChessMatch'], blocks: [{ action: 'startChessMatch' }], run: { kind: 'action', action: 'startChessMatch', params: none }, destination: '/play' }),
-  cmd({ id: 'games.bobo_white', category: 'Games', name: 'Play as White', description: 'Bobo plays White against the chess AI on the real board (needs Chromium Control).', default: 'act as white', needs: [], run: { kind: 'chess', side: 'w' }, engineDefault: true, destination: '/play', takes: 'optionally a level, e.g. “expert”' }),
-  cmd({ id: 'games.bobo_black', category: 'Games', name: 'Play as Black', description: 'Bobo plays Black against the chess AI on the real board (needs Chromium Control).', default: 'act as black', needs: [], run: { kind: 'chess', side: 'b' }, engineDefault: true, destination: '/play', takes: 'optionally a level, e.g. “expert”' }),
+  cmd({ id: 'games.bobo_white', category: 'Games', name: 'Play as White', description: 'Bobo plays White against the chess AI on the real board (needs Bobo Control).', default: 'act as white', needs: [], run: { kind: 'chess', side: 'w' }, engineDefault: true, destination: '/play', takes: 'optionally a level, e.g. “expert”' }),
+  cmd({ id: 'games.bobo_black', category: 'Games', name: 'Play as Black', description: 'Bobo plays Black against the chess AI on the real board (needs Bobo Control).', default: 'act as black', needs: [], run: { kind: 'chess', side: 'b' }, engineDefault: true, destination: '/play', takes: 'optionally a level, e.g. “expert”' }),
   cmd({ id: 'games.chess_pause', category: 'Games', name: 'Pause autonomous chess', description: 'Pause Bobo’s chess game.', default: 'pause chess', needs: [], run: { kind: 'control', op: 'pause' }, engineDefault: true }),
   cmd({ id: 'games.chess_resume', category: 'Games', name: 'Resume autonomous chess', description: 'Let Bobo carry on playing.', default: 'resume chess', needs: [], run: { kind: 'control', op: 'resume' }, engineDefault: true }),
   cmd({ id: 'games.chess_stop', category: 'Games', name: 'Stop autonomous chess', description: 'Stop Bobo’s chess game.', default: 'stop playing chess', needs: [], run: { kind: 'control', op: 'stop' }, engineDefault: true }),

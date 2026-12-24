@@ -3,23 +3,23 @@ import { Chess } from 'chess.js'
 import { dumpAll, getDb, putGame } from '@/db/db'
 import type { GameRecord } from '@/db/types'
 import type { InfoLine } from '@/engine/uci'
-import { useAccess } from '@/control/browser/access'
-import { useReader } from '@/control/browser/reader'
+import { useSafety } from '@/browser/safetyState'
+import { loadBrowser, setPrefs, useBrowser } from '@/browser/store'
 import { adapterFor, adapters, isPrivatePage, languageOf, progressOf, registerAdapter, topicsOf, understand } from './adapters'
 import { interests, styleHints } from './adapt'
 import { markBoboGame } from './boboGames'
 import { allowance, buildStyle, choose, featuresOf, improvements } from './chessStyle'
 import { adaptiveFlow, resetLearningTalk } from './flow'
 import { findMethods, infer, merge } from './infer'
-import { declineLearning, endSession, exportLearning, forget, judge, loadLearning, ownGames, patchLearning, pauseLearning, saw, setAnalyser, startLearning, state, studyGames, useLearning } from './store'
+import { acceptLearning, allowSite, blockSite, browserShown, declineLearning, endSession, exportLearning, forget, forgetBrowsing, judge, loadLearning, ownGames, patchLearning, pauseLearning, saw, setAnalyser, startLearning, state, stopLearning, studyGames, useLearning } from './store'
 import type { GameReview, Observation } from './types'
 
 const NOW = Date.parse('2026-12-20T10:00:00'), DAY = 86_400_000
-const ob = (o: Partial<Observation> = {}): Observation => ({ kind: 'observation', id: Math.random().toString(36), session: 's1', at: NOW, adapter: 'video', source: 'chrome', site: 'youtube.com', url: 'youtube.com/watch', title: 'x', ms: 90_000, signal: 'engaged', topics: ['food'], ...o })
+const ob = (o: Partial<Observation> = {}): Observation => ({ kind: 'observation', id: Math.random().toString(36), session: 's1', at: NOW, adapter: 'video', source: 'browser', site: 'youtube.com', url: 'youtube.com/watch', title: 'x', ms: 90_000, signal: 'engaged', topics: ['food'], ...o })
 const page = (host: string, title: string, text = '', url = `${host}/a`) => ({ host, url, title, text })
 const play = () => ({ text: 'playing', ok: true })
 const S = useLearning.getState
-beforeEach(async () => { await endSession(); const db = await getDb(); await Promise.all((['behaviour', 'memories', 'games', 'analyses', 'settings'] as const).map((s) => db.clear(s))); localStorage.clear(); resetLearningTalk(); useLearning.setState({ loaded: false, problem: null, asking: null, phase: 'idle' }); useReader.setState({ stack: [], at: -1 }); await loadLearning(true) })
+beforeEach(async () => { await endSession(); const db = await getDb(); await Promise.all((['behaviour', 'memories', 'games', 'analyses', 'settings'] as const).map((s) => db.clear(s))); localStorage.clear(); resetLearningTalk(); useLearning.setState({ loaded: false, problem: null, asking: null, phase: 'idle' }); useBrowser.setState({ loaded: false }); useSafety.setState({ bobo: 'ready' }); await loadBrowser(); await loadLearning(true) })
 
 describe('adapters', () => {
   it('routes activities and lets new ones be added', () => {
@@ -32,7 +32,7 @@ describe('adapters', () => {
   })
   it('refuses private pages and drops queries', () => {
     for (const h of ['mail.google.com', 'web.whatsapp.com', 'netbank.test', 'accounts.google.com']) expect(isPrivatePage({ host: h, url: h }), h).toBe(true); expect(isPrivatePage({ host: 'instagram.com', url: 'instagram.com/direct/inbox' })).toBe(true)
-    const m = { id: '1', session: 's', at: NOW, source: 'chrome' as const }; expect(understand(page('mail.google.com', 'x'), 9000, m)).toBeNull(); const o = understand(page('a.test', 'Hi', 'SECRET BODY', 'a.test/p?token=1'), 9000, m)!; expect(o.url).toBe('a.test/p'); expect(JSON.stringify(o)).not.toContain('SECRET')
+    const m = { id: '1', session: 's', at: NOW, source: 'browser' as const }; expect(understand(page('mail.google.com', 'x'), 9000, m)).toBeNull(); const o = understand(page('a.test', 'Hi', 'SECRET BODY', 'a.test/p?token=1'), 9000, m)!; expect(o.url).toBe('a.test/p'); expect(JSON.stringify(o)).not.toContain('SECRET')
   })
 })
 
@@ -82,14 +82,21 @@ describe('chess: learn, play like me, improve', () => {
 describe('sessions, consent and deletion', () => {
   const read = async (n: number, title = 'Chicken biryani recipe') => { for (let i = 0; i < n; i++) { await saw(page('food.test', `${title} ${i}`, '', `food.test/${i}`), NOW + i * 60_000); } await saw(page('', ''), NOW + n * 60_000) }
   it('observes nothing without a session, while paused, or after a stop', async () => {
-    await read(3); expect(S().observations).toHaveLength(0); await startLearning('reader'); await read(3); expect(S().observations).toHaveLength(3); expect(S().phase).toBe('observing')
+    await read(3); expect(S().observations).toHaveLength(0); await startLearning('browser'); await read(3); expect(S().observations).toHaveLength(3); expect(S().phase).toBe('observing')
     await pauseLearning(true); await read(3); expect(S().observations).toHaveLength(3); expect(S().phase).toBe('paused'); await pauseLearning(false); await endSession(); await read(2); expect(S().observations).toHaveLength(3)
   })
-  it('Stop All ends learning too', async () => { await startLearning('reader'); useAccess.setState({ stops: useAccess.getState().stops + 1 }); await Promise.resolve(); await new Promise((r) => setTimeout(r, 30)); expect(S().session).toBeNull(); expect(S().phase).toBe('stopped') })
-  it('will not start on Chrome when it is not connected', async () => { expect(await startLearning('chrome', ['youtube.com'])).toContain('not connected'); expect(S().session).toBeNull() })
-  it('survives a reload, closed, never resumed', async () => { await startLearning('reader'); await read(4); await judge(S().preferences[0].id, 'confirm'); const live = S().session!; await loadLearning(true); expect(S().observations).toHaveLength(4); expect(S().sessions.find((s) => s.id === live.id)?.status).toBe('ended'); expect(S().preferences.some((p) => p.origin === 'confirmed')).toBe(true) })
+  it('Stop All ends learning too', async () => { await startLearning('browser'); useSafety.setState({ stops: useSafety.getState().stops + 1 }); await Promise.resolve(); await new Promise((r) => setTimeout(r, 30)); expect(S().session).toBeNull(); expect(S().phase).toBe('stopped') })
+  it('learns from browsing only while the browser is on screen, until switched off', async () => {
+    await browserShown(true); expect(S().session).toBeNull(); await acceptLearning('browser', false); expect(S().session).toBeNull(); expect(useBrowser.getState().prefs.learn).toBe(true); await browserShown(true); expect(S().session?.source).toBe('browser'); await read(1); await browserShown(false); expect(S().session).toBeNull(); expect(S().sessions).toHaveLength(1)
+    await browserShown(true); await browserShown(false); expect(S().sessions).toHaveLength(1); await browserShown(true); await stopLearning(); await browserShown(true); expect(S().session).toBeNull(); await setPrefs({ learn: true }); useSafety.setState({ bobo: 'disabled' }); await browserShown(true); expect(S().session).toBeNull(); expect(await startLearning('browser')).toContain('switched off')
+  })
+  it('leaves out a site when asked, and forgets browsing without touching chess', async () => {
+    await startLearning('browser'); await blockSite('food.test'); await read(4); expect(S().observations).toHaveLength(0); await allowSite('food.test'); await read(4); expect(S().preferences.length).toBeGreaterThan(0); await state({ adapter: 'gaming', attribute: 'chess:playstyle', label: 'Playing style', value: 'Aggressive' }); await forgetBrowsing(); expect(S().observations).toEqual([]); expect(S().preferences.map((p) => p.adapter)).toEqual(['gaming'])
+  })
+  it('reads sessions saved by the older version', async () => { await (await getDb()).put('behaviour', { ...ob(), source: 'chrome' } as never); await loadLearning(true); expect(S().observations[0].source).toBe('browser') })
+  it('survives a reload, closed, never resumed', async () => { await startLearning('browser'); await read(4); await judge(S().preferences[0].id, 'confirm'); const live = S().session!; await loadLearning(true); expect(S().observations).toHaveLength(4); expect(S().sessions.find((s) => s.id === live.id)?.status).toBe('ended'); expect(S().preferences.some((p) => p.origin === 'confirmed')).toBe(true) })
   it('forgets one session and everything drawn from it; delete all leaves nothing', async () => {
-    await startLearning('reader'); await read(4); const id = S().session!.id; expect(S().preferences.length).toBeGreaterThan(0); await forget({ session: id }); expect(S().observations).toEqual([]); expect(S().preferences).toEqual([])
+    await startLearning('browser'); await read(4); const id = S().session!.id; expect(S().preferences.length).toBeGreaterThan(0); await forget({ session: id }); expect(S().observations).toEqual([]); expect(S().preferences).toEqual([])
     await state({ adapter: 'video', attribute: 'topic:food', label: 'Interest in food', value: 'Interested' }); expect(await (await getDb()).count('memories')).toBe(1); await forget('all'); expect(await (await getDb()).count('behaviour')).toBe(0); expect(await (await getDb()).count('memories')).toBe(0)
   })
   it('exports for the person but is kept out of the cloud copy', async () => { await state({ adapter: 'video', attribute: 'topic:food', label: 'Interest in food', value: 'Interested' }); expect(JSON.parse(exportLearning()).preferences).toHaveLength(1); expect(JSON.stringify(await dumpAll({ cloud: true }))).not.toContain('"behaviour"') })
@@ -98,11 +105,11 @@ describe('sessions, consent and deletion', () => {
 
 describe('talking to it', () => {
   const f = (t: string) => adaptiveFlow(t, play)
-  it('asks for consent before learning', async () => { expect((await f('Learn how I play'))?.text).toContain('approve'); expect(S().asking?.source).toBe('chess'); expect(S().session).toBeNull(); declineLearning(); await f('learn how I browse'); expect(S().asking?.source).toBe('reader') })
+  it('asks for consent before learning', async () => { expect((await f('Learn how I play'))?.text).toContain('approve'); expect(S().asking?.source).toBe('chess'); expect(S().session).toBeNull(); declineLearning(); await f('learn how I browse'); expect(S().asking?.source).toBe('browser') })
   it('is plain about games it cannot touch', async () => { for (const t of ['play free fire like me', 'learn how I play bgmi']) expect((await f(t))?.text, t).toContain('can’t play') })
   it('will not imitate without enough games, then hands over to the real board', async () => { expect(await f('play like me')).toMatchObject({ ok: false }); useLearning.setState({ reviews: ['1', '2', '3'].map((x) => review(x)) }); expect((await f('Play like me'))?.text).toBe('playing') })
   it('handles corrections and follow-ups', async () => { useLearning.setState({ reviews: [review('1', { missedWins: 1 }), review('2', { missedWins: 1 })] }); expect((await f('Improve my gameplay'))?.text).toContain('clearly ahead'); expect((await f('But keep my aggressive style'))?.text).toContain('Aggressive'); expect(S().preferences.find((p) => p.attribute === 'chess:playstyle')?.origin).toBe('confirmed') })
   it('confirms before deleting', async () => { await state({ adapter: 'video', attribute: 'topic:food', label: 'x', value: 'y' }); await f('forget everything you learned about me'); expect(S().preferences).toHaveLength(1); await f('no'); await f('forget everything you learned about me'); await f('yes'); expect(S().preferences).toHaveLength(0) })
-  it('pauses, resumes and stops', async () => { await startLearning('reader'); await f('pause learning'); expect(S().session?.status).toBe('paused'); await f('resume learning'); expect(S().session?.status).toBe('learning'); await f('stop the gameplay session'); expect(S().session).toBeNull() })
+  it('pauses, resumes and stops', async () => { await startLearning('browser'); await f('pause learning'); expect(S().session?.status).toBe('paused'); await f('resume learning'); expect(S().session?.status).toBe('learning'); await f('stop the gameplay session'); expect(S().session).toBeNull() })
   it('leaves other requests alone', async () => { for (const t of ['play music', 'delete this note', 'show my notes', 'learn javascript', 'why did you do that', 'i like this', 'stop', 'yes', 'play chess', "don't repeat that"]) expect(await f(t), t).toBeNull() })
 })

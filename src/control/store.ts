@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { getSettingsRaw, saveSettingsRaw } from '@/db/db'
+import { dropOldSettings } from '@/browser/migrate'
 import { ALL_MODULES } from './allowlist'
 import type { BorderState, HistoryEntry, Plan, Prefs, SessionStatus } from './types'
 
@@ -9,7 +10,7 @@ export const DEFAULT_PREFS: Prefs = {
   speed: 'normal', color: '', blockInput: true, runAll: false,
   chess: { depth: 14, moveMs: 1200, explain: true, opponentLevel: 6 },
 }
-const KEY = 'chromiumControl'
+const KEY = 'boboControl'
 const RUN_KEY = 'gm-control-run'
 const HISTORY_MAX = 60
 
@@ -56,7 +57,7 @@ export const useControl = create<State>((set, get) => {
     async load() {
       if (get().loaded) return
       let stored: { prefs?: Partial<Prefs>; history?: HistoryEntry[] } = {}
-      try { stored = ((await getSettingsRaw())[KEY] as typeof stored) ?? {} } catch { /* first run */ }
+      try { await dropOldSettings(); stored = ((await getSettingsRaw())[KEY] as typeof stored) ?? {} } catch { /* first run */ }
       const prefs: Prefs = { ...DEFAULT_PREFS, ...stored.prefs, chess: { ...DEFAULT_PREFS.chess, ...stored.prefs?.chess } }
       prefs.modules = prefs.modules.filter((m) => ALL_MODULES.includes(m))
       if (!/^#[0-9a-f]{6}$/i.test(prefs.color)) prefs.color = ''
@@ -75,7 +76,7 @@ export const useControl = create<State>((set, get) => {
     },
     async setPrefs(patch) { set({ prefs: { ...get().prefs, ...patch, chess: { ...get().prefs.chess, ...patch.chess } } }); await persist() },
     async setEnabled(on) {
-      if (!on) get().say('Chromium Control turned off')
+      if (!on) get().say('Bobo Control turned off')
       set({ prefs: { ...get().prefs, enabled: on }, session: on ? 'ready' : 'off', sessionStartedAt: on ? Date.now() : null })
       await persist()
     },

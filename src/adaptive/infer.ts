@@ -56,7 +56,7 @@ export const usable = (p: Preference) => p.origin === 'confirmed' || p.origin ==
 /** Finds a path of 2 to 6 pages on one site walked in the same order in at least three separate visits. */
 export function findMethods(all: Observation[], known: Method[]): Method[] {
   const walks: Observation[][] = []; let cur: Observation[] = []
-  for (const o of [...all].filter((x) => x.source === 'chrome' && x.url).sort((a, b) => a.at - b.at)) { const p = cur.at(-1); if (p && p.session === o.session && p.site === o.site && o.at - p.at < 20 * 60_000) { if (p.url !== o.url) cur.push(o) } else { if (cur.length > 1) walks.push(cur); cur = [o] } }
+  for (const o of [...all].filter((x) => x.source === 'browser' && x.url).sort((a, b) => a.at - b.at)) { const p = cur.at(-1); if (p && p.session === o.session && p.site === o.site && o.at - p.at < 20 * 60_000) { if (p.url !== o.url) cur.push(o) } else { if (cur.length > 1) walks.push(cur); cur = [o] } }
   if (cur.length > 1) walks.push(cur)
   const count = new Map<string, { steps: Observation[]; walks: Set<number> }>()
   walks.forEach((w, i) => { for (let a = 0; a < w.length; a++) for (let n = 2; n <= 6 && a + n <= w.length; n++) { const part = w.slice(a, a + n), k = part.map((o) => o.url).join(' > '); const c = count.get(k) ?? { steps: part, walks: new Set<number>() }; c.walks.add(i); count.set(k, c) } })

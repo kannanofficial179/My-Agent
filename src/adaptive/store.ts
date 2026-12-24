@@ -1,13 +1,14 @@
 /**
  * UniversalObservationEngine + BehaviourProfileService. Observes only during a session the person started, only on what they approved:
- * real Chrome through the companion (site by site), pages in the in-app browser, and Hobbay's own saved chess games.
+ * pages opened in Hobbay's browser, and Hobbay's own saved chess games.
  * Nothing watches in the background, and a refresh ends the session.
  */
 import { create } from 'zustand'
 import { bus } from '@/agent/bus'
 import { putMemory } from '@/agent/memory'
-import { enabled as chromeOn, activeBridge, onSeen, useAccess } from '@/control/browser/access'
-import { useReader } from '@/control/browser/reader'
+import { useSafety } from '@/browser/safetyState'
+import { activeTab, cached, entryOf, setPrefs, useBrowser } from '@/browser/store'
+import { hostOf } from '@/browser/url'
 import { getAnalysis, getDb, getGame, getSettingsRaw, listGames, putAnalysis, saveSettingsRaw } from '@/db/db'
 import type { GameRecord } from '@/db/types'
 import { getAnalysisEngine } from '@/engine/browser'
@@ -22,8 +23,8 @@ import type { AdapterId, BehaviourRow, GameReview, LearnSession, Method, Mode, O
 
 /** What the engine is really doing right now. The animation follows this and nothing else. */
 export type Phase = 'idle' | 'observing' | 'analysing' | 'learning' | 'paused' | 'stopped'
-interface Settings { mode: Mode; growth: Growth; consentAt: number | null; sites: string[]; blocked: string[]; playedLikeMe: number }
-const DEFAULTS: Settings = { mode: 'observe', growth: 'preserve', consentAt: null, sites: [], blocked: [], playedLikeMe: 0 }
+interface Settings { mode: Mode; growth: Growth; consentAt: number | null; blocked: string[]; playedLikeMe: number }
+const DEFAULTS: Settings = { mode: 'observe', growth: 'preserve', consentAt: null, blocked: [], playedLikeMe: 0 }
 interface State {
   loaded: boolean; settings: Settings
   observations: Observation[]; preferences: Preference[]; sessions: LearnSession[]; methods: Method[]; reviews: GameReview[]
@@ -32,7 +33,7 @@ interface State {
   /** Real work only: games analysed out of games to analyse. */
   progress: { done: number; total: number; what: string } | null
   problem: string | null
-  /** The consent dialog, and what it is for. */ asking: { source: Source; site?: string } | null
+  /** The consent dialog, and what it is for. */ asking: { source: Source } | null
 }
 export const useLearning = create<State>(() => ({ loaded: false, settings: DEFAULTS, observations: [], preferences: [], sessions: [], methods: [], reviews: [], session: null, phase: 'idle', now: null, progress: null, problem: null, asking: null }))
 const get = useLearning.getState, set = useLearning.setState
@@ -50,7 +51,7 @@ let loadedFor: string | undefined | null = null
 export async function loadLearning(force = false) {
   if (get().loaded && loadedFor === owner() && !force) return
   const who = owner(); if (get().session && loadedFor !== who) await endSession('The account changed')
-  const all = (await (await getDb()).getAll('behaviour')).filter(mine), raw = (await getSettingsRaw())[KEY] as Record<string, Settings> | undefined, old = all.filter((r) => r.kind === 'observation' && Date.now() - r.at > KEEP).map((r) => r.id)
+  const all = (await (await getDb()).getAll('behaviour')).filter(mine).map((r) => ('source' in r && r.source !== 'chess' ? { ...r, source: 'browser' as const } : r)), raw = (await getSettingsRaw())[KEY] as Record<string, Settings> | undefined, old = all.filter((r) => r.kind === 'observation' && Date.now() - r.at > KEEP).map((r) => r.id)
   if (old.length) await drop(old)
   const pick = <K extends BehaviourRow['kind']>(k: K) => all.filter((r) => r.kind === k && !old.includes(r.id)) as Extract<BehaviourRow, { kind: K }>[]
   // a session cut off by a refresh is closed, never resumed
@@ -84,7 +85,7 @@ let queue: Promise<unknown> = Promise.resolve()
 export function saw(p: Glimpse, now = Date.now()): Promise<unknown> {
   return (queue = queue.then(async () => {
     const s = get().session; if (!s || s.status !== 'learning') return
-    const site = p.host.replace(/^www\./, ''), ok = !!p.host && learnable(site) && !isPrivatePage(p) && (s.source !== 'chrome' || get().settings.sites.some((x) => site === x || site.endsWith(`.${x}`)))
+    const site = p.host.replace(/^www\./, ''), ok = !!p.host && learnable(site) && !isPrivatePage(p)
     if (look && ok && same(look.page, p)) { const b = progressOf(p.text); if (b !== null) look.best = Math.max(look.best ?? 0, b); return }
     await leave(now)
     if (!ok) { set({ now: null }); return }
@@ -93,49 +94,56 @@ export function saw(p: Glimpse, now = Date.now()): Promise<unknown> {
 }
 
 /** Opens the explanation. Nothing is observed until it is accepted. */
-export const askToLearn = (source: Source, site?: string) => set({ asking: { source, site }, problem: null })
+export const askToLearn = (source: Source) => set({ asking: { source }, problem: null })
 export const declineLearning = () => set({ asking: null })
-export async function startLearning(source: Source, sites: string[] = []): Promise<string | null> {
+export async function startLearning(source: Source): Promise<string | null> {
   await loadLearning(); if (get().session) await endSession('A new session started')
-  const clean = sites.map((s) => s.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '')).filter((s) => /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(s))
-  const no = (t: string) => { set({ problem: t, asking: null, phase: 'idle' }); return t }
-  if (source === 'chrome') {
-    if (!chromeOn()) return no('Chrome is not connected, so I cannot see your browsing. Connect it in Settings → Chromium Control, or learn from the in-app browser or your chess games instead.')
-    if (!clean.length && !get().settings.sites.length) return no('Name at least one site I may learn from. I never watch every site.')
-    if (clean.some((s) => isPrivatePage({ host: s, url: s }))) return no('Mail, messages, banking and sign-in sites are never used for learning.')
-  }
-  await patchLearning({ consentAt: Date.now(), ...(source === 'chrome' ? { sites: [...new Set([...get().settings.sites, ...clean])], blocked: get().settings.blocked.filter((b) => !clean.includes(b)) } : {}) })
-  const session: LearnSession = { kind: 'session', id: newId(), adapter: source === 'chess' ? 'gaming' : 'any', source, sites: source === 'chrome' ? get().settings.sites : [], startedAt: Date.now(), observed: 0, status: 'learning', owner: owner() }
-  try { if (source === 'chrome') await activeBridge().watch(session.sites) } catch { return no('The companion could not start watching. Update Hobbay Companion and reconnect.') }
+  if (source === 'browser' && useSafety.getState().bobo === 'disabled') { const no = 'Bobo’s browser control is switched off, so it can’t learn from your browsing. Turn it on in Settings → Browser first.'; set({ problem: no, asking: null, phase: 'idle' }); return no }
+  await patchLearning({ consentAt: Date.now() })
+  const session: LearnSession = { kind: 'session', id: newId(), adapter: source === 'chess' ? 'gaming' : 'any', source, startedAt: Date.now(), observed: 0, status: 'learning', owner: owner() }
   await put(session); set({ session, sessions: [session, ...get().sessions], phase: 'observing', problem: null, asking: null })
-  if (source === 'chrome') {
-    offs.push(onSeen((p) => void saw(p)))
-    offs.push(useAccess.subscribe((a, b) => { if (a.status !== b.status && get().session?.source === 'chrome') { if (a.status === 'PAUSED') void pauseLearning(true); else if (a.status !== 'ENABLED') void endSession('Chrome was disconnected') } }))
-  } else if (source === 'reader') {
-    const now = () => { const r = useReader.getState(), p = r.stack[r.at]; if (!p) return; const t = p.nodes.filter((n) => n.t === 'text').map((n) => n.n).join('\n').slice(0, 2000); let host = 'search'; try { host = new URL(p.url).hostname } catch { /* a search */ } void saw({ host, url: p.url.replace(/^https?:\/\//, ''), title: p.title, text: t }) }
-    now(); offs.push(useReader.subscribe((a, b) => { if (a.at !== b.at || a.stack !== b.stack) now() }))
+  if (source === 'browser') {
+    const nothing = { host: '', url: '', title: '', text: '' }
+    const now = () => {
+      const t = activeTab(), e = entryOf(t)
+      if (document.hidden || !t || e.kind !== 'page' || t.moved || !['ready', 'slow'].includes(t.state)) return void saw(nothing)     // after a link inside the site we do not know the page
+      const c = cached(e.url); void saw({ host: hostOf(e.url), url: e.url.replace(/^https?:\/\//, ''), title: e.title, text: c ? c.blocks.map((b) => b.text).join('\n').slice(0, 2000) : '' })
+    }
+    now(); offs.push(useBrowser.subscribe((a, b) => { if (a.tabs !== b.tabs || a.active !== b.active) now() }))
     // time away from the page is not reading time
-    const vis = () => { if (document.hidden) void saw({ host: '', url: '', title: '', text: '' }); else now() }; document.addEventListener('visibilitychange', vis); offs.push(() => document.removeEventListener('visibilitychange', vis))
+    document.addEventListener('visibilitychange', now); offs.push(() => document.removeEventListener('visibilitychange', now))
   } else { offs.push(bus.on('chess.finished', (e) => { void getGame(e.gameId).then((g) => { if (g) void studyGames([g]) }) })); void studySaved() }
   return null
+}
+/** Accepted in the explanation. Browsing is learned from only while the browser is on screen, so the session may start later. */
+export async function acceptLearning(source: Source, onScreen: boolean): Promise<string | null> {
+  if (source === 'browser') { await setPrefs({ learn: true }); if (!onScreen) { set({ asking: null, problem: null }); return null } }
+  return startLearning(source)
+}
+/** The browser came on screen, or left it. */
+export async function browserShown(on: boolean) {
+  if (!on) { if (get().session?.source === 'browser') await endSession('The browser was closed'); return }
+  if (useBrowser.getState().prefs.learn && useSafety.getState().bobo !== 'disabled') { await loadLearning(); if (!get().session) await startLearning('browser') }
 }
 export async function pauseLearning(p: boolean) {
   const s = get().session; if (!s || (s.status === 'paused') === p) return
   if (p) { queue = queue.then(() => leave()); await queue; if (stopAnalysis) stopAnalysis.cancelled = true }
   const next = { ...get().session!, status: p ? 'paused' as const : 'learning' as const }; set({ session: next, phase: p ? 'paused' : 'observing', now: null }); await put(next)
-  if (s.source === 'chrome' && chromeOn()) await activeBridge().watch(p ? [] : s.sites).catch(() => undefined)
   if (!p && s.source === 'chess') void studySaved()
 }
+/** The person switched learning off: browsing does not start it again next time. */
+export async function stopLearning() { if (get().session?.source !== 'chess' && useBrowser.getState().prefs.learn) await setPrefs({ learn: false }); await endSession() }
 export async function endSession(why = 'You ended it') {
   const was = get().session; if (!was) return
   for (const f of offs.splice(0)) f(); if (stopAnalysis) stopAnalysis.cancelled = true
   const stopped = why.startsWith('Emergency'); if (stopped) look = null; else { queue = queue.then(() => leave()); await queue }
   const done: LearnSession = { ...(get().session ?? was), status: 'ended', endedAt: Date.now(), why }
   set({ session: null, now: null, progress: null, phase: stopped ? 'stopped' : 'idle', sessions: [done, ...get().sessions.filter((s) => s.id !== done.id)] }); await put(done)
-  if (was.source === 'chrome' && chromeOn()) await activeBridge().watch([]).catch(() => undefined)
+  // opening the browser and looking at nothing is not worth a line in the history
+  if (was.source === 'browser' && !done.observed) { set({ sessions: get().sessions.filter((s) => s.id !== done.id) }); await drop([done.id]) }
 }
 // Stop All outranks everything, learning included
-useAccess.subscribe((a, b) => { if (a.stops !== b.stops) void endSession('Emergency stop') })
+useSafety.subscribe((a, b) => { if (a.stops !== b.stops) void endSession('Emergency stop') })
 
 // ---------- chess
 /** Games the person really played: rated ones (Bobo never plays those), and unrated ones Bobo did not play. */
@@ -176,7 +184,8 @@ export async function state(p: Pick<Preference, 'adapter' | 'attribute' | 'label
   set({ preferences: [next, ...get().preferences.filter((x) => x.id !== row.id)] }); await put({ ...next, id: scoped(row.id) }); await putMemory({ kind: 'preference', key: p.label, value: p.value, source: 'you' })
 }
 export async function decideMethod(id: string, status: 'approved' | 'dismissed') { set({ methods: get().methods.map((m) => (m.id === id ? { ...m, status } : m)) }); const m = get().methods.find((x) => x.id === id); if (m) await put({ ...m, id: scoped(id) }) }
-export async function blockSite(site: string) { const s = get().settings, sites = s.sites.filter((x) => x !== site); await patchLearning({ sites, blocked: [...new Set([...s.blocked, site])] }); const cur = get().session; if (cur?.source === 'chrome') { look = null; if (sites.length && chromeOn()) { set({ session: { ...cur, sites } }); await activeBridge().watch(sites).catch(() => undefined) } else await endSession('No approved sites are left') } }
+export async function blockSite(site: string) { await patchLearning({ blocked: [...new Set([...get().settings.blocked, site])] }); if (get().now?.site === site) { look = null; set({ now: null }) } }
+export const allowSite = (site: string) => patchLearning({ blocked: get().settings.blocked.filter((x) => x !== site) })
 
 // ---------- forgetting
 export async function forget(which: { session: string } | { since: number } | 'all') {
@@ -188,5 +197,13 @@ export async function forget(which: { session: string } | { since: number } | 'a
   await drop(ids); set({ observations: s.observations.filter((o) => !hit(o)), sessions: s.sessions.filter((x) => !goneS.includes(x.id)), reviews: s.reviews.filter((r) => !hitR(r)), ...(which === 'all' ? { preferences: [], methods: [] } : {}) })
   if (which === 'all') await patchLearning({ ...DEFAULTS }); else await relearn()
   return ids.length
+}
+/** Everything learned from browsing. What was learned from chess stays. */
+export async function forgetBrowsing() {
+  await loadLearning(); if (get().session?.source === 'browser') await endSession('Its data was deleted'); look = null
+  const s = get(), obs = s.observations.filter((o) => o.source === 'browser'), ses = s.sessions.filter((x) => x.source === 'browser'), prefs = s.preferences.filter((p) => p.adapter !== 'gaming')
+  for (const p of prefs) if (p.origin === 'confirmed' || p.origin === 'corrected') await forgetMemory(p.label)
+  await drop([...obs, ...ses].map((x) => x.id).concat([...prefs, ...s.methods].map((x) => scoped(x.id))))
+  set({ observations: s.observations.filter((o) => o.source !== 'browser'), sessions: s.sessions.filter((x) => x.source !== 'browser'), preferences: s.preferences.filter((p) => p.adapter === 'gaming'), methods: [] }); await patchLearning({ blocked: [] })
 }
 export const exportLearning = () => { const { settings, observations, preferences, sessions, methods, reviews } = get(); return JSON.stringify({ app: 'Hobbay', kind: 'learning-profile', exportedAt: new Date().toISOString(), settings, preferences, methods, sessions, observations, chessGames: reviews }, null, 2) }

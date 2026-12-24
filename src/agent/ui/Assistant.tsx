@@ -17,6 +17,7 @@ import { useApp } from '@/store/app'
 import { usePlayer } from '@/music/player'
 import { dateKey } from '@/pa/logic'
 import { getActiveGame } from '@/db/db'
+import { entryOf, useBrowser } from '@/browser/store'
 import { useChat, type UiMessage } from './chatStore'
 import { AuditCard } from './AuditCard'
 import { ActivityIndicator } from './ActivityIndicator'
@@ -58,20 +59,20 @@ function BoboIcon() {
 }
 
 /** Who is answering. Only shows once there is more than Bobo to choose from. */
-/** Attached automatically whenever the assistant opens: Bobo is looking at this Hobbay screen. Lit green when Chromium Control is on, so Bobo can also operate it. */
+/** Attached automatically whenever the assistant opens: Bobo is looking at this Hobbay screen. Lit green when Bobo Control is on, so Bobo can also operate it. */
 function ScreenChip() {
   const on = useControl((x) => x.prefs.enabled), busy = useControl((x) => x.session === 'running')
   const path = useLocation().pathname
   // named after the screen Bobo is actually looking at, and it follows you as you move around
   const CHESS = /^\/(play|versus|puzzles|openings|learn|coach|games|analysis)(\/|$)/
   const name = CHESS.test(path) ? 'Chess' : path.startsWith('/g/') ? (GAME_NAMES[path.slice(3)] ?? 'Game') : path.startsWith('/streaming') ? 'Streaming' : path.startsWith('/workflows') ? 'Automations' : (PAGES.find((p) => p[0] === path)?.[1] ?? null)
-  const label = name ? `${name} screen` : 'Chromium screen'
+  const label = name ? `${name} screen` : 'Hobbay screen'
   const state = busy ? 'working' : on ? 'watching, control on' : 'watching, view only'
   return (
     <Link to="/settings?s=control" data-testid="screen-chip" aria-label={`${label}, ${state}`}
-      title={on ? 'Bobo is watching this Chromium screen and can operate it when you ask. Tap for settings.' : 'Bobo is watching this Chromium screen. Turn on Chromium Control in Settings so it can operate it.'}
+      title={on ? 'Bobo is watching this Hobbay screen and can operate it when you ask. Tap for settings.' : 'Bobo is watching this Hobbay screen. Turn on Bobo Control in Settings so it can operate it.'}
       className="flex shrink-0 items-center gap-1.5 rounded-full bg-surface-2 px-2.5 py-1.5 text-[11.5px] font-medium text-muted hover:text-ink">
-      <span className={cx('h-1.5 w-1.5 rounded-full', busy ? 'animate-pulse bg-cyan-400' : on ? 'bg-emerald-400' : 'bg-muted')} /><MonitorCog size={13} /><span className="max-[380px]:hidden" data-testid="screen-chip-label">{label}</span>
+      <span className={cx('h-1.5 w-1.5 rounded-full', busy ? 'animate-pulse bg-cyan-400' : on ? 'bg-emerald-400' : 'bg-muted')} /><MonitorCog size={13} /><span className="max-[480px]:hidden" data-testid="screen-chip-label">{label}</span>
     </Link>
   )
 }
@@ -154,7 +155,8 @@ function Panel({ full }: { full: boolean }) {
   // what was said before something was locked stays out of sight until it is unlocked
   const messages = hidden ? chat.messages.filter((m) => m.at >= lock.lockedAt) : chat.messages
   const online = typeof navigator === 'undefined' ? true : navigator.onLine
-  const { settings } = useApp(); const suggestions = useSuggestions(); const workingWith = useWorkingWith()
+  const { settings } = useApp(); const beside = useLocation().pathname === '/browser' && !full      // the website stays in view above it
+  const page = useBrowser((s) => entryOf(s.tabs.find((t) => t.id === s.active)).kind === 'page'), own = useSuggestions(), suggestions = beside && page ? ['What is this website?', 'Analyse the full website', 'Where is the contact page?', 'Scroll down'] : own; const workingWith = useWorkingWith()
   const [text, setText] = useState(''); const [listening, setListening] = useState(false); const [voiceMsg, setVoiceMsg] = useState('')
   const endRef = useRef<HTMLDivElement>(null); const inputRef = useRef<HTMLTextAreaElement>(null)
   useEffect(() => { void chat.open() }, [])   // eslint-disable-line react-hooks/exhaustive-deps
@@ -185,10 +187,10 @@ function Panel({ full }: { full: boolean }) {
   const studio = useStudio()
   useEffect(() => { if (!studio.loaded) void studio.load() }, [studio])
   return (
-    <div className={cx('glass glass-strong flex flex-col overflow-hidden', full ? 'h-full w-full rounded-none' : 'h-[min(620px,78dvh)] w-[min(400px,calc(100vw-24px))] rounded-[26px] shadow-2xl')} role="dialog" aria-label="Hobbay Assistant">
+    <div className={cx('glass glass-strong flex flex-col overflow-hidden', full ? 'h-full w-full rounded-none' : (beside ? 'max-sm:h-[46dvh] sm:h-[min(620px,78dvh)]' : 'h-[min(620px,78dvh)]') + ' w-[min(400px,calc(100vw-24px))] rounded-[26px] shadow-2xl')} role="dialog" aria-label="Hobbay Assistant">
       <header className="flex items-center gap-2 border-b border-line px-3.5 pb-2.5 pt-[max(10px,env(safe-area-inset-top))] sm:pt-2.5">
         <AssistantPicker />
-        <div className="min-w-0 flex-1 leading-tight"><div className="text-[14.5px] font-semibold">{studio.assistants.find((a) => a.id === studio.currentId)?.name ?? 'Assistant'}</div>
+        <div className="min-w-0 flex-1 leading-tight"><div className="truncate text-[14.5px] font-semibold">{studio.assistants.find((a) => a.id === studio.currentId)?.name ?? 'Assistant'}</div>
           {workingWith && <div className="truncate text-[11px] text-muted" data-testid="working-with">Working with: {workingWith}</div>}
           {!online && <div className="flex items-center gap-1 text-[11px] text-[#b8913f]" role="status"><WifiOff size={11} />Offline — everything local still works</div>}</div>
         <ScreenChip />
@@ -238,10 +240,11 @@ export function Assistant() {
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && useChat.getState().view !== 'closed') setView('closed') }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [setView])
   useEffect(() => { const h = () => setView('panel'); window.addEventListener('open-assistant', h); return () => window.removeEventListener('open-assistant', h) }, [setView])
   useEffect(() => { const h = () => setView('closed'); window.addEventListener('close-assistant', h); return () => window.removeEventListener('close-assistant', h) }, [setView])
+  const inBrowser = loc.pathname === '/browser'                      // its toolbar has Bobo's button, clear of the page
   if (hidden) return null
   return (
     <>
-      {view === 'closed' && (
+      {view === 'closed' && !inBrowser && (
         <motion.button initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} whileTap={{ scale: 0.93 }} onClick={() => setView('panel')} aria-label="Open assistant"
           className={cx('float-chrome glass glass-strong fixed right-3 z-[57] grid h-12 w-12 place-items-center rounded-full text-ink shadow-lg lg:bottom-6 lg:right-6', hasTrack ? 'bottom-[calc(140px+env(safe-area-inset-bottom))] lg:bottom-[88px]' : 'bottom-[calc(80px+env(safe-area-inset-bottom))]')}>
           <Bot size={21} strokeWidth={1.8} />
@@ -250,7 +253,7 @@ export function Assistant() {
       <AnimatePresence>
         {view === 'panel' && (
           <>
-            {!inMusic && <motion.div key="scrim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[58] bg-black/20 sm:hidden" onClick={() => setView('closed')} />}
+            {!inMusic && !inBrowser && <motion.div key="scrim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[58] bg-black/20 sm:hidden" onClick={() => setView('closed')} />}
             <motion.div key="panel" initial={{ opacity: 0, y: 24, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 24, scale: 0.97 }} transition={{ type: 'spring', stiffness: 380, damping: 36 }}
               className="fixed inset-x-3 bottom-[calc(12px+env(safe-area-inset-bottom))] z-[59] flex justify-center sm:inset-x-auto sm:bottom-6 sm:right-6"><Panel full={false} /></motion.div>
           </>

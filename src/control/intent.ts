@@ -1,4 +1,4 @@
-/** Pure parsing of the chess and session commands Chromium Control understands. */
+/** Pure parsing of the chess and session commands Bobo Control understands. */
 export type ControlIntent =
   | { kind: 'chess-start'; side: 'w' | 'b'; levelId?: number }
   | { kind: 'chess-continue' }
@@ -14,7 +14,7 @@ export function levelFrom(t: string): number | undefined {
 export function parseControl(raw: string, opts: { running: boolean; hasChess: boolean }): ControlIntent | null {
   const t = raw.toLowerCase().replace(/\s+/g, ' ').trim()
   if (opts.running) {
-    if (/^(?:please )?(?:stop|cancel|abort|halt|kill)\b(?!.*\b(?:music|song|timer|alarm|focus|video|playing music)\b)/.test(t) || /\bstop (?:chromium control|bobo|the automation|playing|the game|chess|everything)\b/.test(t)) return { kind: 'stop' }
+    if (/^(?:please )?(?:stop|cancel|abort|halt|kill)\b(?!.*\b(?:music|song|timer|alarm|focus|video|playing music)\b)/.test(t) || /\bstop (?:bobo control|bobo|the automation|playing|the game|chess|everything)\b/.test(t)) return { kind: 'stop' }
     if (/^(?:please )?pause\b(?!.*\b(?:music|song|video)\b)/.test(t)) return { kind: 'pause' }
     if (/^(?:please )?(?:resume|continue|carry on|go on)\b/.test(t)) return { kind: 'resume' }
   }
@@ -29,6 +29,6 @@ export function parseControl(raw: string, opts: { running: boolean; hasChess: bo
 }
 
 /** Marks a message as an explicit request to run visibly through the interface. */
-export const MARKER = /\b(?:use|with|via|through)\s+(?:the\s+)?(?:chromium|browser)\s+control\b[\s,:-]*(?:to\s+)?|\bchromium control\b[\s,:-]*(?:to\s+)?|^\s*(?:control|automate|operate)\s*[:,-]\s*|\b(?:and )?(?:let me )?watch (?:you|it)(?: do (?:it|this))?\b[\s,:-]*/i
+export const MARKER = /\b(?:use|with|via|through)\s+(?:the\s+)?(?:bobo|screen|hobbay)\s+control\b[\s,:-]*(?:to\s+)?|\bbobo control\b[\s,:-]*(?:to\s+)?|^\s*(?:control|automate|operate)\s*[:,-]\s*|\b(?:and )?(?:let me )?watch (?:you|it)(?: do (?:it|this))?\b[\s,:-]*/i
 export const hasMarker = (t: string) => MARKER.test(t)
 export const stripMarker = (t: string) => t.replace(MARKER, ' ').replace(/\s+/g, ' ').trim()

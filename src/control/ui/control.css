@@ -1,4 +1,4 @@
-/* Chromium Control — the glowing frame around the app while Bobo is operating it. Local to this feature: no global theme variables are touched. */
+/* Bobo Control — the glowing frame around the app while Bobo is operating it. Local to this feature: no global theme variables are touched. */
 @property --ctl-a { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
 
 .ctl-border {

@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="app_name">Hobbay Companion</string>
-    <string name="service_summary">Lets Bobo use Google Chrome while you watch</string>
-    <string name="service_description">When you start a session from your paired Hobbay app, this reads the page showing in Google Chrome and presses, types and scrolls there for you. A bar with Pause and Stop all stays on screen the whole time.\n\nIt works in Google Chrome only, never reads password fields, and stores no page contents. Sending, submitting, buying and deleting always need your own tap.</string>
-</resources>

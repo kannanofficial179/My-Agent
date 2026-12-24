@@ -1,14 +1,13 @@
 /** What a person can say to the learning engine, including follow-ups. */
 import { isRunning } from '@/control/engine'
 import { useControl } from '@/control/store'
-import { enabled as chromeOn } from '@/control/browser/access'
-import { siteOf } from '@/control/browser/intent'
-import { runBrowser } from '@/control/browser/flow'
+import { runBrowser } from '@/browser/bobo/flow'
+import { loadBrowser, useBrowser } from '@/browser/store'
 import { avoided, chessPlayer, interests } from './adapt'
 import { topicsOf } from './adapters'
 import { improvements } from './chessStyle'
 import { usable } from './infer'
-import { askToLearn, blockSite, endSession, forget, judge, loadLearning, patchLearning, pauseLearning, state, useLearning } from './store'
+import { askToLearn, blockSite, forget, judge, loadLearning, patchLearning, pauseLearning, state, stopLearning, useLearning } from './store'
 
 export interface LearnReply { text: string; ok: boolean; chips?: string[] }
 const say = (text: string, chips?: string[], ok = true): LearnReply => ({ text, ok, chips })
@@ -17,24 +16,24 @@ const CLOSED = /\b(free ?fire|bgmi|pubg|valorant|call of duty|codm?|fortnite|ape
 let topic: 'chess' | 'browse' | null = null, topicAt = 0, wipe: { what: Parameters<typeof forget>[0]; at: number } | null = null
 const about = (t: typeof topic) => { topic = t; topicAt = Date.now() }
 export const resetLearningTalk = () => { topic = null; wipe = null }
-const PANEL = 'Settings → Chromium Control → Universal learning'
+const PANEL = 'Settings → Memory'
 
 export async function adaptiveFlow(raw: string, play: (side: 'w' | 'b') => Promise<LearnReply> | LearnReply): Promise<LearnReply | null> {
   const t = raw.toLowerCase().replace(/[’]/g, "'").replace(/^(?:hey |ok )?bobo[,!:]?\s*/, '').replace(/[.!?]+$/, '').replace(/\s+/g, ' ').trim(), s = () => useLearning.getState(), recent = Date.now() - topicAt < 10 * 60_000
   if (wipe && Date.now() - wipe.at < 120_000) { const w = wipe; wipe = null; if (/^(?:yes|yeah|ok|okay|sure|delete|do it|aama|aamaam|ஆம்)\b/.test(t)) { const n = await forget(w.what); return say(n ? `Deleted. ${n} stored item${n === 1 ? '' : 's'} removed from this device.` : 'There was nothing stored for that.') } if (/^(?:no|cancel|venda|வேண்டாம்)/.test(t)) return say('Okay, I kept it.') }
   const closed = CLOSED.exec(t)
-  if (closed && /\b(?:play|learn|analy[sz]e|watch|coach|improve|win|auto|bot|like me)\b/.test(t) && !/\b(?:youtube|video|song|music|movie|note|task|remind)\b/.test(t)) return say(`I can’t play ${closed[1]} or watch you play it. Its rules do not allow automated play, and Hobbay and its companion can only see Google Chrome, not other apps or games. If you describe a round, what you had, where you were and how it ended, I can go through the decisions with you. The game I can learn from and play is Hobbay’s own chess board.`, ['Learn how I play chess'])
+  if (closed && /\b(?:play|learn|analy[sz]e|watch|coach|improve|win|auto|bot|like me)\b/.test(t) && !/\b(?:youtube|video|song|music|movie|note|task|remind)\b/.test(t)) return say(`I can’t play ${closed[1]} or watch you play it. Its rules do not allow automated play, and Hobbay can’t see other apps or games. If you describe a round, what you had, where you were and how it ended, I can go through the decisions with you. The game I can learn from and play is Hobbay’s own chess board.`, ['Learn how I play chess'])
 
   if (/^(?:show|open|what'?s|see|view)?\s*(?:me )?(?:my )?(?:player|playing|chess) (?:profile|style)$|^(?:what is|what's) my (?:playstyle|play ?style|playing style)$/.test(t)) { await loadLearning(); about('chess'); return profile('gaming') }
   if (/^(?:show|open|see|view)(?: me)? (?:my )?(?:behaviou?r|learning|browsing) (?:profile|preferences?)$|^what (?:have|did) you (?:learn(?:ed|t)?|learnt) (?:about|from) (?:me|my browsing)$/.test(t)) { await loadLearning(); about('browse'); return profile() }
   if (/^(?:learn|study|watch|observe) (?:how|the way) i play(?: (?:chess|games?))?$|^learn my (?:game ?play|chess|play(?:ing)? ?style)(?: style)?$|^(?:naan|na) (?:epdi|eppadi) (?:vilaiyaduren|velayaduren|play pan\w+)(?: (?:nu )?(?:kathuko|paaru))?$/.test(t)) { await loadLearning(); about('chess'); askToLearn('chess'); return say(`I can learn from one game properly: chess on Hobbay’s board, where I can read your saved moves. Please approve it in the window that just opened. For other games I cannot see your play.`) }
-  if (/^(?:learn|observe|study|watch|analy[sz]e) (?:how i (?:browse|use|scroll|read|shop|watch)|my (?:browsing|reading|scrolling|habits|behaviou?r))\b/.test(t) || /^learn (?:this|that) (?:type|kind|sort) of (?:content|videos?|posts?|articles?)$/.test(t) && !s().now) { await loadLearning(); about('browse'); const site = siteOf(t.replace(/^.*\b(?:on|from|in)\b /, '')); askToLearn(chromeOn() ? 'chrome' : 'reader', site?.name.replace(/^www\./, '')); return say(chromeOn() ? 'Please choose which sites I may learn from in the window that just opened. Nothing is observed before that.' : 'Chrome is not connected, so I can only learn from pages you open in Hobbay’s in-app browser. Please approve that in the window that just opened.') }
+  if (/^(?:learn|observe|study|watch|analy[sz]e) (?:how i (?:browse|use|scroll|read|shop|watch)|my (?:browsing|reading|scrolling|habits|behaviou?r))\b/.test(t) || /^learn (?:this|that) (?:type|kind|sort) of (?:content|videos?|posts?|articles?)$/.test(t) && !s().now) { await loadLearning(); about('browse'); askToLearn('browser'); return say('I can learn from pages you open in Hobbay’s browser, while it is on screen. Please approve that in the window that just opened. Nothing is observed before that.') }
 
   // everything below is about learning that exists or a session that is running
   const live = s().session
   if (/^(?:pause|hold) (?:the )?(?:learning|analysis|analysing|observing)$/.test(t)) { if (!live) return say('No learning session is running.'); await pauseLearning(true); return say('Learning is paused. Nothing is being observed. Say “resume learning” to carry on.', ['Resume learning', 'Stop learning']) }
   if (/^(?:resume|continue|restart) (?:the )?(?:learning|analysis|observing)$/.test(t)) { if (!live) return say('No learning session is running. Say “learn how I browse” or “learn how I play chess” to start one.'); await pauseLearning(false); return say('Learning again.') }
-  if (/^(?:stop|end|finish) (?:the )?(?:learning|analysis|observing|analysing|gameplay session|learning session|game ?play)(?: session)?$/.test(t)) { if (!live) { if (isRunning()) return null; return say('No learning session is running.') } const n = live.observed; await endSession(); return say(`Learning has stopped. This session gave ${n} observation${n === 1 ? '' : 's'}.`, n ? ['Show my learning profile'] : undefined) }
+  if (/^(?:stop|end|finish) (?:the )?(?:learning|analysis|observing|analysing|gameplay session|learning session|game ?play)(?: session)?$/.test(t)) { if (!live) { if (isRunning()) return null; await loadBrowser(); if (useBrowser.getState().prefs.learn) { await stopLearning(); return say('Learning from your browsing is switched off.') } return say('No learning session is running.') } const n = live.observed; await stopLearning(); return say(`Learning has stopped. This session gave ${n} observation${n === 1 ? '' : 's'}.`, n ? ['Show my learning profile'] : undefined) }
   if (/^(?:stop|don'?t|do not|never) (?:analy[sz](?:e|ing)|learn(?:ing)?(?: from)?|watch(?:ing)?|observ(?:e|ing)) (?:this|that|the) (?:website|site|page)$/.test(t)) { const site = s().now?.site; if (!site) return say('I am not observing any site right now.'); await blockSite(site); return say(`I stopped learning from ${site} and will not use it again unless you allow it.`) }
   const day = new Date(); day.setHours(0, 0, 0, 0)
   if (/^(?:forget|delete|erase) (?:this|the|that|last) (?:learning )?session$/.test(t)) { await loadLearning(); const id = live?.id ?? s().sessions[0]?.id; if (!id) return say('There is no learning session to forget.'); wipe = { what: { session: id }, at: Date.now() }; return say('Delete everything learned in the latest session? This cannot be undone.', ['Yes', 'No']) }
@@ -62,9 +61,8 @@ export async function adaptiveFlow(raw: string, play: (side: 'w' | 'b') => Promi
     await loadLearning(); const where = / (?:on|for) (.+)$/.exec(t)?.[1], m = s().methods.filter((x) => x.status === 'approved' && (!where || x.site.includes(where.replace(/\s/g, ''))))
     if (!m.length) return say(s().methods.some((x) => x.status === 'suggested') ? `I noticed a repeated routine but you have not approved it. Review it in ${PANEL}.` : 'You have no saved method yet. I suggest one after seeing the same path at least three times.', undefined, false)
     if (s().settings.mode !== 'automate') return say(`Saved methods run only in Authorised automation mode. You can change that in ${PANEL}.`, undefined, false)
-    if (!chromeOn()) return say('Chrome is not connected, so I can’t run it right now.', undefined, false)
     if (m.length > 1) return say(`Which one? ${m.map((x) => x.site).join(', ')}`, m.slice(0, 3).map((x) => `Use my usual method on ${x.site}`))
-    return runBrowser(`Your usual method on ${m[0].site}`, { via: 'chrome', steps: [...m[0].steps.map((x) => ({ do: 'open' as const, url: `https://${x.url.replace(/^https?:\/\//, '')}`, name: x.title.slice(0, 60) })), { do: 'read' as const }] })
+    return runBrowser(`Your usual method on ${m[0].site}`, { steps: [...m[0].steps.map((x) => ({ do: 'open' as const, url: `https://${x.url.replace(/^https?:\/\//, '')}`, name: x.title.slice(0, 60) })), { do: 'read' as const }] })
   }
   return null
 }
