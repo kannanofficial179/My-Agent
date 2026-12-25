@@ -51,6 +51,17 @@ import { settingsCommand } from './settingsCommand'
 import { parseStreaming } from '@/streaming/commands'
 import { T, replyLang } from './i18n'
 import { chatFlow } from './chatFlow'
+import { docFlow } from '@/files/flow'
+import { patchDocs } from '@/files/work'
+import { keywords } from '@/files/facts'
+import { talkFlow } from './talk/flow'
+import { after, factsIn, rebuild, type Talk, type Topic } from './talk/state'
+import { RETRY, type Aspect } from './talk/resolve'
+import { featureById } from './talk/features'
+import { conversationMessages } from './chatContext'
+import { turnSignal } from './activity'
+import { useFiles } from '@/files/store'
+import { buildContext } from './chatContext'
 
 export interface Reply {
   text: string
@@ -60,8 +71,11 @@ export interface Reply {
   chips?: string[]
   signal?: 'new_conversation'
   ok?: boolean
+  /** Files made, places an answer came from, earlier chats used, and who worded it. */
+  files?: string[]; sources?: import('@/files/types').Source[]; recalled?: import('@/files/types').Recall[]; engine?: 'device' | 'provider'; usage?: import('./llm').Tokens; model?: string; drew?: string[]
+  /** What it was about, for the messages that follow. */ topic?: Topic; aspect?: Aspect; item?: Talk['item']; both?: Topic[]; choose?: Talk['choose']; acted?: boolean
 }
-export interface HandleOptions { now?: Date; source?: 'chat' | 'voice'; /** Internal: do not look for custom Action Commands (this text was rewritten by one). */ noCommands?: boolean; /** Internal: this text is already one clause of a compound request. */ single?: boolean }
+export interface HandleOptions { now?: Date; /** Files sent with this message, already read. */ files?: string[]; source?: 'chat' | 'voice'; /** Internal: do not look for custom Action Commands (this text was rewritten by one). */ noCommands?: boolean; /** Internal: this text is already one clause of a compound request. */ single?: boolean }
 
 /** Pluggable pre-processor so the workflow module can claim compound / automation requests without a circular import. */
 type Preprocessor = (text: string, now: Date, opts?: { when?: ParsedWhen; source?: 'chat' | 'voice' }) => Promise<Reply | null>
@@ -100,7 +114,7 @@ async function perform(action: string, params: unknown, opts: { confirmed?: bool
   }
   if (o.status === 'ok') {
     await remember(action, o)
-    return { text: o.result.message, cards: o.result.card ? [o.result.card] : undefined, source: 'app', ok: true }
+    return { text: o.result.message, cards: o.result.card ? [o.result.card] : undefined, source: 'app', ok: true, ...o.result.reply }
   }
   return { text: o.message, source: 'app', ok: false, cards: o.status === 'failed' && o.result?.card ? [o.result.card] : undefined }
 }
@@ -304,15 +318,31 @@ function smallTalkReply(talk: string | undefined, now: Date): Reply {
 export async function handleMessage(textIn: string, opts: HandleOptions = {}): Promise<Reply> {
   const locked = lockedOf(modulesForMessage(textIn))
   if (locked.length) return { text: `${moduleLabel(locked[0])} is locked. Open it and unlock it first.`, source: 'local', ok: false }
+  const signal = turnSignal(), began = Date.now(); const before = await loadContext(); const need = before.docs?.need?.at, choose = before.docs?.choose?.at
+  // a chat from before this was kept, from another device, or one whose last turn was undone: worked out again from its messages
+  if (!before.talk && !opts.single) { const t = rebuild(await conversationMessages()); if (t) await patchContext({ talk: t }) }
   const reply = await understand(textIn, opts)
-  if (reply.ok && !opts.single && reply.text) await patchContext({ lastReply: redact(reply.text).slice(0, 2000) })
+  // a stopped answer that finishes late must not change what the next one is about
+  if (opts.single || signal.aborted || reply.signal) return reply
+  const now = await loadContext(); const act = now.lastDone && now.lastDone.at >= began ? now.lastDone.action : now.pending && now.pending.at >= began ? now.pending.action : undefined
+  const file = reply.sources?.[0]?.name ?? (reply.files?.length ? useFiles.getState().files.find((f) => f.id === reply.files![0])?.name : undefined)
+  reply.acted ??= !!act && (!file || !!reply.files?.length) && !reply.topic && act !== 'askFiles' ? true : undefined
+  if (!reply.topic) reply.topic = file ? { title: file, by: 'files' } : act ? domainOf(act) : undefined
+  const last = now.talk
+  // something the person asked to have forgotten isn't kept as a fact of this chat either
+  if (act === 'forgetMemory' && last?.facts.length) { const w = keywords(`${textIn} ${last.question ?? ''}`); last.facts = last.facts.filter((f) => !keywords(f).some((x) => w.includes(x))) }
+  if (!(last?.question === textIn.trim().slice(0, 600) && last.answer === reply.text.slice(0, 4000) && last.turns !== before.talk?.turns)) await patchContext({ talk: after(last, textIn.trim(), { ...reply, sent: opts.files, aside: reply.source === 'local' && !reply.topic && !reply.choose }), ...(reply.ok && reply.text ? { lastReply: redact(reply.text).slice(0, 2000) } : {}) })
+  // a question about a document is only open until something else is said
+  const docs = (await loadContext()).docs; if ((need && docs?.need?.at === need) || (choose && docs?.choose?.at === choose)) await patchDocs({ need: undefined, choose: undefined })
   return reply
 }
+/** Doing something with music makes music the subject. */
+const domainOf = (action: string): Topic | undefined => { const id = /budget/i.test(action) ? 'budget' : /chess/i.test(action) ? 'chess' : /focus/i.test(action) ? 'focus' : /workflow/i.test(action) ? 'automations' : /Music|Track|Playlist|Queue|Song/.test(action) ? 'music' : undefined; const f = featureById(id); return f && { title: f.title, id: f.id, by: 'action' } }
 async function understand(textIn: string, opts: HandleOptions): Promise<Reply> {
   const now = opts.now ?? new Date()
   const source = opts.source ?? 'chat'
   const text = textIn.trim()
-  if (!text) return say('Say something and I will help.')
+  if (!text && !opts.files?.length) return say('Say something and I will help.')
   // what was on screen when this was said (typed or spoken); moving on while it runs must not change its target
   const page = pageContext()
   const ctx = await loadContext()
@@ -349,11 +379,20 @@ async function understand(textIn: string, opts: HandleOptions): Promise<Reply> {
     if (rec.intent === 'no' && o.otherwise) return exec(o.otherwise.action, o.otherwise.params, { source })
     if (rec.intent === 'no') return say(o.action === 'enableWebSearch' ? 'No problem — I will stay offline.' : 'Okay — I did not do that.')
   }
+  // files sent with this message always decide what it is about
+  if (opts.files?.length) { const r = await docFlow(text, ctx, (a, p) => exec(a, p, { source }), opts.files); if (r) return r }
   // Action Commands: the person's own trigger phrases for any action; the rest of the sentence is its details
   if (!opts.noCommands && !ctx.frame && !ctx.pickSong) {
     const c = await commandFlow(text, now, source, { exec: (a, p, o) => exec(a, p, o), say: (t) => handleMessage(t, { ...opts, noCommands: true }) })
     if (c) return c
   }
+  // messages that lean on what was said: "is it free?", "explain the second one", "make it simpler"
+  if (!opts.files?.length && !opts.single && !ctx.frame && !ctx.pickSong && !ctx.pageAsk && !ctx.guidanceAsk && !ctx.docs?.need && !ctx.docs?.choose) {
+    const r = await talkFlow(text, await loadContext(), { llm: (t, hint) => tryLlm(t, now, source, hint), search: doSearch, messages: conversationMessages, again: (t, files) => understand(t, { ...opts, files }), command: (t) => !!parseApp(t) || !['unknown', 'explain', 'web_search', 'smalltalk'].includes(recognize(t, now, {}).intent) })
+    if (r) return r
+  } else if (!opts.files?.length && ctx.docs?.need && RETRY.test(text) && ctx.talk?.question) return understand(ctx.talk.question, { ...opts, files: ctx.talk.sent })
+  // files in this chat, documents made from them, and files of earlier chats
+  if (!ctx.frame && !ctx.pickSong && !ctx.pageAsk && !opts.single) { const r = await docFlow(text, await loadContext(), (a, p) => exec(a, p, { source })); if (r) return r }
   // Bobo Control: operate Hobbay on screen (only when it is switched on in Settings), plus stop / pause / chess-playing commands
   if (!ctx.frame && !ctx.pickSong) { const c = await controlFlow(text, now); if (c) return { text: c.text, source: 'app', ok: c.ok, chips: c.chips } }
   // "where is the theme option here", "what is this page": answered from the screen, before any rule that acts on keywords
@@ -395,6 +434,8 @@ async function understand(textIn: string, opts: HandleOptions): Promise<Reply> {
   if (ctx.frame?.asking !== 'title') {
     let r = await automationFlow(text, now, source, exec)
     if (!r && preprocessor && /^(?:when(?:ever)?|if i|after i|once i|each time|every time)\b/i.test(text) && ['ready', 'ask'].includes(parseWorkflow(text, now).status)) r = await preprocessor(text, now, { source })
+    // "every Sunday … play my music" is about Sundays, not about now: no rule further down may start it at once
+    if (!r && preprocessor && !ctx.frame && /^every (?:day|morning|evening|night|week|weekday|weekend|month|(?:mon|tues|wednes|thurs|fri|satur|sun)day)s?\b/i.test(text) && /\b(?:play|open)\b/i.test(text) && parseWorkflow(text, now).status !== 'none') r = await preprocessor(text, now, { source })
     if (r) { if (ctx.frame || ctx.pickSong) await patchContext({ frame: undefined, pickSong: undefined }); return r }
   }
   // "optimize now", "fix the first one": the app audit and its checklist
@@ -542,6 +583,10 @@ async function understand(textIn: string, opts: HandleOptions): Promise<Reply> {
       if (r.cards?.length) return r
       if (llm) return llm
       if (looksLikeQuestion(text)) return explainMiss(text)
+      // it is kept with this conversation, so it can be asked about later
+      if (factsIn(text).length && !opts.single) return say('Okay, noted for this chat. You can ask me about it here later. To have me remember it everywhere, say “remember that …”.')
+      const t = (await loadContext()).talk; const made = t?.acted && t.topic?.by === 'files' ? t.topic.title : undefined
+      if (made) return say(`I’m not sure what to change in ${made}. You can ask for another colour, a new title, another format${/\.(?:xlsx|csv)$/.test(made) ? '' : ', a new section or a shorter version'}, or tell me exactly what should be different.`, { topic: t!.topic, acted: true, chips: chipsFor('Another colour', 'Change the title') })
       return say(`I didn’t quite get “${text.length > 60 ? `${text.slice(0, 60)}…` : text}”. Try things like “remind me to call Sam tomorrow at 10 AM”, “play my music”, “open Sudoku” or just chat — ask me for a joke or the time.`, { chips: chipsFor('What can you do?', 'Show my tasks') })
     }
   }
@@ -552,21 +597,22 @@ const cleanTopic = (t: string) => t.replace(/\b(works?|working|step by step|plea
 
 async function knowledgeReply(k: { title: string; text: string; follow?: string[] }): Promise<Reply> {
   await patchContext({ lastTopic: k.title })
-  return { text: k.text, source: 'knowledge', ok: true, chips: k.follow, cards: [{ kind: 'knowledge', title: k.title, lines: ['Offline knowledge'] }] }
+  return { topic: { title: k.title, by: 'knowledge' }, aspect: 'what', text: k.text, source: 'knowledge', ok: true, chips: k.follow, cards: [{ kind: 'knowledge', title: k.title, lines: ['Offline knowledge'] }] }
 }
 
 /** The page, for the AI provider: names of your own things only when you allow it to see your data. Never ids. */
 const pageForProvider = (p: PageContext) => `${currentPath()}${p.entityType ? ` (viewing a ${p.entityType}${useApp.getState().settings.agentShareData && p.entityName ? ` called “${p.entityName.slice(0, 60)}”` : ''})` : ''}`
 
 /** Optional AI provider: answers in words and may request tools — each one still validated, run and verified by the app. */
-async function tryLlm(text: string, now: Date, source: 'chat' | 'voice'): Promise<Reply | null> {
+async function tryLlm(text: string, now: Date, source: 'chat' | 'voice', /** Set when the message continues the conversation: what it refers to. No app tools are offered then. */ hint?: string): Promise<Reply | null> {
   if (!llmEnabled()) return null
-  const r = await llmAssist(text, now, pageForProvider(pageContext()))
+  const c = await buildContext(useFiles.getState().conversationId, text)
+  const r = await llmAssist(text, now, pageForProvider(pageContext()), undefined, { history: c.history, about: [c.about, hint].filter(Boolean).join('\n'), plain: hint !== undefined, small: c.small })
   // A configured provider that fails is reported, not hidden; being offline falls back to the on-device answers.
   if (r.kind === 'unavailable') return r.failed ? { text: r.message, source: 'online', ok: false, chips: chipsFor('Open settings') } : null
   if (r.confirm) await patchContext({ confirm: { action: r.confirm.action, params: r.confirm.params, text: r.confirm.text } })
   void source
-  return { text: r.text + (r.confirm ? '\n\nReply “yes” to confirm or “no” to cancel.' : ''), source: 'online', ok: r.steps.every((s) => s.outcome.status === 'ok' || s.outcome.status === 'needs_confirmation'), pendingConfirm: !!r.confirm, chips: r.confirm ? chipsFor('Yes, do it', 'No, cancel') : undefined }
+  return { engine: 'provider', drew: c.sent.length ? c.sent : undefined, usage: r.usage, model: r.model, text: r.text + (r.confirm ? '\n\nReply “yes” to confirm or “no” to cancel.' : ''), source: 'online', ok: r.steps.every((s) => s.outcome.status === 'ok' || s.outcome.status === 'needs_confirmation'), pendingConfirm: !!r.confirm, chips: r.confirm ? chipsFor('Yes, do it', 'No, cancel') : undefined }
 }
 
 /** A question the offline knowledge doesn't cover: AI provider if enabled, else (with consent) a web lookup, else an honest "I don't know". */
@@ -611,6 +657,6 @@ async function doSearch(asked: string): Promise<Reply> {
   const r = await webSearch(query)
   if (!r.ok) return say(r.message, { ok: false })
   await patchContext({ lastTopic: r.title })
-  return { text: `${r.text}\n\nSource: ${r.source} — ${r.url}`, source: 'online', ok: true, cards: [{ kind: 'web', title: r.title, link: r.url, image: r.image, lines: [...(r.description ? [r.description] : []), `Source: ${r.source}`] }] }
+  return { topic: { title: r.title, by: 'web' }, aspect: 'what', text: `${r.text}\n\nSource: ${r.source} — ${r.url}`, source: 'online', ok: true, cards: [{ kind: 'web', title: r.title, link: r.url, image: r.image, lines: [...(r.description ? [r.description] : []), `Source: ${r.source}`] }] }
 }
 

@@ -17,7 +17,7 @@ const GROUPS: [string, string[]][] = [
   ['Videos & watch history', ['videos', 'videoCollections', 'watchHistory']],
   ['Chess & games', ['games', 'analyses', 'puzzleProgress', 'puzzleAttempts', 'training', 'achievements', 'openingProgress', 'lessonProgress', 'coach', 'daily', 'gameSaves', 'gameRuns', 'gameStats', 'dailyChallenges']],
   ['Notes, tasks & calendar', ['notes', 'tasks', 'reminders', 'alarms', 'focusSessions', 'events', 'budgets', 'budgetMembers', 'budgetPayments', 'budgetExpenses', 'budgetCategories', 'budgetItems', 'budgetAllocations', 'budgetSettlements', 'budgetReceipts']],
-  ['Bobo: chats, memory & workflows', ['conversations', 'messages', 'memories', 'agentActions', 'agentContext', 'workflows', 'workflowRuns']],
+  ['Bobo: chats, memory & workflows', ['conversations', 'messages', 'chatFiles', 'chatBlobs', 'memories', 'agentActions', 'agentContext', 'workflows', 'workflowRuns']],
 ]
 const OTHER = 'Settings, profile & other'
 

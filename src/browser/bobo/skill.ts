@@ -32,7 +32,7 @@ registerAction({
       report(label, state) { ctx.micro?.(label); ctx.activity(label); ctx.border(BORDER[state]); setActivity(`${label}…`) },
       progress: (job, item) => ctx.progress?.(job, item),
       todo: (todo) => useSafety.setState({ todo }),
-      ask: (t) => confirmFromUser(t, ctx.signal),
+      ask: (t) => { setActivity('Waiting for your answer…', { type: 'confirm', stage: 'WAITING_FOR_USER', done: 'Got your answer' }); return confirmFromUser(t, ctx.signal) },
       async mayRead(host) {
         const no = mayAnalyse(); if (no) throw new BrowserError('paused', no)
         const { analysis } = useBrowser.getState().prefs

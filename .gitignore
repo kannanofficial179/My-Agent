@@ -10,3 +10,5 @@ public/engine
 !.env.production
 .npm-cache
 public/voice
+public/ocr
+e2e-results

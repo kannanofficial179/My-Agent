@@ -24,7 +24,8 @@ export function AssistantSettings() {
   return (
     <>
       <Section title="Conversation" icon={Bot} description="The assistant understands you with rules on this device, so it works fully offline.">
-        <Toggle label="Keep conversation history" desc="Saved only on this device. Turn off to chat without saving." checked={s.agentHistory} onChange={(agentHistory) => void saveSettings({ agentHistory })} />
+        <Toggle label="Keep conversation history" desc="Saved on this device and, when you are signed in, with your account’s backup. Files you add to a chat stay on this device. Turn off to chat without saving." checked={s.agentHistory} onChange={(agentHistory) => void saveSettings({ agentHistory })} />
+        <Toggle label="Look in earlier chats" desc="Lets Bobo find a file or answer from an earlier chat when you ask about one. It always says which chat it used." checked={s.chatRecall} onChange={(chatRecall) => void saveSettings({ chatRecall })} />
         <NavRow to="/workflows" icon={Zap} label="Automations" desc="Things Bobo does on a schedule" />
         <Actions><Action variant="danger" icon={<Trash2 size={15} />} onRun={() => setConfirm(true)}>Delete assistant history…</Action></Actions>
       </Section>
@@ -46,6 +47,7 @@ export function AssistantSettings() {
                 {!test && providerHealth() && <Status tone={providerHealth()!.ok ? 'good' : 'bad'}>{`Last request ${providerHealth()!.ok ? 'worked' : 'failed'} at ${new Date(providerHealth()!.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`}</Status>}
               </div>
             </div>
+            <Toggle label="Let the provider read files in my chats" desc="When on, text from the files you add to a chat is sent with your questions in that chat. When off, Bobo reads them on this device only." checked={s.agentShareFiles} onChange={(agentShareFiles) => void saveSettings({ agentShareFiles })} />
             <Toggle label="Let the provider see my notes and tasks" desc="Even when on, nothing is sent unless you ask a question that needs it." checked={s.agentShareData} onChange={(agentShareData) => void saveSettings({ agentShareData })} />
           </div>
         )}

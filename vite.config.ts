@@ -100,7 +100,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,wasm,json,woff2,txt}'],
+        globPatterns: ['**/*.{js,mjs,css,html,svg,wasm,json,woff2,txt}'],
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
         navigateFallback: 'index.html',
         navigateFallbackDenylist: [/zoho-callback\.html/, /\/api\//],
@@ -109,8 +109,9 @@ export default defineConfig({
         importScripts: ['sw-extra.js'],
         // The speech engine and its model are large and only needed if Bobo is switched on: cache them on first use, not on install.
         // version.json must always come from the website, so it is never saved on the device.
-        globIgnores: ['**/vosk-*.js', 'version.json'],
+        globIgnores: ['**/vosk-*.js', 'version.json', 'ocr/**'],
         runtimeCaching: [{ urlPattern: /\/(voice\/model-[\w-]+\.tar\.gz|assets\/vosk-[\w-]+\.js)$/, handler: 'CacheFirst', options: { cacheName: 'bobo-voice' } },
+          { urlPattern: /\/ocr\/[\w.-]+$/, handler: 'CacheFirst', options: { cacheName: 'hobbay-ocr' } },
           // posters are saved on the device the first time; TMDB allows keeping them for up to six months
           { urlPattern: /^https:\/\/(image\.tmdb\.org|upload\.wikimedia\.org|thumb\.wikimedia\.org)\//, handler: 'CacheFirst', options: { cacheName: 'hobbay-posters', cacheableResponse: { statuses: [200] }, expiration: { maxEntries: 1500, maxAgeSeconds: 180 * 86400, purgeOnQuotaError: true } } },
         ],

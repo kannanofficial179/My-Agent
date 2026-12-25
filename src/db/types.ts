@@ -47,6 +47,7 @@ export interface Settings {
   // ---- personal assistant ----
   displayMode: 'standard' | 'fullscreen'
   agentHistory: boolean          // keep chat history on this device
+  chatRecall: boolean            // let a chat look in earlier chats and their files when asked about them
   agentWebSearch: boolean        // consent: allow the assistant to look things up online
   agentAutoFetch: boolean        // consent: fetch missing songs from YouTube without asking each time ("Web Fetch")
   // music discovery (only ever runs while Web Fetch is on)
@@ -56,6 +57,7 @@ export interface Settings {
   agentOnlineUrl: string
   agentOnlineModel: string
   agentShareData: boolean        // consent: let the online provider see app data (notes/tasks). Default OFF.
+  agentShareFiles: boolean       // consent: let the online provider read files added to a chat. Default OFF.
   agentSpeak: boolean
   agentLang: string
   homeGame: string               // game shown in the dashboard's Games section
@@ -91,7 +93,7 @@ export const DEFAULT_SETTINGS: Settings = {
   confirmResign: true, defaultLevel: 3, defaultPersonality: 'coach', analysisDepth: 12, reducedMotion: false,
   defaultGame: 'dashboard', favorites: ['chess'], hiddenGames: [], gameSound: true, gameDifficulty: 'medium', timed: true, hints: true,
   dailyGoalMinutes: 15, preferredCategories: [], reminders: false, language: 'en',
-  agentHistory: true, agentWebSearch: false, agentAutoFetch: false, musicAutoCurate: true, musicAutoRefresh: false, musicAutoAdd: false, musicArtwork: true, musicWifiOnly: false, musicLanguage: 'tamil', agentOnlineEnabled: false, agentOnlineUrl: 'https://api.openai.com/v1', agentOnlineModel: 'gpt-4o-mini', agentShareData: false, agentSpeak: false, agentLang: 'en-US',
+  agentHistory: true, chatRecall: true, agentWebSearch: false, agentAutoFetch: false, musicAutoCurate: true, musicAutoRefresh: false, musicAutoAdd: false, musicArtwork: true, musicWifiOnly: false, musicLanguage: 'tamil', agentOnlineEnabled: false, agentOnlineUrl: 'https://api.openai.com/v1', agentOnlineModel: 'gpt-4o-mini', agentShareData: false, agentShareFiles: false, agentSpeak: false, agentLang: 'en-US',
   displayMode: 'fullscreen', homeGame: 'chess', alarmSound: true, systemNotifications: false, focusMinutes: 25,
   replyLang: 'auto', replyStyle: 'friendly', learnPrefs: true, timezone: 'Asia/Kolkata', nightModeTime: '19:00', automationsPaused: false, savedTemplates: [], morningModeTime: '07:00', morningReminderTime: '', afternoonReminderTime: '', eveningReminderTime: '',
   streamingEnabled: false, watchHistoryOn: true, continueWatchingOn: true, savePositionOn: true,
@@ -190,9 +192,27 @@ export interface CalEvent { id: string; title: string; date: string; start?: str
 export interface FocusSession { id: string; startedAt: number; plannedMs: number; actualMs: number; label?: string; completed: boolean }
 
 // ---------- Agent (assistant + workflows) ----------
-export interface Conversation { id: string; title: string; createdAt: number; updatedAt: number }
+export interface Conversation {
+  id: string; title: string; createdAt: number; updatedAt: number
+  /** The person named it, so it is never renamed from what is said. */ titleEdited?: boolean
+  pinned?: boolean; archived?: boolean; folder?: string
+  /** Signed-in account it belongs to. Absent: made on this device while signed out. */ owner?: string
+  /** What the person took out of the context: "file:ID", "memory:ID", "conv:ID" or "messages". */ excluded?: string[]
+  /** What the AI provider reported for the last request it answered here. */ usage?: { model: string; input?: number; output?: number; total?: number; at: number }
+}
 export interface ChatCard { kind: string; title: string; lines?: string[]; link?: string; /** Picture shown at the top of the card (https only). */ image?: string; tone?: 'ok' | 'warn' | 'info'; /** An app audit: the card shows its live checklist. */ auditId?: string; /** Files that can be downloaded from the card (mail attachments). `ref` is opaque to the card. */ attachments?: { name: string; size?: number; ref: string }[] }
-export interface ChatMessage { id: string; conversationId: string; role: 'user' | 'assistant'; text: string; at: number; cards?: ChatCard[]; source?: 'local' | 'app' | 'online' | 'knowledge'; pendingConfirm?: boolean }
+export interface ChatMessage { id: string; conversationId: string; role: 'user' | 'assistant'; text: string; at: number; cards?: ChatCard[]; source?: 'local' | 'app' | 'online' | 'knowledge'; pendingConfirm?: boolean
+  /** Files sent with it, or made by it. */ files?: string[]
+  /** Where in the files an answer came from. */ sources?: import('@/files/types').Source[]
+  /** What was really done for this reply, in order. */ did?: { text: string; ok: boolean; ms: number; error?: string }[]
+  /** How long that took from sending to having the answer, in ms. */ took?: number
+  /** What it was about, so the conversation can be picked up from the messages alone. */ topic?: { title: string; id?: string; by: string }; aspect?: string; acted?: boolean
+  /** Files whose text the AI provider had when it wrote this. */ drew?: string[]
+  /** Brought in from another conversation. */ recalled?: import('@/files/types').Recall[]
+  feedback?: 'up' | 'down'; failed?: boolean
+  /** Who worded it. */ engine?: 'device' | 'provider'
+  /** Stopped part-way: what is there is what had arrived. */ partial?: boolean
+}
 export interface AgentActionLog { id: string; at: number; action: string; risk: 'low' | 'normal' | 'high'; ok: boolean; params?: string; message: string; source: 'chat' | 'workflow' | 'voice' }
 export interface AgentContextRow { key: string; value: unknown; updatedAt: number }
 export type StepStatus = 'pending' | 'running' | 'waiting' | 'completed' | 'failed' | 'paused' | 'cancelled' | 'skipped'

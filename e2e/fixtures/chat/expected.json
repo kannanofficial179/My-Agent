@@ -1,0 +1,30 @@
+{
+ "reportA": {
+  "deadline": "15 March 2027",
+  "page": 2,
+  "responsible": "Priya Raman",
+  "budget": 480000
+ },
+ "reportB": {
+  "deadline": "30 April 2027",
+  "page": 2,
+  "responsible": "Arun Selvam",
+  "budget": 525000,
+  "added": "training course",
+  "removed": "archived for seven years"
+ },
+ "expenses": {
+  "total": 457800,
+  "highest": "Equipment",
+  "highestAmount": 240000,
+  "travel": 37500,
+  "training": 80000,
+  "software": 96000,
+  "supplies": 4300,
+  "duplicateRows": [
+   6,
+   7
+  ],
+  "blankAmountRow": 10
+ }
+}

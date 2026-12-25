@@ -90,8 +90,9 @@ async function wikipedia(q: string, io: IO, prefs: ResearchPrefs): Promise<Sourc
   return out
 }
 
-export async function research(query: string, prefs: ResearchPrefs = DEFAULT_PREFS, io: IO = browserIO, o: { online?: boolean; now?: number; onStep?: (s: string) => void } = {}): Promise<Research> {
-  const step = o.onStep ?? (() => undefined); const now = o.now ?? Date.now()
+export type ResearchEvent = { kind: 'search'; query: string } | { kind: 'found'; count: number } | { kind: 'read'; domain: string; read: number; of: number } | { kind: 'compare'; count: number; tried: number }
+export async function research(query: string, prefs: ResearchPrefs = DEFAULT_PREFS, io: IO = browserIO, o: { online?: boolean; now?: number; onStep?: (s: string) => void; /** What really happened, for the chat's status line. */ onEvent?: (e: ResearchEvent) => void } = {}): Promise<Research> {
+  const step = o.onStep ?? (() => undefined); const event = o.onEvent ?? (() => undefined); const now = o.now ?? Date.now()
   const q = query.trim().slice(0, 200)
   if (!prefs.enabled) throw new ResearchError('Web research is switched off, so I haven’t looked anything up. Turn it on in the research settings if you want live results.', 'disabled')
   if (!q) throw new ResearchError('What should I research?', 'empty')
@@ -103,7 +104,7 @@ export async function research(query: string, prefs: ResearchPrefs = DEFAULT_PRE
   const notes: string[] = []; const queries = expandQueries(q, prefs.depth, prefs.recent, new Date(now).getFullYear())
   const found = new Map<string, Hit & { seen: number }>(); let mode: Research['mode'] = 'live'; let limited = false
   for (const sq of queries) {
-    step(`Searching: ${sq}`)
+    step(`Searching: ${sq}`); event({ kind: 'search', query: sq })
     const params = new URLSearchParams({ q: sq, count: '8', lang: prefs.language, safe: prefs.safe, ...(prefs.recent ? { fresh: 'year' } : {}) })
     let res: { status: number; body: unknown }
     try { res = await io.json(`/api/search?${params}`) } catch { notes.push('The search service could not be reached.'); continue }
@@ -116,17 +117,17 @@ export async function research(query: string, prefs: ResearchPrefs = DEFAULT_PRE
   let sources: Source[] = []
   if (mode === 'wikipedia') {
     notes.push('Live web search isn’t set up on this site (it needs a search key on the server), so only Wikipedia was searched. Treat this as one source, not a comparison.')
-    step('Searching Wikipedia'); try { sources = await wikipedia(q, io, prefs) } catch { notes.push('Wikipedia could not be reached.') }
+    step('Searching Wikipedia'); event({ kind: 'search', query: `${q} (Wikipedia)` }); try { sources = await wikipedia(q, io, prefs) } catch { notes.push('Wikipedia could not be reached.') }
   } else {
     const ranked = rank([...found.values()], prefs, now).slice(0, 8)
     sources = ranked.map((h, i) => ({ n: i + 1, title: h.title, url: h.url, domain: domainOf(h.url), snippet: h.snippet, published: h.published, thumbnail: h.thumbnail, state: 'snippet' as const }))
-    const read = sources.slice(0, DEPTH[prefs.depth].pages); let next = 0
+    const read = sources.slice(0, DEPTH[prefs.depth].pages); let next = 0, got = 0; event({ kind: 'found', count: found.size })
     await Promise.all(Array.from({ length: Math.min(3, read.length) }, async () => {
       while (next < read.length) {
-        const s = read[next++]; step(`Reading ${s.domain}`)
+        const s = read[next++]; step(`Reading ${s.domain}`); event({ kind: 'read', domain: s.domain, read: got, of: read.length })
         try {
           const r = await io.json(`/api/page?url=${encodeURIComponent(s.url)}`); const b = r.body as { state?: string; reason?: string; text?: string; published?: string; title?: string; image?: string } | null
-          if (r.status === 200 && b?.state === 'ok' && b.text) { s.state = 'ok'; s.text = b.text; s.published ??= b.published; s.thumbnail ??= b.image }
+          if (r.status === 200 && b?.state === 'ok' && b.text) { got++; s.state = 'ok'; s.text = b.text; s.published ??= b.published; s.thumbnail ??= b.image }
           else { s.state = b?.state === 'blocked' ? 'blocked' : 'failed'; s.reason = b?.reason ?? 'The page could not be read.' }
         } catch { s.state = 'failed'; s.reason = 'The page could not be reached.' }
       }
@@ -135,7 +136,7 @@ export async function research(query: string, prefs: ResearchPrefs = DEFAULT_PRE
   }
   if (!sources.length && limited) throw new ResearchError(notes.join(' '), 'limit')
   if (!sources.length) throw new ResearchError(`I couldn’t find anything online about “${q}”.${notes.length ? ` ${notes.join(' ')}` : ''}`, 'empty')
-  step('Comparing sources')
+  step('Comparing sources'); event({ kind: 'compare', count: sources.filter((s) => s.state === 'ok').length, tried: mode === 'live' ? Math.min(sources.length, DEPTH[prefs.depth].pages) : 0 })
   const { answer, conflicts } = buildAnswer(q, sources)
   if (sources.length && !answer.length) notes.push('None of the sources had a sentence that clearly answers this. Open the sources below.')
   const dates = sources.map((s) => time(s.published)).filter((x): x is number => x !== undefined)

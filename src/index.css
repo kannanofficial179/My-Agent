@@ -400,3 +400,15 @@ input:disabled + .set-switch { opacity: .5; }
 .nq-shake { animation: nq-shake .28s ease-in-out; }
 .nq-tile { transition: background-color .16s ease, box-shadow .16s ease, transform .12s ease; }
 @media (prefers-reduced-motion: reduce) { .nq-dot, .nq-shake { animation: none !important; } .nq-tile { transition: none; } }
+
+/* ---- Bobo's chat: rows far from view aren't laid out, message buttons appear on hover (always shown where there is no hover) ---- */
+/* menus and drawers lie over text, and --surface lets it show through */
+.chat-solid { background: linear-gradient(var(--surface), var(--surface)), var(--bg); }
+.chat-row { content-visibility: auto; contain-intrinsic-size: auto 90px; }
+.chat-item { content-visibility: auto; contain-intrinsic-size: auto 38px; }
+.chat-found { border-radius: 16px; animation: chat-found 1.6s ease; }
+@keyframes chat-found { 0%, 60% { background: color-mix(in srgb, var(--accent) 16%, transparent); } }
+@media (hover: hover) { .chat-tools { opacity: 0; transition: opacity .15s; } .chat-row:hover .chat-tools, .chat-row:focus-within .chat-tools, .chat-row:last-of-type .chat-tools { opacity: 1; } }
+
+/* the preview of a made file shows the colour it was made in */
+.made-colour th { background: var(--made-tint); color: #202124; }

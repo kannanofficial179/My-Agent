@@ -10,6 +10,8 @@ export interface ActionResult {
   card?: ChatCard
   /** For idempotent creators: true when an identical earlier request already did the work. */
   duplicate?: boolean
+  /** What the chat shows with the words: files made, places in files, chips. */
+  reply?: import('@/files/work').Extra
 }
 
 /** One authorized, documented capability the agent can use. The agent never touches the DOM, DB or arbitrary code. */

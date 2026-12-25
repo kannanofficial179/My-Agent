@@ -38,6 +38,11 @@ describe('several actions and follow-ups', () => {
     await say('yes'); const [w] = await engine.list(); expect(w.steps.map((s) => s.action).sort()).toEqual(['changeTheme', 'createReminder', 'showDailySummary'])
     expect((await say('Every morning at 6 show my tasks, switch light mode and remind me about QMS')).text).toMatch(/already exists/)
   })
+  it('music or a page on a schedule waits for its day instead of starting at once', async () => {
+    const r = await say('Every Sunday at 9 am show my weekly report and then play my favourite songs'); expect(r.pendingConfirm).toBe(true); expect(r.text).toMatch(/Sun at 9:00/)
+    await say('no'); expect((await say('Every Sunday, prepare a report and then open my Tamil music playlist')).text).toMatch(/What time/)
+    const t = await say('9 am'); expect(t.pendingConfirm).toBe(true); expect(await engine.list()).toHaveLength(0)
+  })
   it('also / change it / make it PM / cancel that', async () => {
     await say('Every morning at 6 show my tasks'); await say('yes')
     await say('Also light mode'); expect((await engine.list())[0].steps.map((s) => s.action)).toEqual(['showDailySummary', 'changeTheme'])

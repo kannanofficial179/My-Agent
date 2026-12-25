@@ -1,3 +1,5 @@
+import { setActivity } from '../activity'
+import { short } from '../narrator'
 import { loadContext, patchContext } from '../context'
 import { engine } from './engine'
 import { rememberDraft } from './flow'
@@ -11,7 +13,8 @@ import { emptyWorkflow } from './templates'
 /** Chat glue: turns workflow-shaped sentences into real workflows through the same validated action pipeline. */
 export async function workflowPreprocess(text: string, now: Date, opts: { when?: ParsedWhen; source?: 'chat' | 'voice' } = {}): Promise<Reply | null> {
   // "… at the same time" means the time of the automation just made or changed
-  let said = text
+  // a playlist is opened to be played
+  let said = text.replace(/\bopen (?=(?:my |the )?[\p{L} ]{0,40}playlist\b)/iu, 'play ')
   if (/\b(at )?the same time\b|\bsame time\b/i.test(said)) {
     const last = (await loadContext()).lastSchedule?.ids[0]; const w = last ? await engine.get(last) : undefined
     if (w?.trigger.type === 'schedule') said = said.replace(/\b(?:at )?(?:the )?same time\b/i, `at ${w.trigger.time}`)
@@ -35,7 +38,7 @@ export async function workflowPreprocess(text: string, now: Date, opts: { when?:
       const saved = await engine.save(planned.workflow)
       if (!saved.ok) return { text: saved.errors.join(' '), source: 'online', ok: false }
       await rememberDraft(saved.workflow.id)
-      return { text: `Here is a draft, planned with your AI provider. Nothing runs until you activate it: review it, or say “start it”.`, cards: [{ kind: 'workflow', title: `Draft · ${saved.workflow.name}`, lines: previewLines(saved.workflow), link: `/workflows/${saved.workflow.id}`, tone: 'info' }], source: 'online', ok: true }
+      return { text: `Here is a draft, planned with AI. Nothing runs until you activate it: review it, or say “start it”.`, cards: [{ kind: 'workflow', title: `Draft · ${saved.workflow.name}`, lines: previewLines(saved.workflow), link: `/workflows/${saved.workflow.id}`, tone: 'info' }], source: 'online', ok: true }
     }
     case 'ask': {
       await patchContext({ frame: { kind: 'workflow', title: text, when: r.when, asking: r.missing === 'ampm' ? 'ampm' : 'time' } })
@@ -44,6 +47,7 @@ export async function workflowPreprocess(text: string, now: Date, opts: { when?:
     }
     case 'ready': {
       const d = r.draft
+      const n = d.steps.length; setActivity(`Working out the ${n === 1 ? 'step' : `${n} steps`} of ${d.immediate ? 'your request' : `“${short(d.name)}”`}…`, { type: 'plan', stage: 'PLANNING', done: `Planned ${n} step${n === 1 ? '' : 's'}` })
       if (d.immediate) return exec('runAdhocWorkflow', { name: d.name, description: d.description, steps: d.steps }, { source: opts.source })
       return exec('createWorkflow', { name: d.name, description: d.description, trigger: d.trigger, steps: d.steps, enabled: true }, { source: opts.source })
     }

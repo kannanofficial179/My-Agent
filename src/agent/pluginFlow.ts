@@ -14,7 +14,8 @@ export function parseMailSearch(text: string): { about?: string; today?: boolean
   const r = t.match(/\b(?:replies|reply) from (.+)$/); if (r) return { repliesFrom: r[1].trim() }
   if (!/\b(e-?mails?|mails?|inbox)\b/.test(t)) return null
   if (/\b(today'?s?|innaikku|inniki)\b/.test(t)) return { today: true }
-  const a = t.match(/\b(?:about|regarding|related to)\s+(?:the )?(.+)$/); return a ? { about: a[1].trim() } : null
+  const a = t.match(/\b(?:about|regarding|related to)\s+(?:the )?(.+)$/); if (a) return { about: a[1].trim() }
+  const f = t.match(/^(?:please )?(?:find|search for|look for|locate)(?: me)? (?:my |the |an? )?(.+?) (?:e-?mails?|mails?)$/); return f && !/^(?:new|unread|latest|recent|all|last)$/.test(f[1]) ? { about: f[1].trim() } : null
 }
 export function parseMail(text: string): { limit: number } | null {
   const t = norm(text.replace(/\./g, ' '))

@@ -1,0 +1,34 @@
+import { readFileSync } from 'node:fs'
+import { FILES, add, bobo, box, expect, fresh, full, rows, say, shot, test } from './kit'
+const chip = (p: import('@playwright/test').Page, name: string) => p.getByTestId('file-chip').filter({ hasText: name })
+
+test('the plus menu offers what works, by mouse and by keyboard', async ({ ready: p }) => {
+  await full(p); await p.getByLabel('Add files and more').click(); const m = p.getByRole('menu', { name: 'Add to this chat' }); for (const n of ['Upload image', 'Upload document', 'Upload spreadsheet', 'Add from Hobbay files', 'Create document', 'Create spreadsheet', 'Create presentation', 'Add or remove context', 'Hobbay tools']) await expect(m.getByRole('menuitem', { name: n })).toBeVisible(); await p.waitForTimeout(250); await shot(p, '03-plus-menu')
+  for (const [n, a] of [['Upload image', '.png'], ['Upload document', '.pdf'], ['Upload spreadsheet', '.xlsx']] as const) { if (!(await m.isVisible())) await p.getByLabel('Add files and more').click(); const c = p.waitForEvent('filechooser'); await m.getByRole('menuitem', { name: n }).click(); await c; await expect(m).toBeHidden(); expect(await p.getByTestId('file-input').getAttribute('accept')).toContain(a) }
+  await p.getByLabel('Add files and more').click(); await p.keyboard.press('ArrowDown'); await p.keyboard.press('ArrowDown'); await expect(m.getByRole('menuitem', { name: 'Upload spreadsheet' })).toBeFocused(); await m.getByRole('menuitem', { name: 'Create document' }).click(); await expect(box(p)).toHaveValue('Create a Word document about '); await expect(box(p)).toBeFocused()
+  await p.getByLabel('Add files and more').click(); await m.getByRole('menuitem', { name: 'Hobbay tools' }).click(); await m.getByRole('menuitem', { name: 'Show my tasks' }).click(); await expect(box(p)).toHaveValue('Show my tasks'); await p.getByLabel('Add files and more').click(); await m.getByRole('menuitem', { name: 'Add or remove context' }).click(); await expect(p.getByRole('region', { name: 'Context window' })).toBeVisible()
+})
+test('every supported type is read, shown with its state, and kept through a refresh', async ({ ready: p }) => {
+  await full(p); const names = ['Project_Report_A.pdf', 'Library_Plan.docx', 'Expense_Data.xlsx', 'Sales.csv', 'Garden_Notes.txt', 'Solar_Pilot.pptx', 'Parking_Receipt.png']; await add(p, ...names)
+  for (const n of names) await expect(chip(p, n)).toHaveAttribute('data-status', 'ready', { timeout: 60_000 }); await shot(p, '03-files-ready'); expect((await rows(p, 'chatFiles')).length).toBe(7)
+  await p.reload(); await expect(p.getByTestId('file-chip')).toHaveCount(7); await p.getByLabel('Remove Solar_Pilot.pptx').click(); await expect(p.getByTestId('file-chip')).toHaveCount(6); expect((await rows(p, 'chatFiles')).length).toBe(6); expect((await rows(p, 'chatBlobs')).length).toBe(6)
+  await say(p, 'What files are in this chat?'); await expect(p.getByTestId('user-message').getByTestId('file-chip')).toHaveCount(6); await expect(p.getByLabel('New message').getByTestId('file-chip')).toHaveCount(0)
+})
+test('files that can’t be used say why, and don’t block the others', async ({ ready: p }) => {
+  await full(p); await add(p, 'Broken.docx', 'Program.exe', 'Garden_Notes.txt'); await expect(chip(p, 'Broken.docx')).toContainText('damaged or incomplete'); await expect(chip(p, 'Program.exe')).toContainText('can’t read .exe files'); await expect(chip(p, 'Garden_Notes.txt')).toHaveAttribute('data-status', 'ready')
+  await add(p, 'Broken.pdf'); await expect(chip(p, 'Broken.pdf')).toHaveAttribute('data-status', 'failed', { timeout: 20_000 }); await p.getByTestId('file-input').setInputFiles([{ name: 'empty.txt', mimeType: 'text/plain', buffer: Buffer.alloc(0) }, { name: 'fake.pdf', mimeType: 'application/pdf', buffer: Buffer.from('hello, not a pdf') }]); await expect(chip(p, 'empty.txt')).toContainText('empty'); await expect(chip(p, 'fake.pdf')).toContainText('contents aren’t')
+  await shot(p, '03-problem-files'); expect(await say(p, 'What must be done by February?')).toContain('5 February 2027')
+})
+test('a file over the limit is refused before it is read', async ({ ready: p }) => {
+  await full(p); await p.evaluate(() => { const f = new File([new Uint8Array(31 * 1024 * 1024)], 'Huge.pdf'); const d = new DataTransfer(); d.items.add(f); document.querySelector('[data-testid=workspace]')!.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: d })) }); await expect(chip(p, 'Huge.pdf')).toContainText('31.0 MB. The limit is 30 MB'); expect(await rows(p, 'chatBlobs')).toEqual([])
+})
+test('files can be dropped and pictures pasted', async ({ ready: p }) => {
+  await full(p); const give = (type: string, name: string, b64: string, mime: string) => p.evaluate(([t, n, b, m]) => { const f = new File([Uint8Array.from(atob(b), (c) => c.charCodeAt(0))], n, { type: m }); const d = new DataTransfer(); d.items.add(f); const el = document.querySelector(t === 'paste' ? '[aria-label="Message the assistant"]' : '[data-testid=workspace]')!; el.dispatchEvent(t === 'paste' ? new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: d }) : new DragEvent(t, { bubbles: true, cancelable: true, dataTransfer: d })) }, [type, name, b64, mime])
+  const csv = readFileSync(`${FILES}Sales.csv`).toString('base64'); await give('dragenter', 'Sales.csv', csv, 'text/csv'); await expect(p.getByTestId('drop-hint')).toBeVisible(); await give('drop', 'Sales.csv', csv, 'text/csv'); await expect(p.getByTestId('drop-hint')).toBeHidden(); await expect(chip(p, 'Sales.csv')).toHaveAttribute('data-status', 'ready')
+  await give('paste', 'image.png', readFileSync(`${FILES}Parking_Receipt.png`).toString('base64'), 'image/png'); await expect(chip(p, 'Pasted picture.png')).toHaveAttribute('data-status', 'ready', { timeout: 60_000 })
+})
+test('files already in Hobbay can be added again', async ({ ready: p }) => {
+  await full(p); await say(p, 'Summarise this document', 'Library_Plan.docx'); await fresh(p); await p.getByLabel('Add files and more').click(); await p.getByRole('menuitem', { name: 'Add from Hobbay files' }).click(); await p.getByLabel('Search your files').fill('library'); await p.getByRole('checkbox').check(); await p.getByRole('button', { name: 'Add 1' }).click(); await expect(chip(p, 'Library_Plan.docx')).toHaveAttribute('data-status', 'ready')
+  expect(await say(p, 'Who is responsible for the packing?')).toContain('Meena Iyer'); expect((await rows(p, 'chatBlobs')).length).toBe(1)          // two chats, one copy of the bytes
+})
+test('a read that a refresh interrupts is finished afterwards', async ({ ready: p }) => { await full(p); await add(p, 'Scanned_Notice.pdf'); await expect(chip(p, 'Scanned_Notice.pdf')).toBeVisible(); await p.reload(); await expect(chip(p, 'Scanned_Notice.pdf')).toHaveAttribute('data-status', 'ready', { timeout: 60_000 }) })

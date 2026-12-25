@@ -42,7 +42,7 @@ const hash = (s: string) => { let h = 5381; for (let i = 0; i < s.length; i++) h
 export async function pushToCloud(opts: { force?: boolean } = {}): Promise<boolean> {
   if (!navigator.onLine) { set({ status: 'error', message: 'You’re offline — will sync when you’re back.' }); return false }
   try {
-    const id = uid(); const data = await dumpAll({ cloud: true }); const json = JSON.stringify(data)
+    const id = uid(); const data = await dumpAll({ cloud: true, uid: id }); const json = JSON.stringify(data)
     const h = hash(json); if (!opts.force && h === lastHash) return true
     set({ status: 'syncing', message: null })
     const { db, doc, getDoc, writeBatch, serverTimestamp } = await fs()

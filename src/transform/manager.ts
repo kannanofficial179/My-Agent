@@ -7,6 +7,7 @@
  */
 import { create } from 'zustand'
 import { useActivity } from '@/agent/activity'
+import { ORB, type Stage } from '@/agent/narrator'
 import { useControl } from '@/control/store'
 import { useApp } from '@/store/app'
 import type { BorderState } from '@/control/types'
@@ -30,6 +31,8 @@ export function orbStateFor(status: string | null): OrbState {
 }
 const FROM_ORB: Partial<Record<OrbState, Phase>> = { analysing: 'analysing', searching: 'searching', retrieving: 'searching', connecting: 'searching', planning: 'planning', verifying: 'verifying', responding: 'analysing', executing: 'executing' }
 const phaseOf = (text: string): Phase => FROM_ORB[orbStateFor(text)] ?? 'executing'
+/** The stage the ActivityStatusManager reports; writing and making something each move in their own way. */
+const FROM_STAGE = (s: Stage): Phase => (s === 'WRITING' ? 'typing' : s === 'WAITING_FOR_USER' ? 'paused' : FROM_ORB[ORB[s]] ?? 'executing')
 const FROM_BORDER: Partial<Record<BorderState, Phase>> = { navigating: 'navigating', typing: 'typing', saving: 'saving', verifying: 'verifying', paused: 'paused' }
 
 export const ACTIVATE_MS = 620
@@ -75,7 +78,7 @@ function sync() {
   if (c.border === 'completed' || c.border === 'failed') { muted = chatLive; return enter(c.border === 'completed' ? 'completed' : 'error', 'control') }
   if (c.session === 'running' || c.session === 'paused') return work(FROM_BORDER[c.border] ?? phaseOf(c.activity), 'control')
 
-  if (a.text !== null) { if (!muted) work(phaseOf(a.text), 'chat'); else if (useAnimation.getState().source === 'control') enter('idle', null); return }
+  if (a.text !== null) { if (!muted) work(a.stage ? FROM_STAGE(a.stage) : phaseOf(a.text), 'chat'); else if (useAnimation.getState().source === 'control') enter('idle', null); return }
   const s = useAnimation.getState()
   if (s.source === 'chat' && wasChat && s.phase !== 'completed' && s.phase !== 'error') return a.ended === 'ok' ? enter('completed', 'chat') : a.ended === 'failed' ? enter('error', 'chat') : enter('idle', null)
   if (s.source === 'control') enter('idle', null)

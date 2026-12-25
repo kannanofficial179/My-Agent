@@ -24,7 +24,7 @@ export function parseMusic(raw: string, now: Date, ctx: { chessActive?: boolean 
   if (/\b(add|save)\b.*\b(youtube)\b.*\b(link|video|song|track|playlist)\b/.test(t) || /\bsave this (youtube )?(link|video)\b/.test(t)) return { action: '__needUrl', params: {} }
 
   // ---- transport
-  if (/^(please )?(pause|stop)( the| my)? (music|song|track|playback|playing)\b|^pause (it|this)$/.test(t) && !/\bstop (the )?music\b/.test(t)) return { action: 'pauseMusic', params: {} }
+  if (/^(please )?(pause|stop)( the| my| this| that)?( current| currently playing| playing)? (music|song|track|playback|playing)\b|^pause (it|this)$/.test(t) && !/\bstop (the )?music\b/.test(t)) return { action: 'pauseMusic', params: {} }
   if (/^(please )?stop( the| my)? (music|playback)\b/.test(t)) return { action: 'stopMusic', params: {} }
   if (/^(please )?(resume|continue|unpause|restart)( the| my)? (music|song|track|playback)\b|^(please )?(un-?pause)\b/.test(t)) return { action: 'resumeMusic', params: {} }
   if (/^(please )?(next|skip)( this| the)?( song| track)?$|\b(next|skip) (song|track)\b|^skip (this|it)\b/.test(t) && (MUSIC_WORD.test(t) || t.split(' ').length <= 3) && !ctx.chessActive) return { action: 'nextTrack', params: {} }

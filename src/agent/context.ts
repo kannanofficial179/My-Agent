@@ -22,6 +22,7 @@ export interface AgentContext {
   /** Offer made by the assistant that "yes" accepts (e.g. open a game after explaining). */
   offer?: { action: string; params: unknown; text: string; /** what "no" does instead */ otherwise?: { action: string; params: unknown } }
   lastTopic?: string
+  /** What this conversation is about: subject, lists, facts. */ talk?: import('./talk/state').Talk
   /** The last picture Bobo made, so "make it brighter" or "another one" know what to change. */
   lastImage?: { req: { prompt: string; negative?: string; style?: string; ratio: string; size: 'standard' | 'hd'; count: number }; at: number; id?: string; needsChoice?: boolean }
   /** Bobo asked what the picture should show; the next message is the answer. */
@@ -32,6 +33,8 @@ export interface AgentContext {
   topic?: { items: string[]; when: ParsedWhen; at: number; lang: string }
   /** The language the user last wrote in (en / thanglish / ta). */
   lastLang?: string
+  /** The files being talked about, and what "it", "the second one" and "the previous document" mean. */
+  docs?: import('@/files/flow').DocState
   /** The assistant asked "which song?" and listed these track ids, in order. */
   pickSong?: string[]
   /** Track ids from the last playlist import, so "what are the 4 songs?" has an answer. */
@@ -67,8 +70,17 @@ export interface AgentContext {
   pendingSchedule?: { text: string; hour: number }
 }
 
-const KEY = 'ctx'
+/** The row of a chat that isn't saved yet (or never will be). Each saved conversation has its own, so a "yes" in one can't answer a question asked in another. */
+const NEW = 'ctx'
+let KEY = NEW
 let cache: AgentContext | null = null
+const rowOf = (id: string) => `ctx:${id}`
+/** Moves to another conversation's context. The context of a chat that has just been saved (or one from before contexts were kept apart) goes with it. */
+export async function switchContext(id: string | null) {
+  const key = id && !id.startsWith('temp-') ? rowOf(id) : NEW; if (key === KEY) return
+  if (key !== NEW && KEY === NEW && !(await getContextRow(key))) { const cur = await loadContext(); if (Object.keys(cur).length) { await putContextRow(key, cur); await putContextRow(NEW, {}) } }
+  KEY = key; cache = null
+}
 
 export async function loadContext(): Promise<AgentContext> {
   if (!cache) cache = (await getContextRow<AgentContext>(KEY)) ?? {}

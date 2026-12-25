@@ -1,27 +1,44 @@
 /**
- * ActivityStatusManager: the one place that decides what the assistant says it is doing while it works.
- * Before anything has started, the line comes from the wording of the request and only ever describes reading or thinking.
- * After that it follows real events: an action starting and being verified (pipeline.ts), a web search, an AI provider call.
- * There are no timers and no rotation, so it cannot claim to search, fetch or save something it isn't.
+ * ActivityStatusManager: the one place that knows what the assistant is doing while it works.
+ * Every real operation reports here when it starts, finishes or fails (pipeline.ts for actions, web search, the AI provider,
+ * reading and making files), and narrator.ts puts it into words. Before anything has started, the line comes from the wording of
+ * the request and only ever describes reading or thinking. There are no timers and no rotation, so it cannot claim to search,
+ * fetch or save something it isn't.
  */
 import { create } from 'zustand'
+import { outcome, tell, type Stage, type Told, type Via } from './narrator'
 
+/** One thing that was really done, or is being done. */
+export interface Operation {
+  execution_id: string; conversation_id?: string; operation_id: string
+  /** The action's own name, or what kind of work it is. */ operation_type: string
+  stage: Stage; status: 'running' | 'done' | 'failed' | 'waiting'
+  /** The sentence for its present status. */ text: string; via: Via
+  started_at: number; completed_at?: number
+  /** It was done in steps that are listed themselves. */ steps?: boolean
+  /** From the result itself. */ result?: { count?: number }; error?: string
+}
 interface ActivityState {
   /** What to show, or null when the assistant is idle. */
   text: string | null
   /** For a message with several commands in it: which one is running. */
   step: { n: number; of: number } | null
+  /** Measured share of a long operation that is done, 0-1. Only set where the work can be counted. */
+  part: number | null
   /** How the last turn finished. 'quiet' is a stop, a reset, or a question back to the user: nothing was completed. */
   ended: Ended | null
+  /** What the shown line is: the orb moves with it. */ stage: Stage | null
+  /** Everything this turn has done, in order. They stay until the next message. */ operations: Operation[]
 }
 export type Ended = 'ok' | 'failed' | 'quiet'
-export const useActivity = create<ActivityState>(() => ({ text: null, step: null, ended: null }))
+export const useActivity = create<ActivityState>(() => ({ text: null, step: null, part: null, ended: null, stage: null, operations: [] }))
 
 let turn = 0
+let execution = '', conversation: string | undefined
 /** The last real operation of this turn, and when the turn began. */
-let worked: string | null = null
+let worked: { text: string; stage: Stage } | null = null
 let startedAt = 0
-const idle = (ended: Ended): ActivityState => ({ text: null, step: null, ended })
+const idle = (ended: Ended): Partial<ActivityState> => ({ text: null, step: null, part: null, ended, stage: null })
 let controller = new AbortController()
 /** Aborted when the user presses Stop. Network calls take it; no further action starts once it has fired. */
 export const turnSignal = () => controller.signal
@@ -50,77 +67,23 @@ export function intentStatus(message: string): string {
   if (/\b(?:automation|workflow|every (?:day|morning|evening|night|week|month|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|whenever)\b/.test(t)) return 'Understanding your workflow…'
   if (/\b(?:this|current) (?:page|screen)\b|\bwhere (?:is|are|can i)\b|\bhere\b|\bintha\b|\benga\b/.test(t)) return 'Checking this screen…'
   if (/\bconnected\b/.test(t)) return 'Checking connection status…'
-  if (/^(?:and|also|now)\b|^(?:\w+ ){0,3}(?:it|that|them)$/.test(t)) return 'Checking the conversation context…'
+  if (/^(?:and|also|now)\b|\b(?:its|their)\b|^(?:\w+ ){0,3}(?:it|that|them)$/.test(t)) return 'Checking the conversation context…'
   if (/(?:\band then\b|\bthen\b|,.*\band\b)/.test(t)) return 'Breaking down your request…'
   if (/^(?:why|how|what|explain|which|who|when|where|tell me|define|describe)\b|\?$/.test(t)) { const about = topicOf(message); return about ? `Thinking about “${about}”…` : 'Analysing your question…' }
   return 'Understanding your request…'
 }
 
-const RUNNING: Record<string, string> = {
-  // music
-  playMusic: 'Discovering songs…', searchMusic: 'Searching the music library…', searchMusicLibrary: 'Searching the music library…',
-  nextTrack: 'Preparing your next track…', previousTrack: 'Going back a track…', pauseMusic: 'Pausing playback…', resumeMusic: 'Resuming playback…', stopMusic: 'Stopping playback…',
-  generateMusicQueue: 'Building your music queue…', setMusicMood: 'Matching your music preferences…', playSimilarTracks: 'Matching your music preferences…',
-  analyseAvailableTracks: 'Analysing song metadata…', classifyMusicMood: 'Analysing song metadata…',
-  createMusicPlaylist: 'Preparing your playlist…', createPlaylist: 'Preparing your playlist…', createSimilarPlaylist: 'Preparing your playlist…', playPlaylist: 'Starting playback…',
-  createArtistPlaylist: 'Finding matching artists…', showSoundtrack: 'Exploring the soundtrack…', addSoundtrackToPlaylist: 'Exploring the soundtrack…', addMissingTracks: 'Looking for the missing songs…',
-  addSongToPlaylist: 'Looking for the best match…', addYouTubeLink: 'Retrieving the song details…', removeSongFromPlaylist: 'Updating your playlist…',
-  getListeningHistory: 'Checking your listening history…', getMonthlyPlays: 'Checking your listening history…',
-  // video
-  getStreamingStatus: 'Checking playback availability…', searchYouTubeVideos: 'Searching for videos…', getVideoDetails: 'Retrieving video information…',
-  playLearningVideo: 'Loading your selected video…', saveLearningVideo: 'Saving the video…', createLearningCollection: 'Creating your collection…',
-  addVideoToCollection: 'Updating your video playlist…', removeVideoFromCollection: 'Updating your video playlist…', playCollection: 'Preparing the video player…',
-  // images
-  generateImage: 'Generating your image…', generateImagePaid: 'Generating your image…',
-  // mail, calendar, plugins
-  checkGmail: 'Retrieving your emails…', checkNewMail: 'Retrieving your emails…', readMailFrom: 'Reading the selected email…', searchMail: 'Searching your inbox…',
-  checkGoogleCalendar: 'Retrieving your calendar…', getWeather: 'Retrieving the weather…', convertCurrency: 'Retrieving the exchange rate…',
-  // tasks, notes, reminders
-  searchTasks: 'Retrieving your tasks…', createTask: 'Creating your new task…', updateTask: 'Updating task details…', completeTask: 'Updating task details…', deleteTask: 'Deleting the task…',
-  searchNotes: 'Searching your notes…', createNote: 'Saving your note…', updateNote: 'Saving your changes…', deleteNote: 'Deleting the note…', deleteAllNotes: 'Deleting your notes…',
-  createReminder: 'Preparing your reminder…', snoozeReminder: 'Updating your reminder…', listReminders: 'Retrieving your reminders…', remindBeforeTaskDue: 'Preparing your reminder…',
-  scheduleAlarm: 'Setting your alarm…', createCalendarEvent: 'Organising your calendar…', applyDayPlan: 'Organising your calendar…',
-  startFocusSession: 'Starting your focus session…', stopFocusSession: 'Stopping your focus session…',
-  // automations
-  createWorkflow: 'Designing your automation…', saveWorkflowDraft: 'Saving your automation…', activateWorkflow: 'Preparing the automation…', updateWorkflow: 'Saving your automation…',
-  runWorkflow: 'Executing your automation…', runAdhocWorkflow: 'Coordinating multiple actions…', retryWorkflow: 'Recovering from the previous error…',
-  listWorkflows: 'Checking your automations…', getWorkflowStatus: 'Checking your automations…',
-  // research
-  searchWeb: 'Searching for relevant information…', retrieveWebPage: 'Reading the source…', browseWeb: 'Inspecting the browser…', compareSources: 'Comparing search results…', summarizeResearch: 'Organising the findings…', getResearchSources: 'Retrieving your sources…',
-  // app
-  searchApplication: 'Searching your app…', navigateTo: 'Opening the page…', changeTheme: 'Applying your selected theme…', setThemeAutomation: 'Configuring the schedule…', updateSettings: 'Saving your changes…',
-  getApiUsageReport: 'Retrieving API usage information…', getDailyProgress: 'Reviewing your progress…', getWeeklyProgress: 'Reviewing your progress…', showDailySummary: 'Reviewing your day…', showWeeklyReport: 'Preparing your report…',
-  summarizeCompletedTasks: 'Preparing your report…', aiAssist: 'Preparing a response…',
-  // memory, people, life
-  rememberFact: 'Saving that to memory…', forgetMemory: 'Updating what I remember…', listMemories: 'Checking what I remember…',
-  getPersonProfiles: 'Checking your people…', getCommunicationGuidance: 'Preparing suggestions…', getRules: 'Checking your rules…', getDailyRoutines: 'Checking your routines…',
-  createLifePlan: 'Building your plan…', generateLearningPath: 'Building your learning path…', reviewPersonalProgress: 'Reviewing your progress…',
-  // games
-  startChessMatch: 'Setting up the board…', makeChessMove: 'Playing your move…', requestChessHint: 'Evaluating possible moves…', analyseChessGame: 'Analysing your game…', explainLastChessMove: 'Analysing the last move…',
-  openGame: 'Opening the game…', startGame: 'Opening the game…', switchGame: 'Opening the game…', resumeGame: 'Restoring your game…', generatePuzzle: 'Preparing your puzzle…',
-}
-
-const PLUGIN_NAME: Record<string, string> = { gmail: 'Gmail', zoho: 'Zoho Mail', github: 'GitHub', todoist: 'Todoist' }
-
 /** The line for an action that is now actually running. */
-export function actionStatus(name: string, params?: unknown): string {
-  if (name === 'readPlugin' || name === 'writePlugin') {
-    const id = String((params as { plugin?: unknown } | null)?.plugin ?? '')
-    if (name === 'readPlugin' && /mail|zoho/i.test(id)) return 'Retrieving your emails…'
-    const who = PLUGIN_NAME[id] ?? 'the connected app'
-    return name === 'readPlugin' ? `Retrieving data from ${who}…` : `Sending your changes to ${who}…`
-  }
-  return RUNNING[name] ?? 'Working on your request…'
-}
-export const verifyStatus = (name: string) => (/workflow/i.test(name) ? 'Verifying workflow results…' : 'Checking whether the action succeeded…')
+export const actionStatus = (name: string, params?: unknown): string => tell(name, params)?.now ?? 'Working on your request…'
+export const verifyStatus = (name: string, params?: unknown) => tell(name, params)?.check || 'Checking whether the action succeeded…'
 
 /** A message from the user is being handled. Call the returned function when the reply is ready, whatever the outcome. */
-export function beginTurn(message: string): (ended?: Ended) => void {
+export function beginTurn(message: string, conversationId?: string): (ended?: Ended) => void {
   const mine = ++turn
   controller = new AbortController()
-  worked = null; startedAt = Date.now()
-  useActivity.setState({ text: intentStatus(message), step: null, ended: null })
-  return (ended = 'ok') => { if (mine === turn) useActivity.setState(idle(ended)) }
+  worked = null; startedAt = Date.now(); execution = `${startedAt.toString(36)}-${mine}`; conversation = conversationId; sub = null; within = null
+  useActivity.setState({ text: intentStatus(message), step: null, part: null, ended: null, stage: 'UNDERSTANDING', operations: [] })
+  return (ended = 'ok') => { if (mine === turn) { closeSub(ended === 'failed' ? 'failed' : 'done'); useActivity.setState(idle(ended)) } }
 }
 
 /**
@@ -130,7 +93,7 @@ export function beginTurn(message: string): (ended?: Ended) => void {
 export async function settle(min = 1100): Promise<void> {
   const left = startedAt + min - Date.now()
   if (left <= 0 || controller.signal.aborted || useActivity.getState().text === null) return
-  if (worked) useActivity.setState({ text: worked })
+  if (worked) useActivity.setState(worked)
   const signal = controller.signal
   await new Promise<void>((resolve) => {
     const done = () => { clearTimeout(t); signal.removeEventListener('abort', done); resolve() }
@@ -139,23 +102,64 @@ export async function settle(min = 1100): Promise<void> {
   })
 }
 /** The conversation was reset or abandoned: drop the line at once. */
-export function cancelActivity() { turn++; controller.abort(); useActivity.setState(idle('quiet')) }
+export function cancelActivity() { turn++; controller.abort(); sub = null; within = null; useActivity.setState({ ...idle('quiet'), operations: useActivity.getState().operations.map((o) => (o.status === 'running' ? { ...o, status: 'failed', error: 'Stopped', completed_at: Date.now() } : o)) }) }
 
-/** Show `text` for exactly as long as `work` takes. Does nothing outside a chat turn (automations run silently). */
-export async function during<T>(text: string, work: () => Promise<T>): Promise<T> {
-  const mine = turn, before = useActivity.getState().text
-  if (before === null) return work()
-  useActivity.setState({ text })
-  if (!/^(?:Verifying|Checking whether)/.test(text)) worked = text
-  try { return await work() } finally {
-    if (mine === turn && useActivity.getState().text === text) useActivity.setState({ text: before })
-  }
+let ids = 0
+const change = (id: string, p: Partial<Operation>) => useActivity.setState((s) => ({ operations: s.operations.map((o) => (o.operation_id === id ? { ...o, ...p } : o)) }))
+function open(type: string, stage: Stage, text: string, via: Via): string {
+  const operation_id = `${execution}-${++ids}`; const o: Operation = { execution_id: execution, conversation_id: conversation, operation_id, operation_type: type, stage, status: 'running', text, via, started_at: Date.now() }
+  useActivity.setState((s) => ({ text, stage, operations: [...s.operations, o].slice(-40) })); if (stage !== 'VERIFYING') worked = { text, stage }
+  return operation_id
 }
-/** Shows a real step of a longer operation (an image being made). Does nothing outside a chat turn. */
-export function setActivity(text: string) {
-  if (useActivity.getState().text === null) return
-  useActivity.setState({ text }); if (!/^(?:Verifying|Checking whether)/.test(text)) worked = text
+const isVerify = (text: string) => /^(?:Verifying|Checking (?:whether|that|the result))/.test(text)
+/** For work that gives only its sentence: the stage follows from how it begins. */
+export function stageOf(text: string): Stage {
+  if (isVerify(text)) return 'VERIFYING'
+  const m: [RegExp, Stage][] = [[/^(?:Searching|Looking|Finding|Discovering|Exploring)/, 'SEARCHING'], [/^(?:Reading|Opening)/, 'READING'], [/^Retrieving/, 'RETRIEVING'], [/^(?:Designing|Building|Breaking|Organising|Coordinating|Configuring|Planning)/, 'PLANNING'], [/^Understanding/, 'UNDERSTANDING'], [/^Comparing/, 'COMPARING'], [/^(?:Adding up|Calculating)/, 'CALCULATING'], [/^(?:Thinking|Analysing|Checking|Resolving|Evaluating|Reviewing|Working out|Asking)/, 'ANALYSING'], [/^(?:Writing|Preparing|Finalising|Summing)/, 'WRITING'], [/^(?:Creating|Saving|Drawing|Generating)/, 'CREATING'], [/^Waiting for your (?:answer|OK)/, 'WAITING_FOR_USER']]
+  return m.find(([re]) => re.test(text))?.[1] ?? 'EXECUTING'
 }
+/** "Reading the page…" → "Reading the page". What a finished piece of work is listed as when it gave no other words. */
+const bare = (t: string) => t.replace(/…$/, '')
+
+export interface About { type?: string; stage?: Stage; via?: Via; /** Said once it is done. */ done?: string }
+/** Show `text` for exactly as long as `work` takes, and keep it as an operation with its real outcome. Does nothing outside a chat turn (automations run silently). */
+export async function during<T>(text: string, work: () => Promise<T>, about: About & { /** Judges the result: words for it, or why it failed. */ judge?: (r: T) => { text?: string; count?: number; error?: string } } = {}): Promise<T> {
+  const mine = turn, was = useActivity.getState()
+  if (was.text === null) return work()
+  closeSub('done'); const id = open(about.type ?? 'work', about.stage ?? stageOf(text), text, about.via ?? 'device'); const outer = sub, around = within; sub = null; within = id
+  const end = (p: Partial<Operation>) => { if (mine !== turn) return; closeSub(p.status === 'failed' ? 'failed' : 'done', p.error); sub = outer; within = around; change(id, { completed_at: Date.now(), ...p }); // back to what is around it; at the outermost level the last thing done stays until the next one starts, unless it failed
+    useActivity.setState(around || p.status === 'failed' ? { text: was.text, stage: was.stage, part: null } : { part: null }) }
+  try { const r = await work(); const j = about.judge?.(r); end(j?.error !== undefined ? { status: 'failed', error: j.error } : { status: 'done', text: j?.text ?? about.done ?? bare(text), result: j?.count === undefined ? undefined : { count: j.count } }); return r } catch (e) { end({ status: 'failed', error: e instanceof Error ? e.message : String(e) }); throw e }
+}
+/** An action of the app, described by the narrator. */
+export function duringAction<T extends { ok: boolean; message: string; data?: unknown }>(name: string, params: unknown, work: () => Promise<T>): Promise<T> {
+  const t: Told | null = tell(name, params)
+  return during(actionStatus(name, params), work, { type: name, stage: t?.stage ?? 'EXECUTING', via: t?.via, judge: (r) => (r.ok ? { text: t ? outcome(t, r.data) : 'Did what you asked' } : { error: r.message }) })
+}
+/** The operation that is running now, around its steps. */
+let within: string | null = null
+/** The step inside an operation that is open now. A new one means the one before it is finished. */
+let sub: { id: string; done?: string } | null = null
+function closeSub(status: 'done' | 'failed', error?: string) { if (sub) { const o = useActivity.getState().operations.find((x) => x.operation_id === sub!.id); if (o?.status === 'running' || o?.status === 'waiting') change(sub.id, { status, error: status === 'failed' ? error : undefined, completed_at: Date.now(), ...(status === 'done' ? { text: sub.done ?? bare(o.text) } : {}) }) } sub = null }
+/** Shows a real step of a longer operation (a page being read, a file being written). Does nothing outside a chat turn. */
+export function setActivity(text: string, about: About = {}) {
+  const s = useActivity.getState(); if (s.text === null) return
+  const stage = about.stage ?? stageOf(text)
+  // the same step going on ("Reading 2 of 5 pages"): the line changes, the list doesn't grow
+  const same = sub && about.type && s.operations.find((o) => o.operation_id === sub!.id)?.operation_type === about.type
+  if (same) { change(sub!.id, { text, stage }); sub!.done = about.done ?? sub!.done; if (s.text !== text) useActivity.setState({ text, stage }); if (stage !== 'VERIFYING') worked = { text, stage }; return }
+  if (s.text === text && sub) return
+  closeSub('done'); if (within) change(within, { steps: true }); sub = { id: open(about.type ?? 'step', stage, text, about.via ?? 'device'), done: about.done }
+  if (stage === 'WAITING_FOR_USER') change(sub.id, { status: 'waiting' })
+}
+/** What the line says before any work has begun, now that it is known what the message is about. */
+export function understood(text: string) { const s = useActivity.getState(); if (s.text !== null && !s.operations.length) { useActivity.setState({ text, stage: 'UNDERSTANDING' }) } }
+/** Finished work in the order it was finished. A question answered in steps is told by its steps; the wrapper around them adds nothing. */
+export const inOrder = (l: Operation[]) => l.filter((o) => (o.status === 'done' || o.status === 'failed') && !(o.status === 'done' && o.steps && !['CREATING', 'EXECUTING', 'VERIFYING'].includes(o.stage) && o.operation_type !== 'reviseDocument')).sort((a, b) => (a.completed_at ?? 0) - (b.completed_at ?? 0) || +!!a.steps - +!!b.steps)
+/** What this turn really did, for the message that reports it. */
+export const finished = () => inOrder(useActivity.getState().operations).map((o) => ({ text: o.text, ok: o.status === 'done', ms: Math.max(0, (o.completed_at ?? o.started_at) - o.started_at), ...(o.error ? { error: o.error.slice(0, 200) } : {}) }))
+/** Real progress of the operation being shown. Null when there is nothing to count. */
+export function setPart(part: number | null) { if (useActivity.getState().text !== null) useActivity.setState({ part: part === null ? null : Math.max(0, Math.min(1, part)) }) }
 export function atStep(n: number, of: number) {
   if (useActivity.getState().text !== null) useActivity.setState({ step: { n, of } })
 }

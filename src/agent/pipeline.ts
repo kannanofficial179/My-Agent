@@ -5,7 +5,7 @@ import type { Outcome } from './actions/types'
 import { logAction } from './storage'
 import { assistantMayUse } from '@/studio/store'
 import { blockedBy } from '@/commands/store'
-import { actionStatus, during, stopRequested, verifyStatus } from './activity'
+import { during, duringAction, stopRequested, verifyStatus } from './activity'
 
 export interface RunOptions {
   source?: 'chat' | 'workflow' | 'voice'
@@ -54,11 +54,10 @@ export async function runAction(name: string, rawParams: unknown, opts: RunOptio
 
   try {
     // an automation running in the background is not what the chat is doing, so it doesn't report
-    const shown = <T,>(text: string, work: () => Promise<T>) => (source === 'workflow' ? work() : during(text, work))
-    const result = await shown(actionStatus(name, params), () => def.run(params))
+    const result = await (source === 'workflow' ? def.run(params) : duringAction(name, params, async () => def.run(params)))
     if (result.ok && def.verify) {
       const verify = def.verify
-      const verified = await shown(verifyStatus(name), async () => verify(params, result))
+      const verified = await (source === 'workflow' ? verify(params, result) : during(verifyStatus(name, params), async () => verify(params, result), { type: `${name}:verify`, stage: 'VERIFYING', judge: (yes) => (yes ? { text: 'Confirmed the result' } : { error: 'It could not be confirmed' }) }))
       if (!verified) {
         await logAction({ action: name, risk: def.risk, ok: false, params: safe(params), message: 'verification failed', source })
         return { status: 'failed', message: `I tried to ${def.description.toLowerCase().replace(/\.$/, '')}, but I couldn't confirm it worked.`, result }

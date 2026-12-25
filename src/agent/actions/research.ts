@@ -1,7 +1,9 @@
 /** Bobo's capabilities for live web research and learning videos. Nothing here pretends to have searched when research is off. */
 import { z } from 'zod'
 import { useApp } from '@/store/app'
-import { browserIO, research, ResearchError, domainOf } from '@/research/engine'
+import { browserIO, research, ResearchError, domainOf, type ResearchEvent } from '@/research/engine'
+import { setActivity, setPart } from '../activity'
+import { short } from '../narrator'
 import * as learn from '@/research/learning'
 import { getResearch, listResearch, researchPrefs, saveResearch } from '@/research/prefs'
 import type { Research } from '@/research/types'
@@ -20,6 +22,14 @@ const FRESH = 30 * 60_000
 const cite = (n: number[]) => n.map((x) => `[${x}]`).join('')
 const msg = (e: unknown) => (e instanceof Error ? e.message : 'That did not work.')
 
+/** The research engine's own events, in words. Every number is counted there. */
+function narrate(e: ResearchEvent) {
+  const n = (c: number, w = 'source') => `${c} ${w}${c === 1 ? '' : 's'}`
+  if (e.kind === 'search') setActivity(`Searching the web for “${short(e.query)}”…`, { type: `search:${e.query}`, via: 'web', done: `Searched the web for “${short(e.query)}”` })
+  else if (e.kind === 'found') setActivity(e.count ? `Found ${n(e.count, 'result')}. Choosing which to read…` : 'The search found nothing…', { type: 'choose', stage: 'ANALYSING', done: `Found ${n(e.count, 'result')}` })
+  else if (e.kind === 'read') { setActivity(e.read ? `Read ${e.read} of ${n(e.of)}. Now reading ${e.domain}…` : `Reading ${e.domain}…`, { type: 'read_pages', stage: 'READING', via: 'web', done: `Opened ${n(e.of)}` }); setPart(e.read / e.of) }
+  else { setPart(null); if (e.tried) setActivity(`Read ${e.count} of ${n(e.tried)}…`, { type: 'read_pages', stage: 'READING', done: `Read ${e.count} of ${n(e.tried)}` }); setActivity(e.count > 1 ? `Comparing what ${n(e.count)} say…` : e.count ? 'Picking out the answer from the source…' : 'Going through the search excerpts…', { type: 'compare', stage: 'COMPARING', done: e.count > 1 ? `Compared ${n(e.count)}` : e.count ? 'Read the source for the answer' : 'Used the search excerpts' }) }
+}
 async function pick(id?: string): Promise<Research | string> {
   const use = id ?? lastResearchId ?? (await listResearch())[0]?.id
   const r = use ? await getResearch(use) : undefined
@@ -42,7 +52,7 @@ export const searchWeb = defineAction({
   async run(p) {
     const prefs = { ...researchPrefs(), ...(p.depth ? { depth: p.depth } : {}), ...(p.recent !== undefined ? { recent: p.recent } : {}) }
     try {
-      const r = await research(p.query, prefs, browserIO); lastResearchId = r.id; await saveResearch(r)
+      const r = await research(p.query, prefs, browserIO, { onEvent: narrate }); lastResearchId = r.id; await saveResearch(r)
       return ok(researchText(r), { data: { id: r.id }, card: { kind: 'research', title: `Research: ${r.query}`, lines: r.sources.slice(0, 5).map((s) => `[${s.n}] ${s.title} — ${s.domain}`), link: `/research?id=${r.id}`, tone: r.mode === 'live' ? 'ok' : 'info' } })
     } catch (e) { return fail(e instanceof ResearchError ? e.message : 'The research failed. Nothing was saved.', { data: { kind: e instanceof ResearchError ? e.kind : 'error' } }) }
   },

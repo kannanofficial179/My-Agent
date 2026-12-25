@@ -1,3 +1,4 @@
+import { short } from './narrator'
 import { useApp } from '@/store/app'
 import { during, turnSignal } from './activity'
 
@@ -41,10 +42,10 @@ export async function webSearch(query: string, f: typeof fetch = fetch): Promise
   const q = (query.trim().replace(/^(?:(?:who|what|where)(?:['’]?s| is| are| was| were)|tell me about)\s+/i, '').replace(/[?!.\s]+$/, '') || query.trim()).slice(0, 120)
   if (!q) return { ok: false, reason: 'empty', message: 'What should I search for?' }
   try {
-    const hit = await during(`Searching Wikipedia for “${q.length > 38 ? `${q.slice(0, 37)}…` : q}”…`, async () => (await (await f(`https://en.wikipedia.org/w/api.php?action=opensearch&format=json&origin=*&limit=6&search=${encodeURIComponent(q)}`, { referrerPolicy: 'no-referrer', credentials: 'omit', signal: turnSignal() })).json()) as [string, string[]])
+    const hit = await during(`Searching Wikipedia for “${q.length > 38 ? `${q.slice(0, 37)}…` : q}”…`, async () => (await (await f(`https://en.wikipedia.org/w/api.php?action=opensearch&format=json&origin=*&limit=6&search=${encodeURIComponent(q)}`, { referrerPolicy: 'no-referrer', credentials: 'omit', signal: turnSignal() })).json()) as [string, string[]], { type: 'web_search', via: 'web', judge: (r) => ({ text: `Searched Wikipedia for “${short(q)}”: ${r?.[1]?.length ? `${r[1].length} article${r[1].length === 1 ? '' : 's'} found` : 'nothing found'}`, count: r?.[1]?.length ?? 0 }) })
     const title = bestTitle(q, hit?.[1] ?? [])
     if (!title) return { ok: false, reason: 'empty', message: `I couldn’t find anything online about “${q}”.` }
-    const j = await during(`Reading about ${title.length > 38 ? `${title.slice(0, 37)}…` : title}…`, async () => (await (await f(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title)}`, { referrerPolicy: 'no-referrer', credentials: 'omit', signal: turnSignal() })).json()) as { extract?: string; description?: string; thumbnail?: { source?: string }; content_urls?: { desktop?: { page?: string } } })
+    const j = await during(`Reading about ${title.length > 38 ? `${title.slice(0, 37)}…` : title}…`, async () => (await (await f(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title)}`, { referrerPolicy: 'no-referrer', credentials: 'omit', signal: turnSignal() })).json()) as { extract?: string; description?: string; thumbnail?: { source?: string }; content_urls?: { desktop?: { page?: string } } }, { type: 'web_read', via: 'web', judge: (r) => (r.extract ? { text: `Read about ${short(title)}` } : { error: 'The article had no summary.' }) })
     if (!j.extract) return { ok: false, reason: 'empty', message: `I couldn’t find a summary for “${q}”.` }
     const image = /^https:\/\/[\w.-]+\.wikimedia\.org\//.test(j.thumbnail?.source ?? '') ? j.thumbnail!.source : undefined
     return { ok: true, title, text: j.extract.slice(0, 700), url: j.content_urls?.desktop?.page ?? `https://en.wikipedia.org/wiki/${encodeURIComponent(title)}`, source: 'Wikipedia', image, description: j.description }

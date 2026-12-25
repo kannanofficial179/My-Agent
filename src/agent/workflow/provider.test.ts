@@ -21,7 +21,7 @@ const ask = (f: unknown, o = {}) => chat('s', 'u', f as typeof fetch, { backoffM
 
 describe('provider failures are told apart', () => {
   it('a working provider', async () => {
-    expect(await ask(answer(200, { choices: [{ message: { content: 'OK' } }] }))).toEqual({ text: 'OK' })
+    expect(await ask(answer(200, { choices: [{ message: { content: 'OK' } }] }))).toEqual({ text: 'OK', model: useApp.getState().settings.agentOnlineModel, usage: undefined })
   })
   it.each([
     [401, {}, 'INVALID_API_KEY'], [403, {}, 'FORBIDDEN'], [404, {}, 'INVALID_PROVIDER_URL'], [404, { error: { code: 'model_not_found' } }, 'INVALID_MODEL'],
@@ -37,7 +37,7 @@ describe('provider failures are told apart', () => {
   it('a passing network fault recovers on retry', async () => {
     let n = 0
     const f = vi.fn(async () => { if (!n++) throw new TypeError('Failed to fetch'); return new Response(JSON.stringify({ choices: [{ message: { content: 'OK' } }] })) })
-    expect(await ask(f)).toEqual({ text: 'OK' })
+    expect(await ask(f)).toEqual({ text: 'OK', model: useApp.getState().settings.agentOnlineModel, usage: undefined })
   })
   it('CORS or an extension: the server answers an empty probe that carries no key', async () => {
     const f = vi.fn(async (_u: string, init: RequestInit) => { if (init.mode !== 'no-cors') throw new TypeError('Failed to fetch'); return new Response() })
