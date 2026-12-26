@@ -38,6 +38,7 @@ import { redact } from './mailText'
 import { parseApp, runApp } from './appControl'
 import { parseIntegration } from './integrationFlow'
 import { imageFlow } from '@/imageStudio/flow'
+import { aboutElsewhere, visualFlow } from '@/visual/flow'
 import { parseNeuro } from '@/games/neuroquest/chat'
 import { parseBudget, parseExpenseReply } from '@/budgets/chat'
 import { clearPendingExpense, getPendingExpense } from './actions/budgets'
@@ -52,6 +53,7 @@ import { parseStreaming } from '@/streaming/commands'
 import { T, replyLang } from './i18n'
 import { chatFlow } from './chatFlow'
 import { docFlow } from '@/files/flow'
+import { parseCloud } from './cloudFlow'
 import { patchDocs } from '@/files/work'
 import { keywords } from '@/files/facts'
 import { talkFlow } from './talk/flow'
@@ -372,13 +374,14 @@ async function understand(textIn: string, opts: HandleOptions): Promise<Reply> {
     // "seri add pannu", "do it", "add them" agree to what was just offered
     if (rec.intent === 'yes' || /^(?:(?:yes|ok|okay|sure|seri|sari|aama|haan)[, ]*)?(?:(?:add|do) (?:it|them|that)|(?:add )?pannu(?:nga)?)[.!]?$|^(?:seri|sari|aama)[.!]?$/i.test(text)) {
       await patchContext({ offer: undefined })
-      if (o.action === 'enableWebSearch') { await useApp.getState().patchSettings({ agentWebSearch: true }); return doSearch((o.params as { query: string }).query) }
+      if (o.action === 'enableWebSearch') { await useApp.getState().patchSettings({ agentWebSearch: true }); const w = o.params as { query: string; visual?: string }; return (w.visual ? await visualFlow(w.visual, await loadContext()) : null) ?? doSearch(w.query) }
       return exec(o.action, o.params, { source })
     }
     await patchContext({ offer: undefined })
     if (rec.intent === 'no' && o.otherwise) return exec(o.otherwise.action, o.otherwise.params, { source })
     if (rec.intent === 'no') return say(o.action === 'enableWebSearch' ? 'No problem — I will stay offline.' : 'Okay — I did not do that.')
   }
+  { const c = !ctx.frame && !ctx.pickSong ? parseCloud(text, opts.files) : null; if (c) return exec(c.action, c.params, { source }) }
   // files sent with this message always decide what it is about
   if (opts.files?.length) { const r = await docFlow(text, ctx, (a, p) => exec(a, p, { source }), opts.files); if (r) return r }
   // Action Commands: the person's own trigger phrases for any action; the rest of the sentence is its details
@@ -386,6 +389,8 @@ async function understand(textIn: string, opts: HandleOptions): Promise<Reply> {
     const c = await commandFlow(text, now, source, { exec: (a, p, o) => exec(a, p, o), say: (t) => handleMessage(t, { ...opts, noCommands: true }) })
     if (c) return c
   }
+  // things a picture explains better than words: how-to steps, diagrams, comparisons, what something looks like
+  if (!opts.files?.length && !opts.single && !ctx.frame && !ctx.pickSong && !ctx.pageAsk && !ctx.guidanceAsk && !ctx.docs?.need && !ctx.docs?.choose) { const v = await visualFlow(text, await loadContext()); if (v) return v; if (aboutElsewhere(text)) return (await tryLlm(text, now, source, 'The question is about another program or device, not about Hobbay.')) ?? doSearch(text) }
   // messages that lean on what was said: "is it free?", "explain the second one", "make it simpler"
   if (!opts.files?.length && !opts.single && !ctx.frame && !ctx.pickSong && !ctx.pageAsk && !ctx.guidanceAsk && !ctx.docs?.need && !ctx.docs?.choose) {
     const r = await talkFlow(text, await loadContext(), { llm: (t, hint) => tryLlm(t, now, source, hint), search: doSearch, messages: conversationMessages, again: (t, files) => understand(t, { ...opts, files }), command: (t) => !!parseApp(t) || !['unknown', 'explain', 'web_search', 'smalltalk'].includes(recognize(t, now, {}).intent) })

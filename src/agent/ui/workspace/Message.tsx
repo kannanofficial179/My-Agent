@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from 'react'
+import { lazy, memo, Suspense, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Check, ChevronRight, Clock3, Paperclip, Pencil, RotateCcw, ThumbsDown, ThumbsUp } from 'lucide-react'
 import { cx } from '@/components/ui'
@@ -55,6 +55,7 @@ function Did({ m }: { m: UiMessage }) {
   )
 }
 
+const VisualCard = lazy(() => import('@/visual/ui/VisualCard'))
 export const Message = memo(function Message({ m, last, wide, unanswered, onAnswer }: { m: UiMessage; last: boolean; wide?: boolean; /** Sent, but the app was closed before it was answered. */ unanswered?: boolean; onAnswer: (t: string) => void }) {
   const mine = m.role === 'user'; const chat = useChat.getState(); const box = useRef<HTMLDivElement>(null)
   // the card under a looked-up answer already links to the article, so the raw address is left out of the bubble
@@ -71,7 +72,7 @@ export const Message = memo(function Message({ m, last, wide, unanswered, onAnsw
       {!mine && m.files?.map((id) => <MadeCard key={id} id={id} />)}
       {!mine && <Sources m={m} />}
       {m.recalled?.length ? <div className="flex flex-wrap gap-1.5" data-testid="recalled">{[...new Map(m.recalled.map((r) => [r.conversationId, r])).values()].map((r) => <button key={r.conversationId} type="button" title={r.why} onClick={() => void chat.openConversation(r.conversationId)} className="inline-flex items-center gap-1 rounded-full border border-line bg-surface-1 px-2.5 py-1 text-[12px] text-muted hover:text-ink">Earlier chat: {r.title}<ChevronRight size={12} /></button>)}</div> : null}
-      {m.cards?.map((c, i) => (c.auditId ? <AuditCard key={i} id={c.auditId} /> : c.kind === 'imagejob' && c.link?.startsWith('job:') ? <ImageJobCard key={i} jobId={c.link.slice(4)} /> : c.kind === 'web' && c.link && /^https:/.test(c.link) ? <WebCard key={i} c={c} /> :
+      {m.cards?.map((c, i) => (c.visual ? <Suspense key={i} fallback={<div className="h-40 w-full max-w-[640px] animate-pulse rounded-2xl bg-surface-2 motion-reduce:animate-none" />}><VisualCard v={c.visual} live={last} /></Suspense> : c.auditId ? <AuditCard key={i} id={c.auditId} /> : c.kind === 'imagejob' && c.link?.startsWith('job:') ? <ImageJobCard key={i} jobId={c.link.slice(4)} /> : c.kind === 'web' && c.link && /^https:/.test(c.link) ? <WebCard key={i} c={c} /> :
         <div key={i} className={cx('w-full max-w-[88%] rounded-2xl border p-3', c.tone === 'warn' ? 'border-[#c4808f]/40 bg-[#c4808f]/8' : 'border-line bg-surface-1')}>
           <div className="flex items-center gap-2 text-[13px] font-semibold"><span aria-hidden>{ICON[c.kind] ?? '•'}</span><span className="truncate">{c.title}</span>{c.tone === 'ok' && <Check size={13} className="ml-auto text-[#4f8a6a]" />}</div>
           {c.lines?.length ? <ul className="mt-1.5 space-y-0.5 text-[12.5px] text-muted">{c.lines.slice(0, 6).map((l, j) => <li key={j} className="truncate">{l}</li>)}</ul> : null}

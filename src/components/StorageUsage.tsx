@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Loader } from '@/components/Loader'
 import { HardDrive, RefreshCw, Sparkles } from 'lucide-react'
-import { Button, cx } from '@/components/ui'
+import { Button } from '@/components/ui'
 import { breakdown, bytes, storageUsage, type Usage } from '@/lib/storageUsage'
 import { postersSaved, savePosters } from '@/music/posters'
 import { useApp } from '@/store/app'
@@ -71,7 +72,7 @@ export function StorageUsage() {
           </ul>
         </div>}
         {covers && <p role="status" className="py-3 text-[12.5px] text-muted">{!covers.total ? 'No playlist has a poster yet. Posters are found when Music opens with Web Fetch on.' : `${covers.saved} of ${covers.total} poster pictures are saved on this device${covers.saving ? ' · saving the rest…' : covers.saved < covers.total ? '. The rest couldn’t be downloaded just now.' : '.'}`}</p>}
-        <Actions><Button className="set-btn" disabled={measuring} aria-busy={measuring} icon={<RefreshCw size={15} className={cx(measuring && 'animate-spin motion-reduce:animate-none')} />} onClick={() => void load()}>{measuring ? 'Measuring…' : 'Measure again'}</Button></Actions>
+        <Actions><Button className="set-btn" disabled={measuring} aria-busy={measuring} icon={measuring ? <Loader size={16} /> : <RefreshCw size={15} />} onClick={() => void load()}>{measuring ? 'Measuring…' : 'Measure again'}</Button></Actions>
       </Section>
 
       <Section title="Free up space" icon={Sparkles} description="Only removes things the app can download again. Your notes, music, games and settings are never touched here.">

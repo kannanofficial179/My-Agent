@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Cloud, CloudOff, Download, LogIn, LogOut, RefreshCw, UserRound } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
 import { pullFromCloud, pushToCloud, useCloud } from '@/lib/cloud'
-import { firebaseConfigured, missingFirebaseConfig } from '@/lib/firebase'
+import { firebaseConfigured } from '@/lib/firebase'
 import { useMusicSync } from '@/music/sync'
 import { useNetwork } from '@/lib/network'
 import { useApp } from '@/store/app'
@@ -26,7 +26,7 @@ export function AccountCard() {
   }
 
   if (!firebaseConfigured) return (
-    <Section title="Account & cloud sync" icon={CloudOff} footer={`This copy was built without account sync (missing ${missingFirebaseConfig.join(', ')}).`}>
+    <Section title="Account & cloud sync" icon={CloudOff} footer="This copy of Hobbay works without an account.">
       <Row label="Cloud sync" desc="Your data stays on this device."><Status>Not available</Status></Row>
     </Section>
   )

@@ -52,7 +52,7 @@ const ROUTES: [RegExp, string, string, string][] = [
   [/^\/$/, 'home', 'home', 'Home'], [/^\/notes$/, 'notes', 'notes', 'Notes'], [/^\/tasks$/, 'tasks', 'tasks', 'Tasks'], [/^\/calendar$/, 'calendar', 'calendar', 'Calendar'],
   [/^\/progress$/, 'progress', 'progress', 'Progress'], [/^\/music\/add$/, 'music', 'music-add', 'Add music'], [/^\/music$/, 'music', 'music', 'Music'],
   [/^\/streaming\/playlist\//, 'streaming', 'video-playlist', 'Video playlist'], [/^\/streaming$/, 'streaming', 'streaming', 'Streaming'],
-  [/^\/settings$/, 'settings', 'settings', 'Settings'], [/^\/workflows$/, 'automations', 'workflows', 'Automations'],
+  [/^\/cloud$/, 'cloud', 'cloud', 'Cloud'], [/^\/settings$/, 'settings', 'settings', 'Settings'], [/^\/workflows$/, 'automations', 'workflows', 'Automations'],
   [/^\/(play|versus|puzzles|openings|learn|coach|games|analysis|brain|training|g|leaderboard|achievements)(\/|$)/, 'games', 'games', 'Games'],
 ]
 const ACTIONS_FOR: Record<EntityType, string[]> = {

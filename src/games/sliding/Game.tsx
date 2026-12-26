@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Lightbulb, RefreshCw } from 'lucide-react'
-import { Button, Spinner, cx } from '@/components/ui'
+import { Button, PageLoader, cx } from '@/components/ui'
 import { ConfirmModal, GameFrame, LevelPicker, ResultModal, StatRow, TimerChip } from '../shared/ui'
 import { gameSfx, useGamePrefs, useLoadedSave, usePersist, useStopwatch } from '../shared/hooks'
 import { finishRun, fmtTime } from '../shared/finish'
@@ -14,7 +14,7 @@ const fresh = (n: 3 | 4 | 5): State => ({ n, tiles: shuffled(n, SHUFFLE[n], mulb
 
 export default function Sliding() {
   const { loading, saved } = useLoadedSave<State>('sliding')
-  if (loading) return <Spinner label="Loading…" />
+  if (loading) return <PageLoader label="Loading…" />
   return <Puzzle saved={saved} />
 }
 

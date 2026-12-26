@@ -1,5 +1,6 @@
 import { motion } from 'framer-motion'
-import { Crown, Loader2, WifiOff } from 'lucide-react'
+import { Loader } from '@/components/Loader'
+import { Crown, WifiOff } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
 
 const GoogleG = () => (
@@ -22,7 +23,7 @@ export default function Login() {
         <h1 className="text-[26px] font-semibold tracking-tight">Hobbay</h1>
         <p className="mt-2 text-[14px] leading-relaxed text-muted">Sign in to keep your games, notes, tasks and music safe in the cloud and pick up on any device.</p>
         <button onClick={() => void signIn()} disabled={busy || offline} className="mt-6 flex w-full items-center justify-center gap-3 rounded-2xl border border-line bg-surface-1 px-4 py-3 text-[15px] font-medium shadow-sm transition hover:bg-surface-2 active:scale-[0.99] disabled:opacity-60">
-          {busy ? <Loader2 size={18} className="animate-spin" /> : <GoogleG />}{busy ? 'Opening Google…' : 'Continue with Google'}
+          {busy ? <Loader size={18} /> : <GoogleG />}{busy ? 'Opening Google…' : 'Continue with Google'}
         </button>
         {offline && <p role="status" className="mt-3 flex items-center justify-center gap-1.5 text-[12.5px] text-muted"><WifiOff size={13} />You’re offline — connect to the internet to sign in.</p>}
         {error && <p role="alert" className="mt-3 text-[13px] text-[#b4506a]">{error}</p>}

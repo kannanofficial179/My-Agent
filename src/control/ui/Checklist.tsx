@@ -1,4 +1,5 @@
-import { AlertTriangle, Check, Circle, Loader2, MinusCircle } from 'lucide-react'
+import { AlertTriangle, Check, Circle, MinusCircle } from 'lucide-react'
+import { Loader } from '@/components/Loader'
 import { useEffect, useRef } from 'react'
 import { itemPct, planPct, stepPct } from '../progress'
 import { useControl } from '../store'
@@ -7,7 +8,7 @@ import type { PlanStep, StepStatus } from '../types'
 
 const Mark = ({ s }: { s: StepStatus | 'active' | 'done' | 'failed' }) =>
   s === 'done' ? <Check size={15} className="text-emerald-500" /> : s === 'failed' ? <AlertTriangle size={15} className="text-red-500" /> :
-  s === 'running' || s === 'verifying' || s === 'active' ? <Loader2 size={15} className="text-cyan-500 motion-safe:animate-spin" /> :
+  s === 'running' || s === 'verifying' || s === 'active' ? <Loader size={15} /> :
   s === 'skipped' || s === 'cancelled' ? <MinusCircle size={15} className="text-muted" /> : <Circle size={15} className="text-muted/60" />
 
 /** What Bobo is doing, as a live checklist: each step and the small actions inside it are ticked as they really happen. */

@@ -1,7 +1,8 @@
 /** Hobbay's browser. Websites that allow it run here in a frame; for the rest there is a reading view and an honest way out. */
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Loader } from '@/components/Loader'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, BookOpen, Bookmark, Bot, Clock, ExternalLink, GitCompare, Globe, House, ListChecks, Loader2, MoreHorizontal, Pause, Play, Plus, RotateCw, Settings2, Sparkles, Star, X, type LucideIcon, Scaling } from 'lucide-react'
+import { ArrowLeft, ArrowRight, BookOpen, Bookmark, Bot, Clock, ExternalLink, GitCompare, Globe, House, ListChecks, MoreHorizontal, Pause, Play, Plus, RotateCw, Settings2, Sparkles, Star, X, type LucideIcon, Scaling } from 'lucide-react'
 import { browserShown, pauseLearning, useLearning } from '@/adaptive/store'
 import { useChat } from '@/agent/ui/chatStore'
 import { Button, Modal, cx } from '@/components/ui'
@@ -13,6 +14,8 @@ import { previewFault } from '@/browser/preview'
 import { EmergencyButton } from '@/browser/ui/EmergencyButton'
 import { Blocked, Busy, Center, FormHelper, OutsideButton, Reading, Results, SavedPanel, StartPage, type PanelId } from '@/browser/ui/parts'
 import { hostOf } from '@/browser/url'
+import { useLive } from '@/browser/live/client'
+import { AgentPanel, Downloads, LiveButton, LiveLost, ResultsPanel, ViewSwitch, useLiveStart, type Layout } from '@/browser/live/Workspace'
 
 const icon = 'grid size-10 shrink-0 place-items-center rounded-full text-ink transition hover:bg-surface-2 disabled:opacity-35 disabled:hover:bg-transparent'
 const LOADING = ['checking', 'loading', 'slow']
@@ -48,7 +51,7 @@ function Tabs({ tabs, active }: { tabs: Tab[]; active: string }) {
     <div className="hidden items-center gap-1 overflow-x-auto sm:flex" role="tablist" aria-label="Tabs">
       {tabs.map((t) => { const e = entryOf(t), on = t.id === active; return (
         <div key={t.id} className={cx('group flex h-9 min-w-0 max-w-[210px] flex-[1_1_120px] items-center rounded-full pl-3.5 pr-1 text-[13px] transition', on ? 'bg-surface-2 font-medium' : 'text-muted hover:bg-surface-2/60')}>
-          <button role="tab" aria-selected={on} className="flex h-full min-w-0 flex-1 items-center gap-2 text-left" onClick={() => switchTab(t.id)} onAuxClick={(ev) => { if (ev.button === 1) closeTab(t.id) }}>{['checking', 'loading'].includes(t.state) && <Loader2 size={13} className="shrink-0 animate-spin motion-reduce:animate-none" aria-hidden />}<span className="truncate">{e.title}</span></button>
+          <button role="tab" aria-selected={on} className="flex h-full min-w-0 flex-1 items-center gap-2 text-left" onClick={() => switchTab(t.id)} onAuxClick={(ev) => { if (ev.button === 1) closeTab(t.id) }}>{['checking', 'loading'].includes(t.state) && <Loader size={13} />}<span className="truncate">{e.title}</span></button>
           <button className="grid size-7 shrink-0 place-items-center rounded-full hover:bg-surface-3" aria-label={`Close ${e.title}`} onClick={() => closeTab(t.id)}><X size={13} /></button>
         </div>) })}
       <button className={cx(icon, '!size-9')} aria-label="New tab" onClick={() => newTab()}><Plus size={17} /></button>
@@ -66,6 +69,7 @@ function PreviewNotice() {
 export default function BrowserPage() {
   const { loaded, tabs, active, alive, prefs, note } = useBrowser(), safety = useSafety(), session = useLearning((s) => (s.session?.source === 'browser' ? s.session : null)), nav = useNavigate()
   const [params, setParams] = useSearchParams(), [panel, setPanel] = useState<PanelId | null>(null), [sheet, setSheet] = useState(false)
+  const live = useLive((s) => s.state), [layout, setLayout] = useState<Layout>('page'); useLiveStart(setLayout)
   const engine = provider(), Surface = useMemo(() => lazy(engine.surface), [engine])
   useEffect(() => { let on = true; void Promise.all([loadBrowser(), loadSafety()]).then(() => { if (!on) return; wake(); void browserShown(true) }); return () => { on = false; rest(); void browserShown(false) } }, [])
   useEffect(() => { if (loaded) wake() }, [loaded, active])
@@ -83,6 +87,7 @@ export default function BrowserPage() {
         <button className={cx(icon, 'max-sm:hidden')} aria-label="Forward" disabled={!can.forward} onClick={() => step(1)}><ArrowRight size={19} /></button>
         <button className={cx(icon, 'max-sm:hidden')} aria-label="Home" onClick={home}><House size={18} /></button>
         <Address tab={tab} />
+        <LiveButton />
         {session && <button className={icon} data-testid="browser-learning" aria-label={session.status === 'paused' ? 'Learning is paused. Resume' : 'Bobo is learning from your browsing. Pause'} title={session.status === 'paused' ? 'Learning is paused' : 'Learning from your browsing'} onClick={() => void pauseLearning(session.status !== 'paused')}>{session.status === 'paused' ? <Play size={16} /> : <Sparkles size={17} className="text-accent" />}</button>}
         <Menu label="Bobo" trigger={<Bot size={19} />}>{(close) => { const off = safety.bobo !== 'ready' || safety.analysisPaused || e.kind === 'home', say = (t: string) => () => { close(); ask(t) }; return <>
           <Item icon={Globe} disabled={off || !page} hint="Page by page, while you watch" onClick={say('Analyse the full website')}>Analyse the whole site</Item><Item icon={ListChecks} disabled={off} onClick={say('Summarize this page')}>Summarize</Item><Item icon={Sparkles} disabled={off} onClick={say('Find the key information on this page')}>Key points</Item><Item icon={BookOpen} disabled={off} onClick={say('Explain this page')}>Explain</Item><Item icon={GitCompare} disabled={off || e.kind !== 'search' && tabs.filter((t) => entryOf(t).kind === 'page').length < 2} onClick={say('Compare the open tabs')}>{e.kind === 'search' ? 'Compare the top results' : 'Compare open tabs'}</Item><Item icon={Bot} onClick={() => { close(); useChat.getState().setView('panel') }}>Ask something else</Item>
@@ -95,7 +100,10 @@ export default function BrowserPage() {
           <Item icon={Bookmark} onClick={then(() => setPanel('bookmarks'))}>Bookmarks</Item><Item icon={Clock} onClick={then(() => setPanel('history'))}>History</Item><Item icon={BookOpen} onClick={then(() => setPanel('reading'))}>Reading list</Item><Line /><Item icon={Settings2} onClick={then(() => nav('/settings?s=browser'))}>Browser settings</Item>
         </> }}</Menu>
       </div>
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[22px] border border-line bg-surface">
+      {(live === 'on' || live === 'lost') && <ViewSwitch value={layout} onChange={setLayout} />}
+      <div className="flex min-h-0 flex-1 gap-2 max-md:flex-col">
+      <div className={cx('flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[22px] border border-line bg-surface', layout === 'results' && 'hidden')}>
+        <LiveLost /><Downloads />
         {safety.bobo !== 'ready' && bar(safety.bobo === 'stopped' ? 'Bobo is stopped. Your pages are untouched.' : 'Bobo can’t use the browser. It still works for you.', <Button size="sm" onClick={resumeBobo}>{safety.bobo === 'stopped' ? 'Resume Bobo' : 'Allow Bobo'}</Button>, 'browser-stopped')}
         {frame && <PreviewNotice />}
         {note && bar(note, <Button size="sm" variant="ghost" onClick={() => useBrowser.setState({ note: null })}>Dismiss</Button>)}
@@ -103,13 +111,15 @@ export default function BrowserPage() {
         {frame && tab.state === 'slow' && bar(`${hostOf(e.url)} is taking a long time.`, <span className="flex gap-2"><Button size="sm" onClick={() => setView('read')}>Reading view</Button><Button size="sm" onClick={() => openOutside(e.url)}>System browser</Button></span>)}
         {frame && tab.state === 'ready' && tab.frame === 'unknown' && !tab.moved && bar('If this stays blank, the site doesn’t allow being shown here.', <Button size="sm" onClick={() => openOutside(e.url)}>System browser</Button>)}
         <div className="relative min-h-0 flex-1">
-          <Suspense fallback={<Busy what="Opening" />}>{framed.map((t) => <Surface key={`${t.id}:${t.load}`} tab={t} url={entryOf(t).url} hidden={t.id !== active} prefs={prefs} onLoad={() => frameLoaded(t.id)} />)}</Suspense>
+          <Suspense fallback={<Busy what="Opening" />}>{(engine.live ? framed.filter((t) => t.id === active) : framed).map((t) => <Surface key={engine.live ? t.id : `${t.id}:${t.load}`} tab={t} url={entryOf(t).url} hidden={t.id !== active} prefs={prefs} onLoad={() => frameLoaded(t.id)} />)}</Suspense>
           {e.kind === 'home' ? <StartPage key={tab.id} /> : e.kind === 'search' ? <Results tab={tab} /> : tab.view === 'read' ? <Reading tab={tab} /> : tab.state === 'blocked' ? <Blocked tab={tab} />
             : tab.state === 'error' ? <Center role="alert"><p>{tab.message}</p><div className="flex flex-wrap justify-center gap-2"><Button onClick={reload}>Try again</Button><OutsideButton url={e.url} /></div></Center>
               : tab.state === 'stopped' ? <Center><p>Loading was stopped.</p><Button onClick={reload}>Load again</Button></Center> : tab.state === 'checking' || tab.state === 'idle' ? <Busy what={`Checking ${hostOf(e.url)}`} /> : null}
           {frame && tab.state === 'loading' && <div className="absolute inset-x-0 top-0 h-0.5 overflow-hidden bg-accent/15" role="progressbar" aria-label="Loading"><span className="block h-full w-1/3 animate-pulse bg-accent" /></div>}
         </div>
         <FormHelper />
+      </div>
+      {layout === 'both' && <AgentPanel onResults={() => setLayout('results')} />}{layout === 'results' && <ResultsPanel onOpen={() => setLayout('page')} />}
       </div>
       <SavedPanel id={panel} onClose={() => setPanel(null)} />
       <Modal open={sheet} onClose={() => setSheet(false)} title="Tabs">

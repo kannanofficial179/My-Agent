@@ -82,9 +82,9 @@ it('when the app has turned the player sideways, left and right follow the pictu
   expect(useVideo.getState().position).toBe(50)
 })
 
-it('shows a spinner instead of the pause symbol while the video is buffering', () => {
+it('shows the loading sign instead of the pause symbol while the video is buffering', () => {
   useVideo.setState({ status: 'buffering', position: 5, duration: 130 })
   const { container } = render(<ScreenControls more={false} hasPrevious={false} onFull={() => {}} />)
-  expect(container.querySelector('.buffer-spin')).toBeTruthy()
+  expect(container.querySelector('.loader')).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Pause video' })).toBeTruthy()
 })

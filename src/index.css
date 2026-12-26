@@ -130,10 +130,6 @@ h1, h2, h3, .font-display { letter-spacing: -0.022em; }
 .reduce-motion *, .reduce-motion *::before, .reduce-motion *::after { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; } }
 .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
-@keyframes pulse-dot { 0%,100% { opacity: .25 } 50% { opacity: .9 } }
-.thinking-dot { animation: pulse-dot 1.2s ease-in-out infinite; }
-.thinking-dot:nth-child(2) { animation-delay: .15s }
-.thinking-dot:nth-child(3) { animation-delay: .3s }
 
 /* Keep the board (plus player bars/controls) inside the viewport height on large screens. */
 @media (min-width: 1024px) {
@@ -385,8 +381,14 @@ input:disabled + .set-switch { opacity: .5; }
   .send-swap { animation: none; }
 }
 
-/* The buffering spinner on the video controls must turn even when animations are reduced: it is the only sign the video is working. */
-.buffer-spin { animation: spin .9s linear infinite !important; animation-duration: .9s !important; }
+/* The loading sign (components/Loader.tsx). It keeps moving when animations are reduced: standing still, it would read as frozen.
+   The canvas is larger than the box so the light around the shape has room; the drops are only seen when the canvas can't be drawn. */
+.loader { position: relative; display: inline-block; flex-shrink: 0; pointer-events: none; }
+.loader canvas { position: absolute; left: -95%; top: -95%; width: 290%; height: 290%; max-width: none; }
+.loader i { position: absolute; left: 24%; top: 24%; width: 52%; height: 52%; border-radius: 9999px; background: radial-gradient(circle at 35% 30%, #a9d2ff, #3b9cff 45%, #1f6fd0); box-shadow: 0 0 .35em rgb(59 156 255 / .55); animation: loader-drop 1.3s ease-in-out infinite !important; animation-duration: 1.3s !important; }
+.loader i + i { animation-name: loader-drop-2 !important; }
+@keyframes loader-drop { 0%, 100% { transform: translate(-30%, -42%) } 50% { transform: translate(-6%, -4%) scale(1.1) } }
+@keyframes loader-drop-2 { 0%, 100% { transform: translate(30%, 42%) } 50% { transform: translate(6%, 4%) scale(1.1) } }
 
 /* Image creation card: a soft peach-and-gold shimmer while the picture is being made. Runs even under Reduce motion (it is the only sign of activity). */
 .img-shimmer { background: linear-gradient(110deg, #f7e3cf 8%, #fdf1e3 28%, #f3d3b3 48%, #f7e3cf 68%); background-size: 220% 100%; animation: img-shimmer 1.6s ease-in-out infinite !important; border: 1px solid rgba(228, 138, 74, .18); }
@@ -412,3 +414,11 @@ input:disabled + .set-switch { opacity: .5; }
 
 /* the preview of a made file shows the colour it was made in */
 .made-colour th { background: var(--made-tint); color: #202124; }
+
+/* a guide's words beside its picture when the message is wide enough, above it when not */
+@container (min-width: 560px) { .visual-step { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); align-items: start; } }
+
+/* Cloud */
+.cloud-skeleton { background: linear-gradient(100deg, var(--surface-2) 35%, var(--surface-3) 50%, var(--surface-2) 65%) 0 0 / 220% 100%; animation: cloud-sheen 1.5s linear infinite; }
+@keyframes cloud-sheen { from { background-position: 120% 0 } to { background-position: -100% 0 } }
+.cloud-tile { content-visibility: auto; contain-intrinsic-size: auto 180px; }

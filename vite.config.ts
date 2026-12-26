@@ -27,6 +27,24 @@ const versionFile = (): Plugin => ({
   generateBundle() { this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify(build) }) },
 })
 
+/** While developing, “Turn on live browser” starts it here, for this computer and this page only. Never part of the built app. */
+const liveBrowser = (): Plugin => {
+  let on: Promise<{ port: number; issue(origin: string): string; close(): Promise<void> }> | null = null
+  return {
+    name: 'live-browser', apply: 'serve',
+    configureServer(server) {
+      server.httpServer?.once('close', () => { void on?.then((c) => c.close()).catch(() => undefined) })
+      server.middlewares.use('/__hobbay/live', (req, res) => {
+        const origin = String(req.headers.origin ?? ''), local = /^(?:::1|127\.0\.0\.1|::ffff:127\.0\.0\.1)$/.test(req.socket.remoteAddress ?? '')
+        const send = (status: number, body: object) => { res.statusCode = status; res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(body)) }
+        if (req.method !== 'POST' || !local || req.headers['sec-fetch-site'] !== 'same-origin' || !/^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\]):\d+$/.test(origin)) return send(403, { error: 'Not allowed.' })
+        on ??= import(pathToFileURL(path.resolve(import.meta.dirname, 'companion/server.mjs')).href).then((m: { startCompanion(): Promise<{ port: number; issue(origin: string): string; close(): Promise<void> }> }) => m.startCompanion())
+        on.then((c) => send(200, { port: c.port, token: c.issue(origin) })).catch((e: { code?: string }) => { on = null; send(e.code === 'EADDRINUSE' ? 409 : 500, { error: 'It could not be started here.' }) })
+      })
+    },
+  }
+}
+
 /** `vite dev` has no server functions: run the ones in /api here, with their keys from .env (never part of the app's code). */
 const devApi = (): Plugin => ({
   name: 'dev-api',
@@ -75,6 +93,7 @@ export default defineConfig({
     react(),
     tailwindcss(),
     devApi(),
+    liveBrowser(),
     crawlerPolicy(),
     versionFile(),
     VitePWA({

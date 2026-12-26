@@ -94,6 +94,9 @@ const NO_THANKS: [RegExp, string][] = [
   [/\bplay (any |the )?(music|songs?)$/, 'Okay, no music.'],
 ]
 
+/** “How do I …” about Hobbay itself, which is answered here. */
+export const ownHowTo = (t: string) => HOW.some(([re]) => re.test(t.toLowerCase()))
+
 export async function chatFlow(raw: string, now: Date, ctx: AgentContext, d: Deps): Promise<Reply | null> {
   const t = raw.toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim().replace(/^whats\b/, "what's")
   if (/^[?!. ]+$/.test(t)) return say('I’m listening. What would you like to ask?', ['What can you do?'])

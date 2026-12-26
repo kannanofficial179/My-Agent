@@ -21,7 +21,7 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 
 const OTHERS = [
   ['React', 'MIT'], ['Framer Motion', 'MIT'], ['Zustand', 'MIT'], ['Zod', 'MIT'], ['Workbox', 'MIT'], ['idb', 'ISC'], ['Lucide icons', 'ISC'],
-  ['Firebase SDK', 'Apache-2.0'], ['Vosk browser and its speech model', 'Apache-2.0'],
+  ['Google cloud library', 'Apache-2.0'], ['Vosk browser and its speech model', 'Apache-2.0'],
 ] as const
 
 function Fact({ icon, name, value }: { icon: ReactNode; name: string; value: string }) {

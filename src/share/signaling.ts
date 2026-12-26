@@ -36,11 +36,11 @@ export function recordGuess(wrong: boolean, now = Date.now()) {
 async function fs() {
   const m = await import('firebase/firestore'); const a = await import('firebase/auth')
   const app = getFirebaseApp(); const auth = a.getAuth(app)
-  if (!auth.currentUser) { try { await a.signInAnonymously(auth) } catch (e) { throw new SignalError((e as { code?: string })?.code === 'auth/operation-not-allowed' ? 'Anonymous sign-in is switched off in Firebase (Authentication → Sign-in method → Anonymous). Use the QR code, or sign in with Google.' : 'Couldn’t reach the introduction service.') } }
+  if (!auth.currentUser) { try { await a.signInAnonymously(auth) } catch (e) { throw new SignalError((e as { code?: string })?.code === 'auth/operation-not-allowed' ? 'Short codes need you to be signed in. Use the QR code, or sign in with Google.' : 'Couldn’t reach the introduction service.') } }
   return { ...m, db: m.getFirestore(app), uid: auth.currentUser!.uid }
 }
 export class SignalError extends Error {}
-const explain = (e: unknown) => { const c = (e as { code?: string })?.code; return e instanceof SignalError ? e : new SignalError(c === 'permission-denied' ? 'The introduction service refused this. Its rules (firestore.rules → shareRooms) may not be published yet.' : c === 'unavailable' ? 'Can’t reach the introduction service.' : 'The short code service failed.') }
+const explain = (e: unknown) => { const c = (e as { code?: string })?.code; return e instanceof SignalError ? e : new SignalError(c === 'permission-denied' ? 'Short codes aren’t available right now. Use the QR code instead.' : c === 'unavailable' ? 'Can’t reach the introduction service.' : 'The short code service failed.') }
 
 /** The waiting device registers its invitation under a fresh code. */
 export async function openRoom(packedOffer: string, ttlMs: number): Promise<{ code: string; close: () => Promise<void>; onAnswer: (cb: (packed: string) => void) => () => void }> {

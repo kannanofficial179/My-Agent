@@ -102,7 +102,7 @@ export function ControlOverlay() {
           </div>
           {confirm && (
             <div className="glass glass-strong pointer-events-auto w-full max-w-[560px] rounded-2xl p-3.5 text-[13px] shadow-lg" role="alertdialog" aria-label="Confirm" data-testid="control-confirm">
-              <p className="mb-3 font-medium">{confirm.text}</p>
+              <p className="mb-3 max-h-[42dvh] overflow-auto whitespace-pre-line font-medium [overflow-wrap:anywhere]">{confirm.text}</p>
               <div className="flex justify-end gap-2"><button onClick={() => answerConfirm(false)} className="h-9 rounded-full bg-surface-2 px-4 font-medium hover:bg-surface-3">Cancel</button><button onClick={() => answerConfirm(true)} className="h-9 rounded-full bg-red-600 px-4 font-semibold text-white hover:bg-red-500" data-testid="control-confirm-yes">Yes, go ahead</button></div>
             </div>
           )}

@@ -27,7 +27,7 @@ export async function saveKeyToGoogle(name: KeyName): Promise<{ ok: boolean; mes
     return { ok: true, message: value ? 'Saved to your Google account.' : 'Removed from your Google account.' }
   } catch (e) {
     const denied = (e as { code?: string }).code === 'permission-denied'
-    return { ok: false, message: denied ? 'Google refused: publish the rules from firestore.rules in your Firebase console.' : `Saved on this device, but not to Google: ${e instanceof Error ? e.message : 'unknown error'}` }
+    return { ok: false, message: denied ? 'Saved on this device. Your account isn’t allowed to save it to the cloud yet.' : `Saved on this device, but not to Google: ${e instanceof Error ? e.message : 'unknown error'}` }
   }
 }
 

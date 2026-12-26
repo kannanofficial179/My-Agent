@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Eraser, Lightbulb, Pencil, Redo2, Undo2, RefreshCw, Flag, Eye } from 'lucide-react'
-import { Button, Card, Spinner, cx } from '@/components/ui'
+import { Button, Card, PageLoader, cx } from '@/components/ui'
 import { ConfirmModal, GameFrame, LevelPicker, ResultModal, TimerChip } from '../shared/ui'
 import { gameSfx, useGamePrefs, useLoadedSave, usePersist, useStopwatch } from '../shared/hooks'
 import { finishRun, fmtTime } from '../shared/finish'
@@ -26,7 +26,7 @@ export default function Sudoku({ daily }: { daily?: boolean }) {
   const date = daily ? dayKey() : undefined
   const saveKey = daily ? `sudoku:daily:${date}` : 'sudoku'
   const { loading, saved } = useLoadedSave<State>(saveKey)
-  if (loading) return <Spinner label="Loading…" />
+  if (loading) return <PageLoader label="Loading…" />
   return <Board saveKey={saveKey} saved={saved} date={date} />
 }
 

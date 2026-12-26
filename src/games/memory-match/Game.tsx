@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { RefreshCw, Star, Heart, Moon, Sun, Cloud, Leaf, Flame, Gem, Anchor, Bell, Bird, Coffee, Compass, Crown, Feather, Key, Music, Snowflake, Umbrella } from 'lucide-react'
-import { Button, Card, Spinner, cx } from '@/components/ui'
+import { Button, Card, PageLoader, cx } from '@/components/ui'
 import { ConfirmModal, GameFrame, LevelPicker, ResultModal, StatRow, TimerChip } from '../shared/ui'
 import { gameSfx, useLoadedSave, usePersist, useStopwatch } from '../shared/hooks'
 import { finishRun, fmtTime } from '../shared/finish'
@@ -16,7 +16,7 @@ export default function Memory({ daily }: { daily?: boolean }) {
   const date = daily ? dayKey() : undefined
   const key = daily ? `memory-match:daily:${date}` : 'memory-match'
   const { loading, saved } = useLoadedSave<State>(key)
-  if (loading) return <Spinner label="Loading…" />
+  if (loading) return <PageLoader label="Loading…" />
   return <Cards saveKey={key} saved={saved && saved.g ? { ...saved, g: resolve(saved.g) } : null} date={date} />
 }
 

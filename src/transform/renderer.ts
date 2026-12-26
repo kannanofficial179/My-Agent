@@ -3,7 +3,7 @@
  * in turn and copied to its own 2D canvas. Nothing runs while the manager is idle or the tab is hidden.
  */
 import { useControl } from '@/control/store'
-import { advance, atRest, fxSettings, LOBES, lobesAt, motion, useAnimation, type Intensity } from './manager'
+import { advance, atRest, fxSettings, LOBES, loading, lobesAt, motion, useAnimation, type Intensity, type Motion } from './manager'
 
 const FRAG = `
 #define LOBES ${LOBES}
@@ -98,7 +98,7 @@ function boot(): Gpu | null {
 /** False when this device can't draw the fluid effect; the plain CSS look is used instead. */
 export const canDraw = () => !!boot()
 
-export interface Surface { canvas: HTMLCanvasElement; /** Receives --fx-morph, which fades the warm Bobo symbol out and in. */ host?: HTMLElement | null }
+export interface Surface { canvas: HTMLCanvasElement; /** Receives --fx-morph, which fades the warm Bobo symbol out and in. */ host?: HTMLElement | null; /** A loading sign: it flows for as long as it is on the page, whatever Bobo is doing. */ loop?: boolean }
 interface Live extends Surface { drawn: number; ctx: CanvasRenderingContext2D | null }
 const surfaces = new Set<Live>()
 
@@ -110,14 +110,14 @@ const colour = (): [number, number, number] => { const c = useControl.getState()
 /** Lowered when the device can't keep up, never raised again in the same visit. */
 let quality = 1, slow = 0, prev = 0, raf = 0
 
-function draw(s: Live, intensity: Intensity) {
+function draw(s: Live, intensity: Intensity, m: Motion) {
   const g = boot(); if (!g || !s.ctx) return
   const cw = s.canvas.clientWidth, ch = s.canvas.clientHeight; if (!cw || !ch) return
   const scale = Math.min(2, window.devicePixelRatio || 1) * Math.max(.6, quality)
   const w = Math.max(2, Math.round(cw * scale)), h = Math.max(2, Math.round(ch * scale))
   if (s.canvas.width !== w || s.canvas.height !== h) { s.canvas.width = w; s.canvas.height = h }
   if (g.canvas.width < w || g.canvas.height < h) { g.canvas.width = Math.max(g.canvas.width, w); g.canvas.height = Math.max(g.canvas.height, h) }
-  const { gl, u } = g, m = motion, k = GAIN[intensity] * m.breath
+  const { gl, u } = g, k = GAIN[intensity] * m.breath
   gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT)
   gl.uniform2f(u.uRes, w, h);
   gl.uniform1f(u.uT, m.t % 1000); gl.uniform1f(u.uMorph, m.morph); gl.uniform1f(u.uEnergy, m.energy * k); gl.uniform1f(u.uFlow, m.flow * k); gl.uniform1f(u.uPart, m.particles * k)
@@ -135,13 +135,14 @@ function tick(ts: number) {
   if (!still && gap < 250) { slow = gap > 42 ? slow + 1 : Math.max(0, slow - 1); if (slow > 14 && quality > .4) { quality *= .72; slow = 0 } }
   advance(now, still, calm)
   for (const s of surfaces) {
-    if (ts - s.drawn < (still ? 120 : 15)) continue
+    if (ts - s.drawn < (still && !s.loop ? 120 : 15)) continue
     s.drawn = ts
-    draw(s, intensity)
+    if (s.loop) { draw(s, 'normal', loading); continue }
+    draw(s, intensity, motion)
     s.host?.style.setProperty('--fx-morph', motion.morph.toFixed(3))
   }
-  if (!atRest()) wake()
-  else for (const s of surfaces) { s.ctx?.clearRect(0, 0, s.canvas.width, s.canvas.height); s.host?.style.removeProperty('--fx-morph'); s.drawn = 0 }
+  const rest = atRest(); if (!rest || [...surfaces].some((s) => s.loop)) wake()
+  if (rest) for (const s of surfaces) { if (s.loop) continue; s.ctx?.clearRect(0, 0, s.canvas.width, s.canvas.height); s.host?.style.removeProperty('--fx-morph'); s.drawn = 0 }
 }
 function wake() { if (!raf && surfaces.size && !document.hidden) raf = requestAnimationFrame(tick) }
 

@@ -12,7 +12,7 @@ function Privacy() {
     <H>What stays on your device</H>
     <P>Your tasks, notes, routines, games, music library, settings and assistant memory are stored in this browser’s storage on your device. Keys you add for plugins are stored encrypted on your device and are left out of backups and cloud sync.</P>
     <H>What is sent to our cloud</H>
-    <P>If you sign in with Google, Hobbay uses Google Firebase to sign you in and to keep a private copy of your data so it follows you between your devices. Security rules allow only your own account to read or write that copy. Pairing codes for Hobbay Share hold only short-lived connection details, never your files.</P>
+    <P>If you sign in with Google, Hobbay uses Google’s cloud services to sign you in and to keep a private copy of your data so it follows you between your devices. Only your own account can read or change that copy. Photos, videos and files you upload to Hobbay Cloud are kept in the same place, in a folder only your account can open. They stay until you delete them there: signing out, removing the app or disconnecting Google does not delete them. Pairing codes for Hobbay Share hold only short-lived connection details, never your files.</P>
     <H>What is sent to other services, and when</H>
     <P>Only when you use a feature, your request goes straight to the service that answers it: web or encyclopedia search (for example Wikipedia, Wikidata, DuckDuckGo or Brave Search), weather and currency lookups, movie posters (TMDB), YouTube for playing and embedding videos and music, and any plugin you connect yourself. Each of those services has its own privacy policy. Hobbay’s small server functions pass your request on and do not store it.</P>
     <H>What Hobbay does not do</H>

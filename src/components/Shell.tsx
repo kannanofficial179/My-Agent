@@ -11,7 +11,7 @@ import { lazy, Suspense, useEffect, useState, type CSSProperties, type ReactNode
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { updater } from '@/update/updater'
 import { AnimatePresence, motion } from 'framer-motion'
-import {
+import { Cloud,
   LayoutDashboard, StickyNote, Swords, Users, Puzzle, Library, GraduationCap, Bot, History, ListTodo, Timer, Activity, Dices,
   Globe, Settings as Cog, Music as MusicIcon, WifiOff, X, Crown, Flame, Zap,
   Share2,
@@ -116,7 +116,7 @@ function Sidebar() {
       {PRIMARY.map((n) => link(n.to, n.label, n.icon))}
       <div className="mb-1 mt-4 px-3 text-[11px] font-medium text-muted/80">Chess</div>
       {CHESS.map((n) => link(n.to, n.label, n.icon, true))}
-      <div className="mt-3">{link('/browser', 'Browser', Globe)}{link('/workflows', 'Automations', Zap)}{link('/notes', 'Notes', StickyNote)}{link('/share', 'Share', Share2)}{link('/settings', 'Settings', Cog)}</div>
+      <div className="mt-3">{link('/cloud', 'Cloud', Cloud)}{link('/browser', 'Browser', Globe)}{link('/workflows', 'Automations', Zap)}{link('/notes', 'Notes', StickyNote)}{link('/share', 'Share', Share2)}{link('/settings', 'Settings', Cog)}</div>
     </nav>
   )
 }

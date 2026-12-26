@@ -10,6 +10,7 @@ import { AlarmsWidget, CalendarOverview, DeadlinesWidget, Greeting, Productivity
 import { QuickAddModal, type QuickKind } from '@/pa/forms'
 import { FocusPanel } from '@/pa/FocusPanel'
 import { GamesSection } from '@/pa/GamesSection'
+import { CloudCard } from '@/cloud/ui/HomeCard'
 import { OverviewSection } from '@/pa/OverviewSection'
 
 /**
@@ -71,6 +72,7 @@ function HomeMain({ tab, setTab }: { tab: 'home' | 'routines'; setTab: (t: 'home
           <Private modules={['tasks']}><DeadlinesWidget /></Private>
         </div>
         <Private modules={['tasks', 'notes', 'progress']}><ProductivityTiles /></Private>
+        <Private modules={['cloud']}><CloudCard /></Private>
       </section>
 
       <div className={only('games')}><Private modules={['games']}><GamesSection /></Private></div>

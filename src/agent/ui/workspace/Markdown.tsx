@@ -1,8 +1,13 @@
 /** Draws Markdown as React elements. Nothing is ever inserted as HTML, so text from a file or a provider can't carry code. */
-import { memo, useEffect, useMemo, useState } from 'react'
+import { lazy, memo, Suspense, useEffect, useMemo, useState } from 'react'
 import { Check, Copy } from 'lucide-react'
 import { parseInline, parseMarkdown, type MdBlock } from '@/lib/markdown'
 import { cx } from '@/components/ui'
+import { fromMermaid } from '@/visual/diagram'
+
+const DiagramView = lazy(() => import('@/visual/ui/DiagramView').then((m) => ({ default: m.DiagramView })))
+/** A diagram an AI provider wrote as text is drawn, if every line of it is understood. Otherwise the text stays. */
+function Drawn({ text, or }: { text: string; or: React.ReactNode }) { const d = useMemo(() => fromMermaid(text), [text]); return d ? <Suspense fallback={or}><div className="rounded-xl border border-line bg-surface p-3"><DiagramView d={d} title="Diagram" /></div></Suspense> : or }
 
 export function CopyButton({ text, label = 'Copy', className }: { text: string | (() => string); label?: string; className?: string }) {
   const [state, setState] = useState<'' | 'done' | 'no'>('')
@@ -43,7 +48,7 @@ function Block({ b }: { b: MdBlock }) {
     case 'math': return <Maths tex={b.text} block />
     case 'hr': return <hr className="border-line" />
     case 'list': return <List b={b} />
-    case 'code': return <div className="overflow-hidden rounded-xl border border-line bg-bg"><div className="flex h-9 items-center justify-between border-b border-line pl-3 pr-1 text-[11.5px] text-muted"><span>{b.lang || 'Code'}</span><CopyButton text={b.text} label="Copy code" /></div><pre tabIndex={0} className="overflow-x-auto p-3 font-mono text-[12.5px] leading-relaxed"><code>{b.text}</code></pre></div>
+    case 'code': { const code = <div className="overflow-hidden rounded-xl border border-line bg-bg"><div className="flex h-9 items-center justify-between border-b border-line pl-3 pr-1 text-[11.5px] text-muted"><span>{b.lang || 'Code'}</span><CopyButton text={b.text} label="Copy code" /></div><pre tabIndex={0} className="overflow-x-auto p-3 font-mono text-[12.5px] leading-relaxed"><code>{b.text}</code></pre></div>; return b.lang === 'mermaid' ? <Drawn text={b.text} or={code} /> : code }
     case 'table': return <div tabIndex={0} role="group" aria-label="Table" className="overflow-x-auto rounded-xl border border-line"><table className="w-full border-collapse text-[.93em]"><thead className="bg-surface-2"><tr>{b.head.map((c, i) => <th key={i} className={cx('whitespace-nowrap px-3 py-2 font-semibold', b.right[i] ? 'text-right' : 'text-left')}><Inline text={c} /></th>)}</tr></thead><tbody>{b.rows.map((r, j) => <tr key={j} className="border-t border-line">{r.map((c, i) => <td key={i} className={cx('min-w-[72px] px-3 py-1.5 align-top', b.right[i] && 'text-right tabular-nums')}><Inline text={c} /></td>)}</tr>)}</tbody></table></div>
   }
 }

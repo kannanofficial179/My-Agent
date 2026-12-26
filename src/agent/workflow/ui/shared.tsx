@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type ReactElement, type ReactNode } from 'react'
-import { AlertTriangle, Check, ChevronDown, CircleDashed, Hourglass, Loader2, Pause, Play, RotateCcw, SkipForward, Square, X } from 'lucide-react'
+import { Loader } from '@/components/Loader'
+import { AlertTriangle, Check, ChevronDown, CircleDashed, Hourglass, Pause, Play, RotateCcw, SkipForward, Square, X } from 'lucide-react'
 import type { StepStatus, Workflow, WorkflowRun } from '@/db/types'
 import { Badge, Button, cx } from '@/components/ui'
 import { engine } from '../engine'
@@ -27,7 +28,7 @@ export function useEngine() {
 }
 
 const STEP_ICON: Record<StepStatus, ReactElement> = {
-  pending: <CircleDashed size={15} className="text-muted" />, running: <Loader2 size={15} className="animate-spin text-accent" />, waiting: <Hourglass size={15} className="text-warn" />,
+  pending: <CircleDashed size={15} className="text-muted" />, running: <Loader size={15} />, waiting: <Hourglass size={15} className="text-warn" />,
   completed: <Check size={15} className="text-good" />, failed: <AlertTriangle size={15} className="text-bad" />, paused: <Pause size={15} className="text-muted" />, cancelled: <X size={15} className="text-muted" />, skipped: <SkipForward size={15} className="text-muted" />,
 }
 export const RUN_TONE: Record<WorkflowRun['status'], 'good' | 'bad' | 'warn' | 'muted' | 'accent'> = { completed: 'good', failed: 'bad', cancelled: 'muted', paused: 'warn', waiting: 'warn', blocked: 'warn', running: 'accent' }

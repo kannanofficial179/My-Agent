@@ -1,8 +1,9 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { Loader } from '@/components/Loader'
 import { useShareAction } from '@/share/ui/ShareButton'
 import { fromMusic } from '@/share/serialize'
 import { Share2 } from 'lucide-react'
-import { RefreshCw, Crop, ArrowDown, ArrowUp, Heart, ListMusic, ListPlus, Loader2, MoreHorizontal, Pencil, Play, Plus, Search, Shuffle, Trash2, Link2, Music2, WifiOff, X, ChevronLeft, ListEnd, ListStart, Check } from 'lucide-react'
+import { RefreshCw, Crop, ArrowDown, ArrowUp, Heart, ListMusic, ListPlus, MoreHorizontal, Pencil, Play, Plus, Search, Shuffle, Trash2, Link2, Music2, WifiOff, X, ChevronLeft, ListEnd, ListStart, Check } from 'lucide-react'
 import type { Playlist, Track } from '@/db/types'
 import { Button, Empty, Modal, cx } from '@/components/ui'
 import { useApp } from '@/store/app'
@@ -134,7 +135,7 @@ function AddLink({ open, onClose, onDone }: { open: boolean; onClose: () => void
         {capped && <p className="text-[12.5px] text-muted">This list is very long — I took the first 100 songs. Remove any you don’t want below.</p>}
         {n > 0 && (
           <div>
-            <p className="mb-1.5 flex items-center gap-2 text-[13px] text-muted">{loading ? <><Loader2 size={14} className="animate-spin" />Getting song names…</> : <span className="text-[#4f8a6a]">✓ {n} song{n === 1 ? '' : 's'} detected</span>}</p>
+            <p className="mb-1.5 flex items-center gap-2 text-[13px] text-muted">{loading ? <><Loader size={14} />Getting song names…</> : <span className="text-[#4f8a6a]">✓ {n} song{n === 1 ? '' : 's'} detected</span>}</p>
             <ul className="max-h-64 space-y-2 overflow-auto">
               {drafts.map((d) => (
                 <li key={d.key} className="rounded-2xl bg-surface-2/60 p-2.5">

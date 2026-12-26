@@ -7,7 +7,7 @@ import { Shell } from './components/Shell'
 import { Guard } from './privacy/ui/Guard'
 import { watchVisibility } from './privacy/store'
 import { AppBackground } from './life/ui/AppBackground'
-import { Spinner } from './components/ui'
+import { PageLoader } from './components/ui'
 import { LaunchGame } from './components/LaunchGame'
 import { startAuth, useAuth } from './lib/auth'
 import { firebaseConfigured } from './lib/firebase'
@@ -41,6 +41,7 @@ const Training = lazy(() => import('./pages/Training'))
 const Hub = lazy(() => import('./pages/Hub'))
 const Share = lazy(() => import('./pages/Share'))
 const BrowserPage = lazy(() => import('./pages/Browser'))
+const CloudPage = lazy(() => import('./pages/Cloud'))
 const GameRoute = lazy(() => import('./pages/GameRoute'))
 const LegalPage = lazy(() => import('./legal/LegalPage'))
 const Settings = lazy(() => import('./pages/Settings'))
@@ -75,12 +76,12 @@ export default function App() {
 
   // public pages: readable without signing in
   if (pathname === '/privacy' || pathname === '/terms') return <Suspense fallback={null}><LegalPage kind={pathname === '/privacy' ? 'privacy' : 'terms'} /></Suspense>
-  if (!ready || (firebaseConfigured && !auth.ready)) return <div className="grid h-full place-items-center"><Spinner label="Opening your library…" /></div>
+  if (!ready || (firebaseConfigured && !auth.ready)) return <PageLoader label="Opening your library…" full />
   if (firebaseConfigured && !auth.user) return <Suspense fallback={null}><Login /></Suspense>
-  if (auth.user && restoredFor !== auth.user.uid) return <div className="grid h-full place-items-center"><Spinner label="Syncing your data…" /></div>
+  if (auth.user && restoredFor !== auth.user.uid) return <PageLoader label="Syncing your data…" full />
 
   return (
-    <Suspense fallback={<div className="grid h-full place-items-center"><Spinner label="Loading…" /></div>}>
+    <Suspense fallback={<PageLoader label="Loading…" full />}>
       <DialogHost />
       {!profile ? (
         <Routes><Route path="*" element={<Welcome />} /></Routes>
@@ -89,7 +90,7 @@ export default function App() {
         <AppBackground />
         <Shell>
           <LaunchGame />
-          <Recover reset={pathname}><Suspense fallback={<div className="grid h-full place-items-center"><Spinner label="Loading…" /></div>}><Routes>
+          <Recover reset={pathname}><Suspense fallback={<PageLoader label="Loading…" />}><Routes>
             <Route path="/" element={<Guard tabs={{ routines: 'routines' }}><Home /></Guard>} />
             <Route path="/notes" element={<Guard module="notes"><Notes /></Guard>} />
             <Route path="/tasks" element={<Guard module="tasks"><Tasks /></Guard>} />
@@ -119,6 +120,7 @@ export default function App() {
             <Route path="/workflows/template/:templateId" element={<Guard module="automations"><WorkflowBuilder /></Guard>} />
             <Route path="/automations" element={<Navigate to="/workflows" replace />} />
             <Route path="/browser" element={<Guard module="browser"><BrowserPage /></Guard>} />
+            <Route path="/cloud" element={<Guard module="cloud"><CloudPage /></Guard>} />
             <Route path="/share" element={<Share />} />
             <Route path="/share/join" element={<Share />} />
             <Route path="/share/import" element={<Share />} />

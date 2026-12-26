@@ -17,8 +17,8 @@ const friendly = (e: unknown): string => {
   const code = (e as { code?: string })?.code ?? ''
   if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return ''
   if (code === 'auth/network-request-failed') return 'No internet connection. Check your network and try again.'
-  if (code === 'auth/unauthorized-domain') return 'This web address isn’t authorised in Firebase (Authentication → Settings → Authorized domains).'
-  if (code === 'auth/operation-not-allowed') return 'Google sign-in isn’t enabled yet (Firebase console → Authentication → Sign-in method → Google).'
+  if (code === 'auth/unauthorized-domain') return 'Signing in isn’t available at this web address.'
+  if (code === 'auth/operation-not-allowed') return 'Signing in with Google isn’t available yet. Please try again later.'
   if (code === 'auth/popup-blocked') return 'Your browser blocked the sign-in window. Allow pop-ups for this site and try again.'
   return e instanceof Error ? e.message : 'Sign-in failed. Please try again.'
 }

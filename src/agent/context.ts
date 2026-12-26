@@ -22,6 +22,7 @@ export interface AgentContext {
   /** Offer made by the assistant that "yes" accepts (e.g. open a game after explaining). */
   offer?: { action: string; params: unknown; text: string; /** what "no" does instead */ otherwise?: { action: string; params: unknown } }
   lastTopic?: string
+  /** The guide, diagram or pictures shown last, and the step the person is at. */ visual?: import('@/visual/flow').Showing
   /** What this conversation is about: subject, lists, facts. */ talk?: import('./talk/state').Talk
   /** The last picture Bobo made, so "make it brighter" or "another one" know what to change. */
   lastImage?: { req: { prompt: string; negative?: string; style?: string; ratio: string; size: 'standard' | 'hd'; count: number }; at: number; id?: string; needsChoice?: boolean }

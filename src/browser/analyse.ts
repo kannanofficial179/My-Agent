@@ -11,7 +11,7 @@ export const isMenu = (s: string) => { const n = s.match(/\|/g)?.length ?? 0; re
 export const BOILER = /all rights reserved|copyright|&copy;|©|powered by|(?:we|site|website) uses? cookies|accept (?:all )?cookies/i
 /** Each paragraph with the heading it stands under. */
 const parts = (c: PageContent) => { let under = ''; return c.blocks.flatMap((b, i) => { if (BOILER.test(b.text) || isMenu(b.text)) return []; if (b.h) { under = b.text; return [] } return [{ i, under, text: b.text }] }) }
-const sentences = (s: string) => (BOILER.test(s) ? '' : s).match(/[^.!?।]+(?:[.!?।]+(?=\s|$)|$)/g)?.map((x) => x.trim()).filter((x) => x.length > 35 && x.length < 420) ?? []
+const sentences = (s: string) => (BOILER.test(s) ? '' : s).match(/(?:[^.!?।]|[.!?](?=[^\s.!?]))+(?:[.!?।]+(?=\s|$)|$)/g)?.map((x) => x.trim()).filter((x) => x.length > 35 && x.length < 420) ?? []
 
 const weigh = (c: PageContent) => { const n = new Map<string, number>(); for (const b of c.blocks) for (const t of terms(b.text)) n.set(t, (n.get(t) ?? 0) + (b.h ? 3 : 1)); for (const t of terms(c.title)) n.set(t, (n.get(t) ?? 0) + 4); return n }
 /** The words the page keeps coming back to, in the form the page uses. */
@@ -28,6 +28,8 @@ export function keyPoints(c: PageContent, max = 5): string[] {
 export interface Found { under: string; text: string }
 const MAIL = /[\w.+-]+@[\w-]+\.[\w.-]+/g, PHONE = /\+?\(?\d[\d ()-]{6,16}\d/g
 /** Where the page talks about something. Contact details get their own search: they rarely sit next to the word “contact”. */
+/** “remove” and “removing” are the same thing to someone asking. */
+const stem = (w: string) => (w.length > 4 ? w.replace(/(?:ing|ed|es|e|s)$/, '') : w)
 export function findIn(c: PageContent, q: string, max = 4): { found: Found[]; links: PageContent['links'] } {
   const want = terms(q), links = c.links.filter((l) => { const t = terms(l.text); return want.length > 0 && want.every((w) => t.includes(w)) }).slice(0, 4)
   if (/\b(?:contact|phone|email|e-mail|address|reach)\b|தொடர்பு/i.test(q)) {
@@ -38,7 +40,7 @@ export function findIn(c: PageContent, q: string, max = 4): { found: Found[]; li
     if (got.length || more.length || said.length) return { found: [...(got.length ? [{ under: 'Contact details on this page', text: got.join(', ') }] : []), ...said], links: more }
   }
   if (!want.length) return { found: [], links: [] }
-  const scored = parts(c).map((p) => { const t = new Set(terms(p.text)), u = new Set(terms(p.under)); return { p, n: want.filter((w) => t.has(w)).length + want.filter((w) => u.has(w)).length * .6 } }).filter((x) => x.n >= Math.max(1, want.length * .5)).sort((a, b) => b.n - a.n || a.p.i - b.p.i).slice(0, max)
+  const scored = parts(c).map((p) => { const t = new Set(terms(p.text).map(stem)), u = new Set(terms(p.under).map(stem)); return { p, n: want.filter((w) => t.has(stem(w))).length + want.filter((w) => u.has(stem(w))).length * .6 } }).filter((x) => x.n >= Math.max(1, want.length * .5)).sort((a, b) => b.n - a.n || a.p.i - b.p.i).slice(0, max)
   return { found: scored.map(({ p }) => ({ under: p.under, text: cut(p.text, 320) })), links }
 }
 /** Words sites use for the same place. */

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ArrowRight, CheckCircle2, XCircle } from 'lucide-react'
-import { Button, Card, Spinner, cx } from '@/components/ui'
+import { Button, Card, PageLoader, cx } from '@/components/ui'
 import { ConfirmModal, GameFrame, LevelPicker, ResultModal, StatRow, TimerChip } from './ui'
 import { gameSfx, useGamePrefs, useLoadedSave, usePersist, useStopwatch } from './hooks'
 import { finishRun, fmtTime } from './finish'
@@ -26,7 +26,7 @@ export function QuizShell<Q extends QuizQ>(p: Props<Q>) {
   const date = p.daily ? dayKey() : undefined
   const key = p.daily ? `${p.gameId}:daily:${date}` : p.gameId
   const { loading, saved } = useLoadedSave<State<Q>>(key)
-  if (loading) return <Spinner label="Loading…" />
+  if (loading) return <PageLoader label="Loading…" />
   return <Run {...p} saveKey={key} saved={saved} date={date} />
 }
 

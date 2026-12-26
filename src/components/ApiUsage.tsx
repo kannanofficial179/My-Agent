@@ -11,7 +11,7 @@ export function ApiUsage() {
   const n = (x: number) => x.toLocaleString()
   return (
     <Section title="API usage today" icon={Gauge} description="Counted on this device. Your other devices use the same limits; each provider’s console shows the real total."
-      footer={<>Firebase (sign-in and sync) isn’t counted here: see Usage in the <a href="https://console.firebase.google.com" target="_blank" rel="noreferrer" className="underline">Firebase console</a>.</>}>
+      footer={"Signing in and cloud sync aren’t counted here."}>
       {rows.map(({ service: s, usage: u }) => {
         const share = s.limit ? Math.min(1, u.used / s.limit) : 0
         return (

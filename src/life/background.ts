@@ -12,7 +12,7 @@ export const BG_PAGES: { id: string; label: string; match: RegExp }[] = [
   { id: 'home', label: 'Home', match: /^\/$/ }, { id: 'notes', label: 'Notes', match: /^\/notes/ }, { id: 'tasks', label: 'Tasks', match: /^\/tasks/ },
   { id: 'calendar', label: 'Calendar', match: /^\/calendar/ }, { id: 'progress', label: 'Progress', match: /^\/progress/ },
   { id: 'games', label: 'Games and chess', match: /^\/(hub|training|g\/|play|versus|puzzles|openings|learn|coach|games|analysis|leaderboard|achievements)/ },
-  { id: 'brain', label: 'Brain training', match: /^\/brain/ }, { id: 'music', label: 'Music', match: /^\/music/ }, { id: 'videos', label: 'Videos', match: /^\/streaming/ },
+  { id: 'brain', label: 'Brain training', match: /^\/brain/ }, { id: 'music', label: 'Music', match: /^\/music/ }, { id: 'cloud', label: 'Cloud', match: /^\/cloud/ }, { id: 'videos', label: 'Videos', match: /^\/streaming/ },
   { id: 'profile', label: 'Profile', match: /^\/profile/ }, { id: 'workflows', label: 'Workflows', match: /^\/workflows/ }, { id: 'settings', label: 'Settings', match: /^\/settings/ },
 ]
 /** Empty list = every page. */

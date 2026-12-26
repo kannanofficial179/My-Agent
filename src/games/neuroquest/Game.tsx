@@ -88,7 +88,7 @@ export default function NeuroQuest({ daily }: { daily?: boolean }) {
     void finishRun({ gameId: GAME_ID, level: `${session.mode}-${session.level}`, won: true, timeMs: Math.round(r.record.timeMs), score: sum.score, accuracy: sum.accuracy })
   }, [session, profile, persistProfile])
 
-  if (!profile) return <GameFrame gameId="neuroquest"><Spinner label="Loading…" /></GameFrame>
+  if (!profile) return <GameFrame gameId="neuroquest"><div className="grid place-items-center py-16"><Spinner label="Loading…" /></div></GameFrame>
 
   const exit = () => { if (session && session.status === 'playing') { void saveSession(session); setSaved(session) } setView('home') }
   const prefs = (p: Partial<Profile['prefs']>) => { if (p.muted !== undefined) setMuted(p.muted); persistProfile({ ...profile, prefs: { ...profile.prefs, ...p } }) }

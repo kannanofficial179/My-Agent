@@ -8,6 +8,7 @@ import { countApiCalls } from './lib/apiUsage'
 import { watchErrors } from './audit/errors'
 import { Recover } from './components/Recover'
 
+if (import.meta.env.MODE === 'emulator') await import('./lib/emulators')
 watchErrors()
 applyCachedTheme()
 countApiCalls()

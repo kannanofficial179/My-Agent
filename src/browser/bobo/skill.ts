@@ -11,6 +11,11 @@ import { mayAct, mayAnalyse, useSafety, work } from '../safety'
 import { useBrowser } from '../store'
 import { BrowserError } from '../types'
 import { runSteps, runTask, type AgentDeps, type Report } from './agent'
+import { runLive } from '../live/agent'
+import { connect } from '../live/client'
+import { begin, isOver, note, useTasks } from '../live/tasks'
+import { provider } from '../provider'
+import type { TaskRow } from '../types'
 import type { Step } from './intent'
 
 let report: Report | null = null
@@ -25,11 +30,12 @@ registerAction({
   label: (p) => String(p.goal),
   validate: (p) => (String(p.goal ?? '').trim() ? null : 'What should Bobo do in the browser?'),
   async run(ctx, p) {
-    report = null; const goal = String(p.goal), steps = p.steps as Step[] | undefined, extra = p.extra ? String(p.extra) : '', done = (p.done as string[] | undefined) ?? [], job = work('action', ctx.signal), ai = llmEnabled()
+    report = null; let trusted = false; const goal = String(p.goal), steps = p.steps as Step[] | undefined, extra = p.extra ? String(p.extra) : '', done = (p.done as string[] | undefined) ?? [], job = work('action', ctx.signal), ai = llmEnabled()
+    await connect(); const live = !!provider().live, resume = p.resume as TaskRow | undefined
     const deps: AgentDeps = {
       signal: job.signal,
       unpaused: async () => { while (isPaused()) await sleep(120, ctx.signal) },
-      report(label, state) { ctx.micro?.(label); ctx.activity(label); ctx.border(BORDER[state]); setActivity(`${label}…`) },
+      report(label, state) { if (live && !steps) note({ now: label }); ctx.micro?.(label); ctx.activity(label); ctx.border(BORDER[state]); setActivity(`${label}…`) },
       progress: (job, item) => ctx.progress?.(job, item),
       todo: (todo) => useSafety.setState({ todo }),
       ask: (t) => { setActivity('Waiting for your answer…', { type: 'confirm', stage: 'WAITING_FOR_USER', done: 'Got your answer' }); return confirmFromUser(t, ctx.signal) },
@@ -37,19 +43,21 @@ registerAction({
         const no = mayAnalyse(); if (no) throw new BrowserError('paused', no)
         const { analysis } = useBrowser.getState().prefs
         if (analysis === 'off') throw new BrowserError('declined', 'Page analysis is off, so I didn’t read the page. You can allow it in Settings → Browser.')
-        if (analysis === 'ask' && host && !useSafety.getState().readable.includes(host)) {
-          if (!await confirmFromUser(`Let Bobo read ${host}? Hobbay’s server fetches the public page${ai ? ', and its text is sent to your AI provider' : ''}. This lasts until you close Hobbay.`, ctx.signal)) throw new BrowserError(ctx.signal.aborted ? 'stopped' : 'declined', `I didn’t read ${host}.`)
-          useSafety.setState({ readable: [...useSafety.getState().readable, host] })
+        if (analysis === 'ask' && host && !useSafety.getState().readable.includes(host) && !(live && !steps && trusted)) {
+          if (!await confirmFromUser(live ? `Let Bobo read and use ${steps ? host : 'the websites this task needs'}? It sees what the live browser shows, also where you are signed in${ai ? ', and the page text is sent to your AI provider' : ''}. It still asks before buying, booking, sending or deleting. This lasts until you close Hobbay.` : `Let Bobo read ${host}? Hobbay’s server fetches the public page${ai ? ', and its text is sent to your AI provider' : ''}. This lasts until you close Hobbay.`, ctx.signal)) throw new BrowserError(ctx.signal.aborted ? 'stopped' : 'declined', `I didn’t read ${host}.`)
+          trusted = true; useSafety.setState({ readable: [...useSafety.getState().readable, host] })
         }
         return work('reading', job.signal)
       },
-      think: ai ? async (system, user, signal) => { const share = useApp.getState().settings.agentShareData, r = await chat([system, share ? styleHints() : ''].filter(Boolean).join('\n'), user, fetch.bind(globalThis), { signal, maxInput: 16_000, maxTokens: 1000, timeoutMs: 60_000 }); if ('error' in r) throw new BrowserError(r.kind === 'CANCELLED' ? 'stopped' : 'ai', r.error); return r.text } : null,
+      think: ai ? async (system, user, signal) => { const share = useApp.getState().settings.agentShareData, r = await chat([system, share ? styleHints() : ''].filter(Boolean).join('\n'), user, fetch.bind(globalThis), { signal, maxInput: live ? 24_000 : 16_000, maxTokens: 1000, timeoutMs: 60_000 }); if ('error' in r) throw new BrowserError(r.kind === 'CANCELLED' ? 'stopped' : 'ai', r.error); return r.text } : null,
       about: !steps && useApp.getState().settings.agentShareData ? (await listMemories()).slice(0, 30).map((m) => `${m.key}: ${m.value}`).join('; ') : '',
     }
     try {
-      report = steps ? await runSteps(steps, deps) : await runTask(extra ? `${goal}\n(The person added: ${extra})` : goal, deps, done)
+      report = steps ? await runSteps(steps, deps) : live ? await runLive(goal, deps, resume, extra) : await runTask(extra ? `${goal}\n(The person added: ${extra})` : goal, deps, done)
       useSafety.setState({ last: report.status === 'complete' || steps ? null : { goal, done: report.done.slice(-20), question: report.question, at: Date.now() } })
+      if (live && steps && report.done.length) { if (!useTasks.getState().task) begin(goal); note({ updated: Date.now() }); if (!isOver(useTasks.getState().task!) && useTasks.getState().task!.state === 'CREATED') note({ state: 'COMPLETED', steps: report.done.map((label) => ({ label, ok: true, at: Date.now() })), answer: report.text.slice(0, 1200) }) }
     } catch (e) {
+      const t = live && !steps ? useTasks.getState().task : null; if (t && !isOver(t)) note({ state: ctx.signal.aborted ? 'CANCELLED' : 'PAUSED', now: undefined, error: ctx.signal.aborted ? 'You stopped it.' : e instanceof Error ? e.message : undefined })
       // analysis paused half-way is an outcome to explain; any other cancelled work is a stop
       if (e instanceof BrowserError && e.code === 'stopped' && !ctx.signal.aborted && useSafety.getState().analysisPaused) throw new Error('Page analysis was paused, so I stopped reading.')
       if (ctx.signal.aborted || e instanceof BrowserError && e.code === 'stopped') throw new Stopped()

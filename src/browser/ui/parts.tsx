@@ -1,6 +1,7 @@
 /** What the browser shows when there is no website frame: start page, results, reading view, refusals and the saved lists. */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { BookOpen, Bookmark, Clock, ExternalLink, Loader2, Search, Trash2, X } from 'lucide-react'
+import { Loader } from '@/components/Loader'
+import { BookOpen, Bookmark, Clock, ExternalLink, Search, Trash2, X } from 'lucide-react'
 import { Button, Modal } from '@/components/ui'
 import { interests } from '@/adaptive/adapt'
 import { useLearning } from '@/adaptive/store'
@@ -74,7 +75,7 @@ export function Blocked({ tab }: { tab: Tab }) {
   const e = entryOf(tab), h = hostOf(e.url)
   return <Center><h1 className="text-[20px] font-semibold tracking-tight">{h} can’t be shown here</h1><p className="text-muted" data-testid="browser-blocked">This site tells browsers not to show it inside other apps, and Hobbay respects that. You can read its text here if the page is public, or open the real site in your system browser. That leaves Hobbay, and Bobo can’t see or help with the page there.</p><div className="flex flex-wrap justify-center gap-2"><OutsideButton url={e.url} primary /><Button icon={<BookOpen size={16} />} onClick={() => setView('read')}>Reading view</Button></div></Center>
 }
-export const Busy = ({ what }: { what: string }) => <Center role="status"><Loader2 size={24} className="mx-auto animate-spin text-accent motion-reduce:animate-none" aria-hidden /><p className="text-muted">{what}…</p></Center>
+export const Busy = ({ what }: { what: string }) => <Center role="status"><Loader size={34} /><p className="text-muted">{what}…</p></Center>
 
 /** The prepared answers, next to the page they are for. */
 export function FormHelper() {

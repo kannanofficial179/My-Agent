@@ -200,7 +200,7 @@ export interface Conversation {
   /** What the person took out of the context: "file:ID", "memory:ID", "conv:ID" or "messages". */ excluded?: string[]
   /** What the AI provider reported for the last request it answered here. */ usage?: { model: string; input?: number; output?: number; total?: number; at: number }
 }
-export interface ChatCard { kind: string; title: string; lines?: string[]; link?: string; /** Picture shown at the top of the card (https only). */ image?: string; tone?: 'ok' | 'warn' | 'info'; /** An app audit: the card shows its live checklist. */ auditId?: string; /** Files that can be downloaded from the card (mail attachments). `ref` is opaque to the card. */ attachments?: { name: string; size?: number; ref: string }[] }
+export interface ChatCard { /** A guide, diagram, comparison or pictures, complete, so it is still there after a refresh. */ visual?: import('@/visual/types').Visual; kind: string; title: string; lines?: string[]; link?: string; /** Picture shown at the top of the card (https only). */ image?: string; tone?: 'ok' | 'warn' | 'info'; /** An app audit: the card shows its live checklist. */ auditId?: string; /** Files that can be downloaded from the card (mail attachments). `ref` is opaque to the card. */ attachments?: { name: string; size?: number; ref: string }[] }
 export interface ChatMessage { id: string; conversationId: string; role: 'user' | 'assistant'; text: string; at: number; cards?: ChatCard[]; source?: 'local' | 'app' | 'online' | 'knowledge'; pendingConfirm?: boolean
   /** Files sent with it, or made by it. */ files?: string[]
   /** Where in the files an answer came from. */ sources?: import('@/files/types').Source[]

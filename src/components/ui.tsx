@@ -1,6 +1,7 @@
 import { type ReactNode, type ButtonHTMLAttributes, useEffect, useRef } from 'react'
 import { motion } from 'framer-motion'
 import { X } from 'lucide-react'
+import { Loader } from './Loader'
 
 export function cx(...c: (string | false | null | undefined)[]) { return c.filter(Boolean).join(' ') }
 
@@ -126,8 +127,18 @@ export function Empty({ icon, title, children }: { icon?: ReactNode; title: stri
 
 export function Spinner({ label }: { label?: string }) {
   return (
-    <div className="flex items-center gap-2 text-sm text-muted" role="status">
-      <span className="flex gap-1"><i className="thinking-dot h-1.5 w-1.5 rounded-full bg-accent" /><i className="thinking-dot h-1.5 w-1.5 rounded-full bg-accent" /><i className="thinking-dot h-1.5 w-1.5 rounded-full bg-accent" /></span>
+    <div className="flex items-center gap-3 text-sm text-muted" role="status">
+      <Loader size={18} />
+      {label}
+    </div>
+  )
+}
+
+/** A page that is still loading: the sign and its words in the middle of the space the page will fill. `full` is for before the menus are there. */
+export function PageLoader({ label, full }: { label: string; full?: boolean }) {
+  return (
+    <div role="status" className={cx('flex flex-col items-center justify-center gap-6 text-center text-sm text-muted', full ? 'h-dvh' : 'min-h-[calc(100dvh-152px)] lg:min-h-[calc(100dvh-88px)]')}>
+      <Loader size={44} />
       {label}
     </div>
   )

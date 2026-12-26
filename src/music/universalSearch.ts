@@ -2,7 +2,7 @@
  * One search for all of Music: songs, singers, composers, albums, film soundtracks, playlists, moods and languages.
  * Everything here is read from what Hobbay really has (the saved library, its playlists and the song lists those playlists
  * were built from). Nothing is invented. Songs only *named* on a soundtrack but with nothing to play stay "metadata only";
- * songs found online stay "discovered" until the user plays one. The Music page and Bobo both call `searchLibrary`.
+ * songs found online stay "discovered" until the user adds one; they play without being added. The Music page and Bobo both call `searchLibrary`.
  */
 import type { Playlist, SoundtrackEntry, Track } from '@/db/types'
 import { distance } from '@/agent/nlp/fuzzy'
@@ -288,8 +288,8 @@ export function suggest(query: string, tracks: Track[], playlists: Playlist[], l
 // ------------------------------------------------------------------ online (only when Web Fetch is on)
 export interface Online { songs: SongHit[]; error?: string }
 /**
- * Finds songs online for a request. These are "discovered": the title and channel are real, but nothing is playable until the
- * user chooses Play, which adds it to the library. Checked against the song's published details, never padded.
+ * Finds songs online for a request. These are "discovered": the title and channel are real, and pressing one plays it
+ * online without adding it to the library. Checked against the song's published details, never padded.
  */
 export async function searchOnline(query: string, o: { signal?: AbortSignal; have?: Track[] } = {}): Promise<Online> {
   const { musicVideos } = await import('@/streaming/search')
@@ -308,7 +308,7 @@ export async function searchOnline(query: string, o: { signal?: AbortSignal; hav
     // Uploads whose details confirm the whole request come first.
     const elsewhere = (v: (typeof vids)[number]) => !!intent.language && !speaks(v, intent.language) && LANGS.some((l) => l !== intent.language && speaks(v, l))
     const kept = vids.filter((v) => isSong(v) && !have.has(v.id) && !elsewhere(v) && (!wanted.artist || featuring(v, wanted.artist)))
-    const songs = [...kept.filter((v) => fits(v, wanted)), ...kept.filter((v) => !fits(v, wanted))].map<SongHit>((v, i) => ({ id: `yt-${v.id}`, title: v.title, artist: v.channel, availability: 'discovered', videoId: v.id, score: 40 - i * 0.1, why: 'Found on YouTube. Press Play to add it to your library.' }))
+    const songs = [...kept.filter((v) => fits(v, wanted)), ...kept.filter((v) => !fits(v, wanted))].map<SongHit>((v, i) => ({ id: `yt-${v.id}`, title: v.title, artist: v.channel, availability: 'discovered', videoId: v.id, score: 40 - i * 0.1, why: 'Found on YouTube. Press it to play it.' }))
     return { songs }
   } catch (e) { return { songs: [], error: e instanceof Error ? e.message : 'The online search failed.' } }
 }

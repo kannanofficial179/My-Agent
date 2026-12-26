@@ -29,8 +29,36 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    match /users/{uid}/{document=**} {
+    match /users/{uid} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+    match /users/{uid}/{group}/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == uid && !(group in ['cloudFiles', 'cloudFolders']);
+    }
+
+    // Hobbay Cloud: what is known about each stored file. Every record names its owner, and can only describe that owner's own file.
+    match /users/{uid}/cloudFiles/{id} {
+      function mine() { return request.auth != null && request.auth.uid == uid; }
+      function next() { return request.resource.data; }
+      function valid() {
+        return next().ownerUid == uid && next().id == id && next().name is string && next().name.size() > 0 && next().name.size() <= 255
+          && next().size is int && next().kind in ['photo', 'video', 'file'] && next().albumIds is list && next().albumIds.size() <= 200
+          && next().path == 'users/' + uid + '/cloud/' + next().kind + 's/' + id
+          && (next().thumbPath == null || next().thumbPath == 'users/' + uid + '/cloud/thumbnails/' + id);
+      }
+      allow read, delete: if mine();
+      allow create: if mine() && valid();
+      allow update: if mine() && valid() && !next().diff(resource.data).affectedKeys().hasAny(['ownerUid', 'id', 'path', 'kind', 'size', 'uploadedAt']);
+    }
+    match /users/{uid}/cloudFolders/{id} {
+      function mine() { return request.auth != null && request.auth.uid == uid; }
+      function valid() {
+        return request.resource.data.ownerUid == uid && request.resource.data.id == id && request.resource.data.kind in ['folder', 'album']
+          && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 120;
+      }
+      allow read, delete: if mine();
+      allow create: if mine() && valid();
+      allow update: if mine() && valid() && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['ownerUid', 'id', 'kind']);
     }
   }
 }

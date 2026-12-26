@@ -29,9 +29,9 @@ const uid = () => { const u = useAuth.getState().user; if (!u) throw new Error('
 
 const explain = (e: unknown): string => {
   const code = (e as { code?: string })?.code ?? ''
-  if (code === 'permission-denied') return 'Firestore rules block this account. Publish the rules from firestore.rules in the project (Firebase console → Firestore → Rules).'
+  if (code === 'permission-denied') return 'Your account isn’t allowed to save to the cloud yet. Your data is safe on this device.'
   if (code === 'unavailable' || code === 'failed-precondition') return 'Can’t reach the cloud right now (offline?). Your data is safe on this device.'
-  if (code === 'not-found') return 'The Firestore database hasn’t been created yet (Firebase console → Firestore Database → Create database).'
+  if (code === 'not-found') return 'Cloud backup isn’t ready yet. Your data is safe on this device.'
   return e instanceof Error ? e.message : 'Cloud sync failed.'
 }
 

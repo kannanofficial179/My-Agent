@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Loader } from '@/components/Loader'
 import { Check, Download, Globe, Pencil, Sparkles, Swords, X } from 'lucide-react'
 import { Button, Segmented } from '@/components/ui'
 import { ConfirmModal } from '@/games/shared/ui'
@@ -43,7 +44,7 @@ export function LearningPanel() {
     <div className="space-y-6" data-testid="learning-panel">
       <Section title="Learning from what you do" icon={Sparkles} description="Bobo learns how you browse, read, watch and play, only while you let it, and shows its evidence.">
         <div className="flex flex-wrap items-center gap-4 py-4">
-          <span className="lrn-orb" data-phase={s.phase} aria-hidden />
+          {s.phase === 'analysing' ? <span className="grid h-14 w-14 shrink-0 place-items-center"><Loader size={40} /></span> : <span className="lrn-orb" data-phase={s.phase} aria-hidden />}
           <div className="min-w-0 flex-1" role="status"><p className="font-medium" data-testid="learning-phase">{PHASE[s.phase]}</p><p className="text-[13px] leading-snug text-muted">{s.progress ? `${s.progress.what}: ${s.progress.done} of ${s.progress.total} done` : s.now ? `${s.now.title} (${adapterById(s.now.adapter)?.name})` : live ? `${live.observed} observation${live.observed === 1 ? '' : 's'} so far` : browsing ? 'Starts when you open the browser.' : 'Nothing is observed until you switch it on.'}</p></div>
           {live && <span className="flex gap-2"><Button size="sm" variant="soft" onClick={() => void pauseLearning(live.status !== 'paused')}>{live.status === 'paused' ? 'Resume' : 'Pause'}</Button><Button size="sm" variant="danger" onClick={() => void stopLearning()}>Stop</Button></span>}
         </div>

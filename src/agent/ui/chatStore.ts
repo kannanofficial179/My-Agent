@@ -1,3 +1,4 @@
+import { hideSecrets } from '../secrets'
 import { create } from 'zustand'
 import type { ChatMessage, Conversation } from '@/db/types'
 import { newId } from '@/lib/game'
@@ -158,7 +159,7 @@ export const useChat = create<ChatState>((set, get) => {
     setDraft: (draft) => set({ draft }),
     async send(text, source = 'chat') {
       while (moving || adding) await (moving ?? adding)!.catch(() => undefined)
-      const t = text.trim(); const waiting = useFiles.getState().files.filter((f) => f.origin === 'upload' && !f.messageId); if ((!t && !waiting.length) || get().typing) return null
+      const t = hideSecrets(text.trim()); const waiting = useFiles.getState().files.filter((f) => f.origin === 'upload' && !f.messageId); if ((!t && !waiting.length) || get().typing) return null
       set({ typing: true })                                   // before anything is awaited: a second press in the same moment finds the door closed
       try {
         if (get().messages[0]?.id === 'welcome' && get().messages.length === 1) set({ messages: [] })
@@ -174,7 +175,7 @@ export const useChat = create<ChatState>((set, get) => {
       return answer(msg, 'chat')
     },
     async resend(id, text) {
-      const old = get().messages.find((m) => m.id === id); const t = text.trim(); if (!old || get().typing || (!t && !old.files?.length)) return null
+      const old = get().messages.find((m) => m.id === id); const t = hideSecrets(text.trim()); if (!old || get().typing || (!t && !old.files?.length)) return null
       set({ typing: true, draft: null }); await cutFrom(id); const msg = await push({ role: 'user', text: t, ...(old.files ? { files: old.files } : {}) }); if (old.files) await attach(old.files, msg.id)
       return answer(msg, 'chat')
     },

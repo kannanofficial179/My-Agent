@@ -16,6 +16,6 @@ export const firebaseConfigured = missingFirebaseConfig.length === 0
 let app: FirebaseApp | null = null
 /** The Firebase app, created on first use. Throws a readable error instead of crashing the whole page at import time. */
 export function getFirebaseApp(): FirebaseApp {
-  if (!firebaseConfigured) throw new Error(`Cloud sync isn’t set up: .env is missing ${missingFirebaseConfig.join(', ')}.`)
+  if (!firebaseConfigured) throw new Error('Cloud sync isn’t available in this copy of Hobbay.')
   return (app ??= getApps().length > 0 ? getApp() : initializeApp(firebaseConfig))
 }

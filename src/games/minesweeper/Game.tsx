@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Flag, RefreshCw, Bomb, Trophy } from 'lucide-react'
-import { Button, Card, Spinner, cx } from '@/components/ui'
+import { Button, Card, PageLoader, cx } from '@/components/ui'
 import { ConfirmModal, GameFrame, LevelPicker, ResultModal, StatRow, TimerChip } from '../shared/ui'
 import { gameSfx, useLoadedSave, usePersist, useStopwatch } from '../shared/hooks'
 import { finishRun, fmtTime } from '../shared/finish'
@@ -16,7 +16,7 @@ const NUM_COLOR = ['', '#4c6a8c', '#5b8667', '#b5524a', '#3b4c6b', '#8a4a3f', '#
 
 export default function Minesweeper() {
   const { loading, saved } = useLoadedSave<State>('minesweeper')
-  if (loading) return <Spinner label="Loading…" />
+  if (loading) return <PageLoader label="Loading…" />
   return <Field saved={saved} />
 }
 

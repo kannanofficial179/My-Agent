@@ -131,11 +131,15 @@ export function kick(amount: number) {
   lastKick = now; motion.kick = Math.max(motion.kick, amount)
 }
 
+/** The motion of every loading sign: always the same steady flow, with no sparks or streams. */
+export const loading: Motion = { t: 0, turn: 0, morph: 1, energy: 1, flow: 0, particles: 0, order: 0, dark: 1, warn: 0, kick: 0, pulse: 0, breath: 1 }
+
 let last = 0
 const ease = (from: number, to: number, dt: number, rate: number) => from + (to - from) * (1 - Math.exp(-dt * rate))
 /** Advance the shared motion to `now` (ms, Date.now clock). Safe to call from several surfaces: only the first call in a frame counts. */
 export function advance(now: number, still = false, calm = false) {
   const dt = Math.min(.1, Math.max(0, (now - last) / 1000)); last = now
+  loading.t += dt * LOOK.executing[0]; loading.turn += dt * LOOK.executing[0] * 1.4
   const { phase, since, until } = useAnimation.getState()
   const [speed, energy, flow, particles, order, dark] = LOOK[phase]
   const lit = phase !== 'idle' && !(until && now > until - 700)   // a finished run spends its last moments turning back

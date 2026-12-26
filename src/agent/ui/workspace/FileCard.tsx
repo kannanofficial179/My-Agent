@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
+import { Loader } from '@/components/Loader'
 import { colourOf } from '@/files/create/colour'
 import { createPortal } from 'react-dom'
-import { AlertTriangle, Download, Eye, FileImage, FileSpreadsheet, FileText, Loader2, Presentation, RotateCcw, Share2, X } from 'lucide-react'
+import { AlertTriangle, Download, Eye, FileImage, FileSpreadsheet, FileText, Presentation, RotateCcw, Share2, X } from 'lucide-react'
 import { Button, Modal, cx } from '@/components/ui'
 import { bytes as size } from '@/lib/storageUsage'
 import { asMarkdown, FORMAT_NAME, formatsFor, fileName, render } from '@/files/create'
@@ -29,7 +30,7 @@ export function FileChip({ f, onRemove, onOpen }: { f: ChatFile; onRemove?: () =
   return (
     <div data-testid="file-chip" data-status={f.status} className={cx('relative flex w-[min(260px,100%)] items-center gap-2.5 overflow-hidden rounded-2xl border bg-surface p-2 text-left text-ink', failed ? 'border-[#c4808f]/50' : 'border-line')}>
       <button type="button" disabled={!onOpen || failed || reading} onClick={onOpen} aria-label={`Preview ${f.name}`} className="flex min-w-0 flex-1 items-center gap-2.5 text-left">
-        <span className={cx('grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl', failed ? 'bg-[#c4808f]/12 text-[#b4506a]' : 'bg-surface-2 text-accent')}>{failed ? <AlertTriangle size={17} aria-hidden /> : url ? <img src={url} alt="" className="h-full w-full object-cover" /> : reading ? <Loader2 size={17} className="motion-safe:animate-spin" aria-hidden /> : <KindIcon kind={f.kind} />}</span>
+        <span className={cx('grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl', failed ? 'bg-[#c4808f]/12 text-[#b4506a]' : 'bg-surface-2 text-accent')}>{failed ? <AlertTriangle size={17} aria-hidden /> : url ? <img src={url} alt="" className="h-full w-full object-cover" /> : reading ? <Loader size={17} /> : <KindIcon kind={f.kind} />}</span>
         <span className="min-w-0"><span className="block truncate text-[13px] font-medium" title={f.name}>{f.name}</span><span className={cx('block text-[11.5px]', failed ? 'text-[#b4506a]' : 'truncate text-muted')} role={failed ? 'alert' : undefined}>{line}</span></span>
       </button>
       {failed && !!f.hash && <button type="button" onClick={() => void retryRead(f)} aria-label={`Try reading ${f.name} again`} className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-muted hover:bg-surface-2"><RotateCcw size={14} /></button>}

@@ -5,7 +5,7 @@ import { Microscope, FlipVertical2, Info, Bot, ChevronLeft, ChevronRight, Chevro
 import { Board } from '@/components/Board'
 import { EvalBar } from '@/components/EvalBar'
 import { QUALITY, QUALITY_ORDER, QualityDot } from '@/components/quality'
-import { Badge, Button, Card, Empty, PageHeader, Progress, Segmented, Spinner, cx } from '@/components/ui'
+import { Badge, Button, Card, Empty, PageHeader, Progress, Segmented, PageLoader, Spinner, cx } from '@/components/ui'
 import { getAnalysis, getGame, putAnalysis } from '@/db/db'
 import type { GameRecord } from '@/db/types'
 import { getAnalysisEngine, resetEngine } from '@/engine/browser'
@@ -76,7 +76,7 @@ export default function Analysis() {
   }, [game])
   useEffect(() => { const l = listRef.current; const el = l?.querySelector<HTMLElement>('[aria-current="true"]'); if (l && el) l.scrollTop = Math.max(0, el.offsetTop - l.clientHeight + el.offsetHeight + 8) }, [ply])
 
-  if (game === undefined) return <Spinner label="Loading game…" />
+  if (game === undefined) return <PageLoader label="Loading game…" />
   if (game === null || !rep) return <Empty title="Game not found">It may have been deleted. <div className="mt-3"><Button onClick={() => nav('/games')}>Back to games</Button></div></Empty>
 
   const fen = rep.fens[Math.min(ply, rep.fens.length - 1)]

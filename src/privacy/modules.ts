@@ -11,6 +11,7 @@ export const MODULES = [
   { id: 'music', label: 'Music', hint: 'Your library and playlists', path: '/music' },
   { id: 'streaming', label: 'Streaming', hint: 'Videos and watch history', path: '/streaming' },
   { id: 'browser', label: 'Browser', hint: 'Tabs, bookmarks and browsing history', path: '/browser' },
+  { id: 'cloud', label: 'Cloud', hint: 'Your photos, videos and files', path: '/cloud' },
   { id: 'games', label: 'Games & chess', hint: 'Games, puzzles and chess history', path: '/hub' },
   { id: 'profile', label: 'Profile', hint: 'Your profile page', path: '/profile' },
 ] as const
@@ -38,6 +39,7 @@ export function modulesForLink(to: string): ModuleId[] {
   if (under('/music')) return ['music']
   if (under('/streaming')) return ['streaming']
   if (under('/browser')) return ['browser']
+  if (under('/cloud')) return ['cloud']
   if (under('/profile')) return ['profile']
   return GAME_PAGES.test(path) ? ['games'] : []
 }
@@ -57,6 +59,7 @@ own(['calendar'], 'createCalendarEvent', 'checkGoogleCalendar')
 own(['notes', 'tasks', 'calendar'], 'searchApplication', 'showDailySummary')
 own(['progress'], 'getDailyProgress', 'getWeeklyProgress', 'showWeeklyReport', 'reviewPersonalProgress', 'createLifePlan', 'getLifePlan', 'updateLifePlan')
 own(['browser'], 'browseWeb')
+own(['cloud'], 'findCloudFiles', 'openCloudFile', 'getCloudUsage', 'uploadToCloud', 'trashCloudFile')
 own(['rules'], 'createRule', 'updateRule', 'deleteRule', 'getRules', 'getRuleHistory', 'completeRule', 'pauseRule')
 own(['routines'], 'createRoutine', 'updateRoutine', 'deleteRoutine', 'completeRoutine', 'skipRoutine', 'rescheduleRoutine', 'getDailyRoutines', 'getRoutineHistory', 'askToReschedule')
 own(['people'], 'createPersonProfile', 'updatePersonProfile', 'deletePersonProfile', 'getPersonProfiles', 'getCommunicationGuidance')

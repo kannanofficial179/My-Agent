@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Lightbulb, RefreshCw, Undo2 } from 'lucide-react'
-import { Button, Spinner, cx } from '@/components/ui'
+import { Button, PageLoader, cx } from '@/components/ui'
 import { ConfirmModal, GameFrame, LevelPicker, ResultModal, StatRow, TimerChip } from '../shared/ui'
 import { gameSfx, useGamePrefs, useLoadedSave, usePersist, useStopwatch } from '../shared/hooks'
 import { finishRun, fmtTime } from '../shared/finish'
@@ -13,7 +13,7 @@ const TONES = ['#a98a52', '#5b8667', '#6b7f99', '#a1676a', '#8a6d3b', '#7c6f8f',
 
 export default function Hanoi() {
   const { loading, saved } = useLoadedSave<State>('hanoi')
-  if (loading) return <Spinner label="Loading…" />
+  if (loading) return <PageLoader label="Loading…" />
   return <Tower saved={saved} />
 }
 

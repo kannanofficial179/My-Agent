@@ -20,7 +20,7 @@ export function ApiPanel() {
   const provider = catalog?.providers.find((p) => p.id === prefs.provider)
   const models = catalog?.models.filter((m) => m.provider === prefs.provider) ?? []
   const model = models.find((m) => m.id === prefs.personalModel) ?? models[0]
-  const setup = catalog && (!catalog.shared.providerConfigured ? 'The shared service key isn’t set up on this server yet, so the free plan is unavailable. You can still use your own key.' : catalog.shared.quotaStore === 'missing' ? 'The free plan needs a server database (FIREBASE_SERVICE_ACCOUNT) that isn’t set up yet, so it is paused. Your own key still works.' : catalog.shared.quotaStore === 'memory-dev' ? 'Development mode: the allowance is kept in memory and resets when the server restarts.' : undefined)
+  const setup = catalog && (!catalog.shared.providerConfigured ? 'The shared service key isn’t set up on this server yet, so the free plan is unavailable. You can still use your own key.' : catalog.shared.quotaStore === 'missing' ? 'The free plan isn’t ready yet, so it is paused. Your own key still works.' : catalog.shared.quotaStore === 'memory-dev' ? 'Development mode: the allowance is kept in memory and resets when the server restarts.' : undefined)
   const complete = prefs.provider === 'cloudflare' ? !!prefs.accountId.trim() && s.token.trim().length > 7 : s.token.trim().length > 7
   return (
     <div className="space-y-4">

@@ -4,8 +4,8 @@ import { DOMAIN, siteOf } from '../url'
 
 export type Step =
   | { do: 'open'; url: string; name: string } | { do: 'search'; q: string; on?: string } | { do: 'home' } | { do: 'nav'; what: 'back' | 'forward' | 'reload' | 'stop' }
-  | { do: 'read' } | { do: 'summarize' } | { do: 'explain' } | { do: 'points' } | { do: 'find'; q: string } | { do: 'goto'; q: string } | { do: 'site'; more?: boolean } | { do: 'form'; said: string } | { do: 'ask'; q: string } | { do: 'compare' }
-  | { do: 'link'; nth?: number; label?: string } | { do: 'type' } | { do: 'scroll'; dir: 'up' | 'down' | 'top' | 'bottom' }
+  | { do: 'read' } | { do: 'summarize' } | { do: 'explain' } | { do: 'points' } | { do: 'find'; q: string } | { do: 'goto'; q: string; /** They said click or press. */ press?: true } | { do: 'site'; more?: boolean } | { do: 'form'; said: string } | { do: 'ask'; q: string } | { do: 'compare' } | { do: 'study'; what: string; /** Something to press first. */ from?: string }
+  | { do: 'link'; nth?: number; label?: string } | { do: 'type'; text?: string; field?: string } | { do: 'key'; key: string } | { do: 'select'; option: string; field?: string } | { do: 'check'; label: string; on: boolean } | { do: 'submit' } | { do: 'fetch'; url: string; q?: string } | { do: 'shot' } | { do: 'wait'; text: string } | { do: 'scroll'; dir: 'up' | 'down' | 'top' | 'bottom' }
   | { do: 'tabs' } | { do: 'newTab' } | { do: 'switchTab'; title: string } | { do: 'closeTab' }
   | { do: 'bookmark'; on: boolean } | { do: 'later' } | { do: 'view'; view: 'page' | 'read' }
 export type BrowserIntent =
@@ -40,14 +40,14 @@ function onScreen(t: string): Step | null {
   if (/^(?:please )?read(?: (?:this|it|that|here))*$/.test(t)) return { do: 'read' }
   if (PERSONAL.test(t)) return null
   const m = GO.exec(t) ?? /^(.+?) (?:enga|enge|engae|yenga)(?: iruk\w*)?$/.exec(t) ?? /^(.+?) (?:page|section) (?:ku |kku )?(?:po|open pannu|kaattu|kaami)(?:nga)?$/.exec(t) ?? /^(.+?) எங்கே?(?: (?:இருக்கு|உள்ளது))?$/.exec(t)
-  if (m) { const bareQ = m[1].replace(/ (?:here|please|(?:on|in|of) (?:this|the) (?:page|site|website))$/g, ''), q = bareQ.replace(/ (?:page|section|link|button|tab|menu|option|area|form|details?|info(?:rmation)?)$/, '').trim(); if (q && !/^(?:top|bottom|end|start|it|this|that)$/.test(q) && (bareQ !== m[1] || !PLACES.test(bareQ))) return { do: 'goto', q }; return null }
+  if (m) { const bareQ = m[1].replace(/ (?:here|please|(?:on|in|of) (?:this|the) (?:page|site|website))$/g, ''), q = bareQ.replace(/ (?:page|section|link|button|tab|menu|option|area|form|details?|info(?:rmation)?)$/, '').trim(); if (q && !/^(?:top|bottom|end|start|it|this|that)$/.test(q) && (bareQ !== m[1] || !PLACES.test(bareQ))) return { do: 'goto', q, ...(/^(?:please |can you |could you )?(?:click|press|tap)\b/.test(t) ? { press: true as const } : {}) }; return null }
   if (/^(?:who|what|when|where|why|how|which|does|do|is|are|did|can|has|have|tell me|list|give me|any)\b/.test(t)) return { do: 'ask', q: t }
   return null
 }
 
 function one(raw: string, on: { browsing: boolean; here?: boolean }): { step: Step; explicit: boolean } | null {
   const web = BROWSER.test(raw), page = PAGE.test(raw), url = DOMAIN.test(raw), ex = web || url
-  const t = raw.replace(/\b(?:in|on|using|with|via) (?:google |my |the )?(?:chrome|browser|new tab)\b|\bchrome\s*(?:-?\s*la|le)\b|குரோமில்/g, ' ').replace(/\s+/g, ' ').trim()
+  const t = (/^(?:please )?(?:click|press|tap)\b/.test(raw) ? raw : raw.replace(/\b(?:in|on|using|with|via) (?:a |the )?new tab\b/g, ' ')).replace(/\b(?:in|on|using|with|via) (?:google |my |the )?(?:chrome|browser)\b|\bchrome\s*(?:-?\s*la|le)\b|குரோமில்/g, ' ').replace(/\s+/g, ' ').trim()
   const hit = (step: Step, explicit = ex) => ({ step, explicit })
   let m: RegExpExecArray | null
   // back / forward / reload / scroll
@@ -66,6 +66,8 @@ function one(raw: string, on: { browsing: boolean; here?: boolean }): { step: St
   if (/\b(?:list|show|what are|which|organi[sz]e|see)\b.*\b(?:open |my |browser |chrome )*tabs\b/.test(t)) return hit({ do: 'tabs' }, true)
   if ((m = /^(?:switch|go|change|move) (?:to |back to )?(?:the )?(.+?) tab$|^switch tabs? to (.+)$/.exec(t))) return hit({ do: 'switchTab', title: (m[1] ?? m[2]).trim() }, true)
   if (/^close (?:the |this |that |your |bobo'?s? )?(?:tab|tab you opened)$/.test(t)) return hit({ do: 'closeTab' }, true)
+  // “analyse the ideas”, “open innovation hub and analyse the ideas”: a list on the page, all of it
+  if (on.here && (m = /^(?:please |can you |could you |now )*(?:(?:open|go to|click(?: on)?|show) (?:the )?(.+?)(?: page)?(?:,| and| then| la)+ (?:then )?|(.+?) page (?:and )?)?(?:fully |completely )?(?:do (?:an? )?)?(?:an+a?l+[iy]+[sz]\w*|an+a?l+[iy]s\w*|an+ay+i?s\w*|review|study) (?:of |about )?(?:all |the |these |this |every |each |its )*([\p{L}][\p{L} -]{1,30}?)(?: (?:here|there|in (?:it|this page|detail)|on (?:it|this page|the page)|and (?:etc|so on|more|everything).*|etc.*))?$/u.exec(t)) && !/(?:^|\b)(?:web ?sites?|sites?|pages?|article|tab|text|form)$/.test(m[3]) && !OURS.test(m[3])) { const from = (m[1] ?? m[2])?.trim(); return hit({ do: 'study', what: m[3].trim(), ...(from ? { from } : {}) }, true) }
   // a whole website, and forms
   if (/^(?:please |can you )?(?:continue|carry on|keep) (?:the )?(?:analy\w+|reading)(?: (?:the|this) (?:web ?site|site))?$|^analy\w+ more(?: pages)?$/.test(t) && (on.browsing || web)) return hit({ do: 'site', more: true }, true)
   if (/^(?:please |can you |could you )?(?:fully |completely |deeply )?(?:do (?:a |an )?)?(?:(?:full |complete |deep )?(?:analy[sz]\w*|anali[sz]\w*|scan|explore|study|crawl|audit|go through|read|learn|check)) (?:of |about )?(?:(?:the|this|that|whole|full|entire|complete|all|every|its) )*(?:web ?sites?|sites?|pages (?:of|on|in) (?:the|this) (?:web ?)?site|all (?:the )?pages|pages)\b/.test(t) && !OURS.test(t) || on.here && /^(?:please )?(?:full |complete )?(?:analy[sz]\w*|anali[sz]\w*)(?: (?:this|it|everything|fully|a ?(?:to|-) ?z))*$/.test(t)) return hit({ do: 'site' }, true)
@@ -78,6 +80,13 @@ function one(raw: string, on: { browsing: boolean; here?: boolean }): { step: St
   if (!on.here && on.browsing && !OURS.test(t.replace(/\bcontacts?\b/, '')) && ((m = /^(?:please )?(?:find|look for|locate|where is|show me|go to)(?: me)? (?:the |its |their )?(.+?)(?: (?:section|part|details|info|information))(?: (?:on|in) (?:this|the) (?:page|site|article))?$/.exec(t)) || (m = /^(?:please )?(?:find|look for|locate|where is|search(?: for)?)(?: me)? (?:the )?(.+?) (?:on|in) (?:this|the|current) (?:page|site|article|web ?page)$/.exec(t)))) return hit({ do: 'find', q: m[1] }, ex)
   if (/^(?:what(?:'s| is| does)|tell me about|describe) (?:this|the|that|it)(?: (?:current|open))?(?: (?:web ?site|site|web ?page|page|article|company|shop))?(?: (?:about|do|for|all about))?$/.test(t) && (page || on.browsing)) return hit({ do: 'explain' }, ex)
   if ((page || on.browsing && /\b(?:it|this|here)\b/.test(t)) && /^(?:what|who|when|where|why|how|which|does|is|are|did|can)\b/.test(t) && !/\b(?:time|weather|your|you)\b/.test(t) && !OURS.test(t)) return hit({ do: 'ask', q: t.replace(PAGE, ' ').replace(/\s+(?:on|in|from|of)?\s*$/, '').trim() }, ex)
+  // keys, choices and forms
+  if ((m = /^(?:please )?(?:press|hit) (?:the )?(enter|escape|esc|tab|page ?down|page ?up)(?: key)?$/.exec(t))) return hit({ do: 'key', key: { enter: 'Enter', escape: 'Escape', esc: 'Escape', tab: 'Tab', pagedown: 'PageDown', pageup: 'PageUp' }[m[1].replace(' ', '')]! })
+  if (on.browsing && (/^(?:please )?(?:submit|send)(?: (?:it|this|that|the (?:form|message|enquiry|details)|the filled form))?(?: now)?$/.test(t))) return hit({ do: 'submit' }, true)
+  if (on.browsing && /^(?:please )?(?:take|capture|grab) (?:a |the )?(?:screen ?shot|picture|snapshot)(?: of (?:this|the|that)? ?(?:page|site|website|it|this))?$|^screen ?shot$/.test(t)) return hit({ do: 'shot' }, true)
+  if ((m = /^wait (?:for|until) ["“']?(.+?)["”']?(?: (?:appears?|shows?(?: up)?|loads?))?$/.exec(t)) && on.browsing) return hit({ do: 'wait', text: m[1] })
+  if (on.browsing && (m = /^(?:please )?(?:un)?(?:tick|check) (?:the )?(?:box )?["“']?(.+?)["”']?(?: (?:box|check ?box|option))?$/.exec(t)) && !/^(?:if|whether|for|the weather)\b/.test(m[1])) return hit({ do: 'check', label: m[1], on: !/^(?:please )?un/.test(t) })
+  if ((m = /^(?:please )?(?:select|choose|pick|set) ["“'](.+?)["”'](?: (?:in|from|for|under|as) (?:the )?(.+?)(?: (?:list|menu|dropdown|drop-down|field|box))?)?$/.exec(t)) || (m = /^(?:please )?(?:select|choose|pick) (.+?) (?:in|from|for|under) (?:the )?(.+?)(?: (?:list|menu|dropdown|drop-down|field|box))$/.exec(t))) return hit({ do: 'select', option: m[1].trim(), field: m[2]?.trim() })
   // a website is on screen: named sites and "the first link" are still themselves
   if (on.here && !NTH.some(([re]) => re.test(t)) && !/\btabs?$/.test(t)) { const named = /^(?:please )?(?:open|go to|visit|take me to|launch|show me) (?:the )?(.+)$/.exec(t)?.[1]; if (!DOMAIN.test(t) && !(named && siteOf(named))) { const s = onScreen(t); if (s) return hit(s, true) } }
   // pressing and typing
@@ -85,7 +94,7 @@ function one(raw: string, on: { browsing: boolean; here?: boolean }): { step: St
   const nth = NTH.find(([re]) => re.test(t))?.[1]
   if (press && nth && /\b(?:result|link|one|video|article|item|option|repo(?:sitory)?|button)\b|முடிவ|இணைப்ப|\blink ah\b|\bresult ah\b/.test(t)) return hit({ do: 'link', nth }, ex)
   if ((m = /^(?:please )?(?:click|press|tap|hit)(?: on)? (?:the |that )?["“']?(.+?)["”']?(?: (?:button|link|option|tab|icon|menu))?$/.exec(t)) || (m = /^(.+?)(?: button| link)?(?: a+h?)? (?:click|press) pannu(?:nga)?$/.exec(t))) return hit({ do: 'link', label: m[1].trim() })
-  if ((m = /^(?:type|enter|write|put|fill)(?: in)? ["“'](.+?)["”'](?: (?:in|into|on|as|for) (?:the )?(.+?)(?: (?:field|box|input))?)?$/.exec(t)) || (m = /^(?:type|enter) (.+?) (?:in|into) (?:the )?(.+?)(?: (?:field|box|input))$/.exec(t))) return hit({ do: 'type' })
+  if ((m = /^(?:type|enter|write|put|fill)(?: in)? ["“'](.+?)["”'](?: (?:in|into|on|as|for) (?:the )?(.+?)(?: (?:field|box|input))?)?$/.exec(t)) || (m = /^(?:type|enter) (.+?) (?:in|into) (?:the )?(.+?)(?: (?:field|box|input))$/.exec(t))) return hit({ do: 'type', text: m[1].trim(), field: m[2]?.trim() })
   // searching
   const s = /^(?:please |can you )?(?:(?:do a )?(?:google |web )?search|google|look up)(?: (?:the web|online|google|the internet|(?:on )?(youtube|github|amazon|flipkart|wikipedia|reddit)))?(?: for| about)? (.+)$/.exec(t) ?? /^(.+?)(?: a+h?| pathi| patthi)? (?:search pannu(?:nga)?|thedu(?:nga)?)$/.exec(t)?.reduce<string[]>((a, x, i) => (i === 1 ? [a[0], '', x] : [x]), []) ?? /^(.+?)(?:ஐ|ப் பற்றி|யை)? ?(?:தேடு(?:ங்கள்)?)$/.exec(t)?.reduce<string[]>((a, x, i) => (i === 1 ? [a[0], '', x] : [x]), [])
   if (s) { let q = s[2].trim(), site = s[1]; const tail = / (?:on|in) (youtube|github|amazon|flipkart|wikipedia|reddit)$/.exec(q); if (tail) { q = q.slice(0, tail.index); site = tail[1] } if (q && !(OURS.test(q) && !ex)) return hit({ do: 'search', q, on: site || undefined }, ex || !!site) }
@@ -116,6 +125,8 @@ export function parseBrowser(text: string, on: { browsing: boolean; paused?: boo
   if (on.paused && /^(?:cancel|forget it|never ?mind|drop it|leave it|vendaam|venda|வேண்டாம்)(?: (?:the |that )?(?:browser )?task)?$|^cancel (?:the )?browser task$/.test(t)) return { kind: 'drop' }
   const chrome = /\b(?:chrome|browser)\b|குரோம்/.test(t)
   const whole = /^(?:please |can you )?(?:fully |full )?(?:analy[sz]\w*|anali[sz]\w*|scan|explore|study)\b/.test(t) && DOMAIN.test(t) ? siteOf(t) : null; if (whole) return { kind: 'steps', steps: [{ do: 'open', ...whole }, { do: 'site' }], explicit: true, chrome }
+  // “fetch tea.com and tell me the price”: read in the background, answer from it
+  const f = /^(?:please |can you |could you )?(?:web ?fetch|fetch|get the (?:text|content)s? (?:of|from))\b/.test(t) && siteOf(t); if (f) { const q = DOMAIN.exec(flat); const rest = q ? flat.slice(q.index + q[0].length).replace(/^[\s,]*(?:and|then)?\s*(?:tell me|find|answer|get|show me|say)?\s*/i, '').trim() : ''; const own = q ? siteOf(q[0]) ?? f : f; return { kind: 'steps', steps: [{ do: 'fetch', url: own.url, ...(rest ? { q: rest } : {}) }], explicit: true, chrome } }
   // several steps in one sentence, but only if every part is a step we understand
   const parts = t.split(/\s*(?:,\s*(?:and\s+)?then\s+|\s+and then\s+|\s+then\s+|;\s*|,\s*(?=(?:open|search|scroll|click|read|summari)))|\s+and\s+(?=(?:open|search|scroll|click|press|read|summari[sz]e|go back|reload|type)\b)|\s+(?:apram|appuram)\s+/).filter(Boolean)
   const steps: Step[] = []; let explicit = false, browsing = on.browsing
@@ -126,4 +137,4 @@ export function parseBrowser(text: string, on: { browsing: boolean; paused?: boo
   return null
 }
 /** Matching is done in lower case; what gets searched keeps the person's own capitals. */
-function keepCase(steps: Step[], flat: string): Step[] { const low = flat.toLowerCase(), own = (s: string) => { const i = low.indexOf(s); return i < 0 ? s : flat.slice(i, i + s.length) }; return steps.map((s) => (s.do === 'search' ? { ...s, q: own(s.q) } : s.do === 'form' ? { ...s, said: flat } : s)) }
+function keepCase(steps: Step[], flat: string): Step[] { const low = flat.toLowerCase(), own = (s: string) => { const i = low.indexOf(s); return i < 0 ? s : flat.slice(i, i + s.length) }; return steps.map((s) => (s.do === 'search' ? { ...s, q: own(s.q) } : s.do === 'type' && s.text ? { ...s, text: own(s.text) } : s.do === 'form' ? { ...s, said: flat } : s)) }

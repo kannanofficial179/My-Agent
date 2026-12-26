@@ -113,11 +113,15 @@ async function whyNoReply(base: string, f: typeof fetch): Promise<ChatFailure> {
   const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 5000)
   try {
     await f(`${new URL(base).origin}/`, { mode: 'no-cors', credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', signal: ctl.signal })
-    return { kind: 'CORS_ERROR', unreachable: true, error: 'The AI provider could not be reached from this page: its server is there, but the browser did not let the app send the request or read the reply. An ad blocker or privacy extension can cause this; so can a provider that doesn’t accept calls from web pages.' }
+    return { kind: 'CORS_ERROR', unreachable: true, error: 'The AI provider could not be reached from this page: its server is there, but the browser did not let the app send the request or read the reply. An ad blocker or privacy extension can cause this; so can a provider that doesn’t accept calls from web pages. On a computer, turn on the live browser in Browser: then I can ask the provider from there.' }
   } catch {
     return { kind: 'NETWORK_ERROR', unreachable: true, error: 'The AI provider could not be reached: the request got no response at all. Check the provider URL, your connection, and any VPN, firewall or ad blocker.' }
   } finally { clearTimeout(timer) }
 }
+
+/** A provider that takes no calls from web pages is asked through the live browser's program on this computer, when that is on. */
+let viaHere = ''
+const here = async (url: string, init: RequestInit) => { const r = await (await import('@/browser/live/client')).relay(url, init); if (!r) throw new Error('no relay'); return r }
 
 export async function chat(system: string, user: string, f: typeof fetch, o: ChatOptions = {}): Promise<ChatAnswer | ChatFailure> {
   const s = useApp.getState().settings; const key = getApiKey(); const model = s.agentOnlineModel.trim() || 'default'
@@ -136,12 +140,12 @@ export async function chat(system: string, user: string, f: typeof fetch, o: Cha
   // some models have no system role: the same instructions then open the first message
   let noSystem = false; const fold = (m: ReturnType<typeof asMessages>) => (noSystem ? [{ role: 'user' as const, content: `${m[0].content}\n\n${m[1].content}` }, ...m.slice(2)] : m)
   const cancelled: ChatFailure = { kind: 'CANCELLED', error: 'The request was cancelled.' }
-  const attempt = async (): Promise<ChatAnswer | ChatFailure | null> => {
+  const attempt = async (local = viaHere === base): Promise<ChatAnswer | ChatFailure | null> => {
     const ctl = new AbortController(); let late = false
     const over = () => { late = true; ctl.abort() }; let timer = setTimeout(over, o.timeoutMs ?? 30_000)
     const cancel = () => ctl.abort(); o.signal?.addEventListener('abort', cancel)
     try {
-      const res = await f(`${base}/chat/completions`, {
+      const res = await (local ? here : f)(`${base}/chat/completions`, {
         method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer', signal: ctl.signal,
         headers: { 'Content-Type': 'application/json', ...(key ? { Authorization: `Bearer ${key}` } : {}) },
         // OpenAI's newer models reject `max_tokens` and a custom temperature; other compatible servers expect the older fields.
@@ -170,7 +174,7 @@ export async function chat(system: string, user: string, f: typeof fetch, o: Cha
       type Body = { choices?: { message?: { content?: string } }[]; usage?: Usage; error?: { code?: string; type?: string; message?: string } }
       const j = (await res.json().catch(() => null)) as Body | null
       if (ctl.signal.aborted) throw new Error('aborted')
-      if (res.status === 400 && !noSystem && /system.{0,30}(?:role|message|instruction|prompt)|role.{0,30}system|developer instruction/i.test(j?.error?.message ?? '')) { noSystem = true; return attempt() }
+      if (res.status === 400 && !noSystem && /system.{0,30}(?:role|message|instruction|prompt)|role.{0,30}system|developer instruction/i.test(j?.error?.message ?? '')) { noSystem = true; return attempt(local) }
       if (!res.ok) return refusal(res.status, j?.error?.code ?? j?.error?.type ?? '', j?.error?.message ?? '', model, !!key)
       const text = j?.choices?.[0]?.message?.content?.trim()
       return text ? { text, model, usage: tokens(j?.usage) } : { kind: 'INVALID_RESPONSE', error: 'The AI provider returned no answer this app can read. Check that the URL points to an OpenAI-compatible service.' }
@@ -184,7 +188,8 @@ export async function chat(system: string, user: string, f: typeof fetch, o: Cha
   const retries = o.retries ?? 2
   for (let i = 0; ; i++) {
     if (o.signal?.aborted) return done(cancelled)
-    const r = await attempt()
+    let r = await attempt()
+    if (r === null && !o.signal?.aborted && isOnline()) { const other = viaHere !== base; r = await attempt(other); if (r) viaHere = other ? base : '' }
     const passing = r === null ? isOnline() : 'error' in r && PASSING.includes(r.kind)
     if (!passing || i >= retries) return done(r ?? (await whyNoReply(base, f)))
     await new Promise((next) => setTimeout(next, (o.backoffMs ?? 600) * 2 ** i))

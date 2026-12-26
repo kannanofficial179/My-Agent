@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Lightbulb, RefreshCw, Undo2 } from 'lucide-react'
-import { Button, Spinner, cx } from '@/components/ui'
+import { Button, PageLoader, cx } from '@/components/ui'
 import { ConfirmModal, GameFrame, LevelPicker, ResultModal, StatRow, TimerChip } from '../shared/ui'
 import { gameSfx, useGamePrefs, useLoadedSave, usePersist, useStopwatch } from '../shared/hooks'
 import { finishRun, fmtTime } from '../shared/finish'
@@ -18,7 +18,7 @@ function fresh(n: N): State {
 
 export default function LightsOut() {
   const { loading, saved } = useLoadedSave<State>('lights-out')
-  if (loading) return <Spinner label="Loading…" />
+  if (loading) return <PageLoader label="Loading…" />
   return <Grid saved={saved} />
 }
 

@@ -1,7 +1,8 @@
 /** The interactive checklist of one audit, inside the chat. It reads the live record, so progress shows as it happens. */
 import { useEffect, useState } from 'react'
+import { Loader } from '@/components/Loader'
 import { Link } from 'react-router-dom'
-import { Check, ChevronDown, CircleAlert, Loader2, Undo2 } from 'lucide-react'
+import { Check, ChevronDown, CircleAlert, Undo2 } from 'lucide-react'
 import { Badge, Button, cx, Progress } from '@/components/ui'
 import { ALL_GOOD, approve, cancel, execute, latest, loadAudits, runnable, selectAll, skip, toggle, undoLast, useAudit } from '@/audit/engine'
 import { AREA_STATE_NAME, PRIORITIES, PRIORITY_NAME, RISK_NAME, STATUS_NAME, type AreaState, type Audit, type Priority, type Task } from '@/audit/types'
@@ -22,7 +23,7 @@ function Row({ audit, t, live }: { audit: Audit; t: Task; live: boolean }) {
   return (
     <li className="rounded-2xl border border-line bg-surface-1 p-2.5">
       <div className="flex items-start gap-2.5">
-        {t.status === 'running' ? <Loader2 size={17} className="mt-0.5 shrink-0 animate-spin text-accent" aria-hidden />
+        {t.status === 'running' ? <Loader size={17} className="mt-0.5" />
           : t.status === 'completed' ? <Check size={17} className="mt-0.5 shrink-0 text-good" aria-hidden />
           : runnable(t) ? <input type="checkbox" className="mt-0.5 h-[17px] w-[17px] shrink-0 accent-[var(--accent)]" aria-label={`Select ${t.title}`} disabled={!pickable} checked={['selected', 'ready', 'waiting_approval'].includes(t.status)} onChange={(e) => void toggle(audit.id, t.id, e.target.checked)} />
           : <CircleAlert size={17} className="mt-0.5 shrink-0 text-muted" aria-hidden />}

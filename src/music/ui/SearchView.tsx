@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ChevronLeft, Clock, Disc3, Globe, ListMusic, Loader2, Mic2, Play, Plus, Search, Shuffle, WifiOff, X } from 'lucide-react'
+import { Loader } from '@/components/Loader'
+import { Check, ChevronLeft, Clock, Disc3, Globe, ListMusic, Mic2, Pause, Play, Plus, Search, Shuffle, WifiOff, X } from 'lucide-react'
 import type { Playlist, Track } from '@/db/types'
 import { Button, Empty, Spinner, cx } from '@/components/ui'
 import { useApp } from '@/store/app'
@@ -76,11 +77,11 @@ export function SearchView({ tracks, playlists, loaded, onOpenPlaylist, renderTr
   }, [autoNet, debounced])   // eslint-disable-line react-hooks/exhaustive-deps
 
   const playTracks = (list: Track[], shuffle = false) => { if (list.length) void usePlayer.getState().playTracks(online ? list : list.filter((t) => t.kind === 'local'), 0, { shuffle }) }
-  const playHit = async (h: SongHit) => {
+  const playHit = (h: SongHit) => {
     if (h.track) return playTracks([h.track])
     if (!h.videoId) return
-    const r = await lib.addYouTubeTrack({ url: `https://www.youtube.com/watch?v=${h.videoId}`, title: h.title, artist: h.artist })
-    if (r.ok) void usePlayer.getState().playTracks([r.value], 0)
+    // played from where it was found: nothing is added to the library
+    void usePlayer.getState().playTracks([tracks.find((t) => t.ytVideoId === h.videoId) ?? onlineTrack(h)], 0)
   }
   const submit = () => { setDebounced(query); setFocus(false); if (query.trim()) remember(query) }
   const pick = (v: string) => { setQuery(v); setDebounced(v); setFocus(false); remember(v); input.current?.blur() }
@@ -110,7 +111,7 @@ export function SearchView({ tracks, playlists, loaded, onOpenPlaylist, renderTr
           <ul className="flex flex-wrap gap-2">{recent.map((r) => <li key={r} className="flex items-center rounded-full bg-surface-2 pl-3.5"><button onClick={() => pick(r)} className="flex items-center gap-1.5 py-1.5 text-[14px]"><Clock size={13} className="text-muted" />{r}</button><button onClick={() => forget(r)} aria-label={`Remove ${r} from recent searches`} className="grid h-8 w-8 place-items-center text-muted hover:text-ink"><X size={13} /></button></li>)}</ul></section>
         : null)}
 
-      {hasQuery && !loaded && <Spinner label="Searching…" />}
+      {hasQuery && !loaded && <div className="grid place-items-center py-16"><Spinner label="Searching…" /></div>}
       {hasQuery && loaded && (
         open ? <ArtistProfile person={open} tracks={tracks} playlists={playlists} onBack={() => setOpen(null)} playTracks={playTracks} onOpenPlaylist={onOpenPlaylist} renderTracks={renderTracks} playHit={playHit} /> : (
           <div aria-busy={typing} onClickCapture={() => remember(debounced)} className={cx(typing && 'opacity-70 transition-opacity')}>
@@ -132,10 +133,10 @@ export function SearchView({ tracks, playlists, loaded, onOpenPlaylist, renderTr
             {showNet && (
               <Group title="Online">
                 {!net && <Button onClick={() => void lookOnline()} icon={<Globe size={15} />} disabled={!online}>Also search online for “{debounced.trim()}”</Button>}
-                {net?.state === 'loading' && <p role="status" className="m-meta flex items-center gap-2"><Loader2 size={15} className="animate-spin" />Searching online…</p>}
+                {net?.state === 'loading' && <p role="status" className="m-meta flex items-center gap-2"><Loader size={15} />Searching online…</p>}
                 {net?.state === 'error' && <div role="alert" className="tint t-remind m-meta rounded-2xl px-3.5 py-2.5">{net.error} <button onClick={() => void lookOnline()} className="font-medium underline">Try again</button></div>}
                 {net?.state === 'done' && (net.songs.length
-                  ? <><ul className="space-y-1">{net.songs.slice(0, netLimit).map((h) => <OnlineRow key={h.id} h={h} onPlay={() => void playHit(h)} />)}</ul>
+                  ? <><ul className="space-y-1">{net.songs.slice(0, netLimit).map((h) => <OnlineRow key={h.id} h={h} saved={tracks.find((t) => t.ytVideoId === h.videoId)} onPlay={() => void playHit(h)} />)}</ul>
                     {net.songs.length > netLimit && <div className="mt-2"><Button size="sm" onClick={() => setNetLimit((n) => n + PAGE * 2)}>Show more ({net.songs.length - netLimit})</Button></div>}</>
                   : <p className="m-meta">Nothing online matched in a way that could be checked.</p>)}
               </Group>
@@ -165,9 +166,24 @@ function Poster({ id }: { id?: string }) {
   if (id && !bad) return <img src={`https://i.ytimg.com/vi/${id}/mqdefault.jpg`} alt="" loading="lazy" onError={() => setBad(true)} className="h-12 w-12 shrink-0 rounded-lg bg-surface-2 object-cover" />
   return <span className="grid h-12 w-12 shrink-0 place-items-center rounded-lg bg-surface-2 text-muted"><Globe size={16} /></span>
 }
-function OnlineRow({ h, onPlay }: { h: SongHit; onPlay: () => void }) {
-  return <li className="flex items-center gap-3 rounded-xl px-1.5 py-2"><Poster id={h.videoId} /><span className="min-w-0 flex-1"><span className="m-row-title line-clamp-2 [overflow-wrap:anywhere] sm:line-clamp-1">{h.title}</span><span className="m-meta block truncate">{h.artist} · discovered, not in your library</span></span><Button size="sm" onClick={onPlay} aria-label={`Add & play ${h.title}`} icon={<Plus size={14} />}><span className="max-sm:hidden">Add &amp; play</span></Button></li>
+/** A song found online. Pressing the row plays it from there; it joins the library only through its own button. */
+function OnlineRow({ h, saved, onPlay }: { h: SongHit; /** The same video, once it is in the library. */ saved?: Track; onPlay: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const now = usePlayer((s) => { const c = s.queue[s.index]; return !!c?.ytVideoId && c.ytVideoId === h.videoId ? s.status : null }), on = now === 'playing' || now === 'loading'
+  const press = () => { if (on) usePlayer.getState().pause(); else if (now === 'paused') void usePlayer.getState().play(); else onPlay() }
+  const add = async () => { if (busy) return; setBusy(true); try { await lib.putTrack({ ...onlineTrack(h), addedAt: Date.now() }) } finally { setBusy(false) } }
+  return (
+    <li data-testid="online-song" className={cx('flex items-center gap-1 rounded-xl pr-1.5 transition-colors hover:bg-surface-2/70', now && 'bg-surface-2/70')}>
+      <button type="button" onClick={press} aria-label={`${on ? 'Pause' : 'Play'} ${h.title}`} className="group flex min-w-0 flex-1 items-center gap-3 rounded-xl px-1.5 py-2 text-left">
+        <span className="relative shrink-0"><Poster id={h.videoId} /><span aria-hidden className={cx('absolute inset-0 grid place-items-center rounded-lg bg-black/45 text-white transition-opacity', now ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100')}>{now === 'loading' ? <Loader size={18} /> : on ? <Pause size={17} fill="currentColor" /> : <Play size={17} fill="currentColor" />}</span></span>
+        <span className="min-w-0 flex-1"><span className={cx('m-row-title line-clamp-2 [overflow-wrap:anywhere] sm:line-clamp-1', now && 'text-accent')}>{h.title}</span><span className="m-meta block truncate">{h.artist}{now === 'loading' ? ' · Loading…' : on ? ' · Playing online' : now === 'paused' ? ' · Paused' : now === 'error' ? ' · Can’t be played here' : ''}</span></span>
+      </button>
+      {saved ? <span role="img" aria-label="In your library" title="In your library" className="grid h-10 w-10 shrink-0 place-items-center text-good"><Check size={18} /></span>
+        : <button type="button" disabled={busy} onClick={() => void add()} aria-label={`Add ${h.title} to your library`} title="Add to your library" className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-muted hover:bg-surface-3 hover:text-ink disabled:opacity-50"><Plus size={18} /></button>}
+    </li>)
 }
+/** What the player needs to play a result as it is. The id is the video's own, so adding it later is the same song. */
+const onlineTrack = (h: SongHit): Track => ({ id: `yt-${h.videoId}`, kind: 'youtube', title: h.title.slice(0, 160), artist: h.artist?.slice(0, 120) || undefined, url: `https://www.youtube.com/watch?v=${h.videoId}`, ytVideoId: h.videoId, addedAt: 0, favourite: false, playCount: 0 })
 
 function TopCard({ top, onArtist, onOpenPlaylist, playHit, playTracks }: { top: TopResult; onArtist: (p: Person) => void; onOpenPlaylist: (id: string) => void; playHit: (h: SongHit) => void; playTracks: (t: Track[], shuffle?: boolean) => void }) {
   const shell = 'flex items-center gap-4 rounded-3xl border border-line bg-surface-1 p-4'

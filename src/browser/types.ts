@@ -21,11 +21,11 @@ export interface Tab {
 export interface Hit { title: string; url: string; snippet: string }
 export interface FormField { name: string; label: string; type: string; required?: boolean; options?: string[] }
 export interface PageForm { method: 'get' | 'post'; action: string; fields: FormField[]; hidden?: Record<string, string> }
-export interface PageContent { url: string; /** What the link to it was called. */ name?: string; forms?: PageForm[]; title: string; description?: string; blocks: { h?: number; text: string; /** Where the section starts in the real page. */ id?: string }[]; links: { text: string; url: string }[]; contacts: string[] }
+export interface PageContent { url: string; /** What the link to it was called. */ name?: string; forms?: PageForm[]; title: string; description?: string; blocks: { h?: number; text: string; /** Where the section starts in the real page. */ id?: string; /** Its number in a numbered list. */ n?: number }[]; links: { text: string; url: string }[]; contacts: string[] }
 
 export interface Saved { kind: 'history' | 'bookmark' | 'reading'; id: string; owner?: string; url: string; title: string; at: number }
-export interface SavedTabs { kind: 'tabs'; id: string; owner?: string; tabs: { entries: Entry[]; at: number; view: View }[]; active: number; at: number }
-export type BrowserRow = Saved | SavedTabs
+export interface SavedTabs { kind: 'tabs'; id: string; owner?: string; tabs: { /** Kept so a page open in the live browser is found again. */ id?: string; entries: Entry[]; at: number; view: View }[]; active: number; at: number }
+export type BrowserRow = Saved | SavedTabs | TaskRow
 
 /** 'list' is Hobbay's own short list, which Bobo can read. */
 export type SearchId = 'bing' | 'google' | 'list' | 'duckduckgo'
@@ -49,8 +49,24 @@ export interface BrowserProvider {
   check(url: string, signal: AbortSignal): Promise<Verdict>
   read(url: string, signal: AbortSignal): Promise<PageContent>
   search(q: string, signal: AbortSignal): Promise<Hit[]>
+  /** A real browser: its pages can be seen and used, not only framed. */ live?: true
+  /** Opens the page itself. Without it, the surface does. `keep`: a page already open there is left as it is. */
+  load?(tab: string, url: string, how: 'keep' | 'fresh' | 'back' | 'forward', signal: AbortSignal): Promise<{ url: string; title: string }>
+  /** The person closed the tab, or moved to it. */ closed?(tab: string): void; section?(tab: string, id: string): void
   /** Loaded only when a page is first shown. */
   surface(): Promise<{ default: ComponentType<SurfaceProps> }>
+}
+// ---------- one task Bobo did or is doing in the live browser. Kept on this device so it survives a refresh; typed values are never in it.
+export type TaskState = 'CREATED' | 'UNDERSTANDING' | 'PLANNING' | 'READY' | 'RUNNING' | 'WAITING_FOR_USER' | 'PAUSED' | 'RECOVERING' | 'VERIFYING' | 'COMPLETED' | 'FAILED' | 'CANCELLED'
+export interface TaskItem { title: string; url: string; facts: Record<string, string> }
+export interface TaskRow {
+  kind: 'task'; id: string; owner?: string; at: number; updated: number; state: TaskState
+  /** The request, without e-mail addresses, numbers or quoted text. */ goal: string
+  plan: string[]; now?: string; steps: { label: string; ok: boolean; note?: string; at: number }[]
+  /** Pages really opened, and which of them were read. */ pages: { url: string; title: string; read: boolean }[]
+  items: TaskItem[]; notes: { text: string; url: string }[]
+  approvals: { what: string; host: string; ok: boolean; at: number }[]; /** Marks of what was already sent, so nothing is sent twice. */ sent: string[]
+  answer?: string; question?: string; error?: string; /** The page's own words the outcome rests on. */ evidence?: string
 }
 /** `code` is stable, `message` is safe to show. */
 export class BrowserError extends Error { constructor(public code: string, message: string) { super(message); this.name = 'BrowserError' } }

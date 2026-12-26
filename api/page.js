@@ -60,16 +60,18 @@ const BREAK = /^(?:p|div|li|h[1-6]|td|th|tr|table|ul|ol|dl|dd|dt|section|article
 export function blocksOf(html) {
   const main = /<main[\s>][\s\S]*<\/main>/i.exec(html)?.[0], foot = main && !/<footer/i.test(main) ? [...html.matchAll(/<footer[\s>][\s\S]*?<\/footer>/gi)].at(-1)?.[0] ?? '' : ''
   const src = (main ? main + foot : html.match(/<body[\s>][\s\S]*/i)?.[0] ?? html).replace(/<!--[\s\S]*?-->/g, ' ').replace(/<(script|style|noscript|svg|nav|iframe|template|select)[\s>][\s\S]*?<\/\1>/gi, ' ')
-  const out = []; let size = 0, buf = '', linked = 0, link = 0, h = 0, id = ''
+  const out = []; let size = 0, buf = '', linked = 0, link = 0, h = 0, id = '', num = 0; const ol = []
   const flush = () => {
     const text = decode(buf).replace(/\s+/g, ' ').trim().slice(0, 1200), menu = !h && text.length < 160 && linked >= buf.replace(/[|•·»/]/g, ' ').replace(/\s+/g, ' ').trim().length * .8 || /^(?:toggle navigation|skip to (?:main )?content|menu)$/i.test(text)
-    if (text.length >= 3 && !menu && out.at(-1)?.text !== text && size < 24_000 && out.length < 400) { size += text.length; out.push({ ...(h ? { h } : {}), text, ...(id ? { id } : {}) }); id = '' }
+    if (text.length >= 3 && !menu && out.at(-1)?.text !== text && size < 24_000 && out.length < 400) { size += text.length; out.push({ ...(h ? { h } : {}), text, ...(id ? { id } : {}), ...(num && !h ? { n: num } : {}) }); id = ''; if (!h) num = 0 }
     buf = ''; linked = 0
   }
   for (const m of src.matchAll(/<(\/?)([a-z][a-z0-9]*)([^>]*)>|([^<]+)/gi)) {
     if (m[4] !== undefined) { buf += m[4]; if (link) linked += m[4].replace(/\s+/g, ' ').trim().length; continue }
     const tag = m[2].toLowerCase(), end = m[1] === '/'
     if (BREAK.test(tag)) { flush(); h = !end && /^h[1-6]$/.test(tag) ? Number(tag[1]) : 0 } else if (tag === 'br') buf += ' '
+    // numbered instructions keep their numbers
+    if (tag === 'ol' || tag === 'ul') { if (end) ol.pop(); else ol.push(tag === 'ol' ? 0 : null) } else if (tag === 'li' && !end) { num = 0; if (typeof ol.at(-1) === 'number') num = ++ol[ol.length - 1] }
     if (tag === 'a') link = end ? 0 : /\shref/i.test(m[3]) ? 1 : 0
     const own = !end && (/\sid\s*=\s*["']?([\w:.-]{1,80})/i.exec(m[3]) ?? (tag === 'a' ? /\sname\s*=\s*["']?([\w:.-]{1,80})/i.exec(m[3]) : null)); if (own) id = own[1]
   }

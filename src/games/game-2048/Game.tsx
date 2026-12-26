@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { RefreshCw, Undo2 } from 'lucide-react'
-import { Button, Spinner, cx } from '@/components/ui'
+import { Button, PageLoader, cx } from '@/components/ui'
 import { ConfirmModal, GameFrame, ResultModal, StatRow } from '../shared/ui'
 import { gameSfx, useLoadedSave, usePersist } from '../shared/hooks'
 import { finishRun } from '../shared/finish'
@@ -18,7 +18,7 @@ const TILE: Record<number, string> = {
 
 export default function Game2048() {
   const { loading, saved } = useLoadedSave<State>('2048')
-  if (loading) return <Spinner label="Loading…" />
+  if (loading) return <PageLoader label="Loading…" />
   return <Board saved={saved} />
 }
 

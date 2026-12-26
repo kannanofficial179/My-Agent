@@ -68,6 +68,8 @@ test('music library: paste many links, names fetched automatically, favourites, 
 
   // --- persistence across a full reload
   await page.reload(); await expect(page.getByRole('heading', { name: 'Music', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Focus' })).toBeVisible()   // the playlist that was open is opened again
+  await page.getByRole('radio', { name: 'Library' }).click()
   await expect(page.getByRole('button', { name: 'Play Rain Loop' }).first()).toBeVisible()
   await page.getByRole('radio', { name: 'Playlists' }).click(); await expect(page.getByTestId('playlist-card')).toContainText('1 track')
   expect(errors, errors.join('\n')).toEqual([])

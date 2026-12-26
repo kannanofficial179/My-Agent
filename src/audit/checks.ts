@@ -39,12 +39,12 @@ const within = <T>(p: Promise<T>, ms = 6000) => Promise.race([p, new Promise<nev
 
 // ------------------------------------------------------------ database
 const database: Check = {
-  id: 'db', area: 'IndexedDB',
+  id: 'db', area: 'App storage',
   async run() {
     const db = await getDb()
     const missing = STORES.filter((s) => !db.objectStoreNames.contains(s))
     if (!missing.length) return result(`All ${STORES.length} data stores open and are present.`)
-    return result('Part of the database is missing.', [{ id: 'db.stores', title: 'Part of the app database is missing', explanation: `These stores don’t exist: ${missing.join(', ')}.`, module: 'IndexedDB', priority: 'critical', kind: 'bug', improvement: 'Features that save there would work again.', complexity: 'large', execution: 'dev', changes: ['Needs a database upgrade in the source code.'] }])
+    return result('Part of the database is missing.', [{ id: 'db.stores', title: 'Part of the app database is missing', explanation: `These stores don’t exist: ${missing.join(', ')}.`, module: 'App storage', priority: 'critical', kind: 'bug', improvement: 'Features that save there would work again.', complexity: 'large', execution: 'dev', changes: ['Needs a database upgrade in the source code.'] }])
   },
 }
 
@@ -422,15 +422,15 @@ const accountSync: Check = {
     if (!firebaseConfigured) return result('No account sync in this build.', [], 'not_configured')
     if (!user) return result('Sign in to sync.', [], 'permission_required')
     const findings: Found[] = []; const backup = useCloud.getState(); const music = useMusicSync.getState()
-    const rules = (m: string | null) => /rules|permission/i.test(m ?? '')
+    const rules = (m: string | null) => /isn’t allowed/.test(m ?? '')
     if (backup.status === 'error' && isOnline()) findings.push({
       id: 'sync.backup', title: 'Retry the failed account backup', explanation: backup.message ?? 'The last backup failed.', module: 'Account sync', priority: 'critical', kind: 'bug', improvement: 'Your data is copied to your account again.', complexity: 'small', execution: rules(backup.message) ? 'user' : 'approval', link: '/settings?s=account',
-      changes: rules(backup.message) ? ['Publish firestore.rules in your Firebase console.'] : ['Uploads this device’s data to your own account.'],
+      changes: rules(backup.message) ? ['Whoever looks after this copy of Hobbay needs to allow cloud saving.'] : ['Uploads this device’s data to your own account.'],
       fix: rules(backup.message) ? undefined : { run: async () => { if (!(await pushToCloud({ force: true }))) throw new Error(useCloud.getState().message ?? 'The backup failed again.'); return 'Backed up to your account.' } },
     })
     if (music.state === 'error') findings.push({
       id: 'sync.music', title: 'Retry the failed music sync', explanation: `${music.message}${music.pending ? ` ${plural(music.pending, 'change')} not yet sent.` : ''}`, module: 'Account sync', priority: 'high', kind: 'bug', improvement: 'Playlists match across your devices.', complexity: 'small', execution: rules(music.message) ? 'user' : 'approval', after: ['music.duplicateSongs', 'music.duplicateLists', 'music.deadRefs'], link: '/settings?s=account',
-      changes: rules(music.message) ? ['Publish firestore.rules in your Firebase console.'] : ['Writes music changes to your account.'],
+      changes: rules(music.message) ? ['Whoever looks after this copy of Hobbay needs to allow cloud saving.'] : ['Writes music changes to your account.'],
       fix: rules(music.message) ? undefined : { run: async () => { await syncNow(user.uid, await firestoreCloud(user.uid)); const s = useMusicSync.getState(); if (s.state !== 'synced') throw new Error(s.message || 'Sync did not finish.'); return 'Music synced.' } },
     })
     return result(isOnline() ? 'Backup and music sync status checked. Server-side data is not inspected.' : 'Offline: sync can’t be checked now.', findings, !findings.length && !isOnline() ? 'unknown' : undefined)

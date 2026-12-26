@@ -13,7 +13,7 @@ export function Review({ received, onDone }: { received: Received; onDone: () =>
   const [p, setP] = useState<ImportPlan | null>(null); const [err, setErr] = useState(''); const [chosen, setChosen] = useState<Set<string>>(new Set()); const [out, setOut] = useState<ImportOutcome | null>(null); const [busy, setBusy] = useState(false)
   useEffect(() => { let live = true; plan(received).then((x) => { if (live) { setP(x); setChosen(new Set(x.items.filter((i) => i.checked).map((i) => i.key))) } }).catch((e) => live && setErr(e instanceof Error ? e.message : 'This content could not be read.')); return () => { live = false } }, [received])
   if (err) return <div role="alert" className="rounded-2xl bg-bad/10 p-4 text-[14px] text-bad">{err} Nothing was saved.<div className="mt-3"><Button onClick={onDone}>Close</Button></div></div>
-  if (!p) return <Spinner label="Checking what arrived…" />
+  if (!p) return <div className="grid place-items-center py-16"><Spinner label="Checking what arrived…" /></div>
   if (out) return (
     <div className="text-center"><span className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-full bg-good text-white"><Check /></span>
       <h3 className="m-h2">{out.saved ? `Saved ${out.saved} ${LABEL[p.kind]}` : 'Nothing was saved'}</h3>

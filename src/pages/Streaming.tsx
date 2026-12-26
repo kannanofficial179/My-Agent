@@ -1,9 +1,10 @@
 import { askConfirm } from '../components/Dialogs'
+import { Loader } from '@/components/Loader'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useShallow } from 'zustand/react/shallow'
 import { AboveVideo, useStage } from '@/streaming/stage'
-import { ArrowDown, ArrowLeft, ArrowUp, Captions, Check, ChevronDown, Loader2, Maximize, MoreVertical, Minimize, Search, MoreHorizontal, Play, Pause, Plus, Repeat, RotateCcw, RotateCw, SkipBack, SkipForward, Volume2, VolumeX, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowUp, Captions, Check, ChevronDown, Maximize, MoreVertical, Minimize, Search, MoreHorizontal, Play, Pause, Plus, Repeat, RotateCcw, RotateCw, SkipBack, SkipForward, Volume2, VolumeX, X } from 'lucide-react'
 import type { CollectionType, Video, VideoCategory, VideoCollection, WatchEntry } from '@/db/types'
 import { Button, Empty, Modal, cx } from '@/components/ui'
 import { useApp } from '@/store/app'
@@ -97,7 +98,7 @@ export function ScreenControls({ more, hasPrevious, onFull, full = false, turned
         <div className={cx('pointer-events-none absolute inset-x-0 top-1/2 flex -translate-y-1/2 items-center justify-center [&>button]:pointer-events-auto', full ? 'gap-5 sm:gap-10' : 'gap-3 sm:gap-6', !shown && '[&>button]:!pointer-events-none')}>
           <button className={btn} aria-label="Previous video" disabled={!hasPrevious} onClick={() => void p.step(-1)}><SkipBack size={icon} fill="currentColor" /></button>
           <button className={side} aria-label="Back 10 seconds" onClick={() => jump(-10)}><RotateCcw size={icon + 2} /></button>
-          <button className={cx(round, full ? 'h-20 w-20' : 'h-14 w-14')} aria-label={playing ? 'Pause video' : 'Play video'} onClick={() => (playing ? p.pause() : p.play())}>{s.status === 'buffering' || s.status === 'loading' ? <Loader2 size={full ? 36 : 24} className="buffer-spin" /> : playing ? <Pause size={full ? 36 : 24} fill="currentColor" /> : <Play size={full ? 36 : 24} fill="currentColor" className="ml-1" />}</button>
+          <button className={cx(round, full ? 'h-20 w-20' : 'h-14 w-14')} aria-label={playing ? 'Pause video' : 'Play video'} onClick={() => (playing ? p.pause() : p.play())}>{s.status === 'buffering' || s.status === 'loading' ? <Loader size={full ? 36 : 24} /> : playing ? <Pause size={full ? 36 : 24} fill="currentColor" /> : <Play size={full ? 36 : 24} fill="currentColor" className="ml-1" />}</button>
           <button className={side} aria-label="Forward 10 seconds" onClick={() => jump(10)}><RotateCw size={icon + 2} /></button>
           <button className={btn} aria-label="Next video" disabled={!more} onClick={() => void p.step(1)}><SkipForward size={icon} fill="currentColor" /></button>
         </div>

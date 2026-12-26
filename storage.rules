@@ -1,0 +1,41 @@
+rules_version = '2';
+// Hobbay Cloud. Every file belongs to the account in its path, and only that account can reach it. Nothing else in the bucket is reachable.
+service firebase.storage {
+  match /b/{bucket}/o {
+    function mine(uid) { return request.auth != null && request.auth.uid == uid; }
+    function safeId(id) { return id.matches('^[A-Za-z0-9_-]{16,64}$'); }
+    // the file says who owns it, and it can't replace one that is there
+    function fresh(uid, id) { return resource == null && safeId(id) && request.resource.size > 0 && request.resource.metadata.ownerUid == uid; }
+    // renaming changes a label on the file, never the file, its type or its owner
+    function sameFile(uid) {
+      return request.resource.size == resource.size && request.resource.md5Hash == resource.md5Hash
+        && request.resource.contentType == resource.contentType && request.resource.metadata.ownerUid == uid;
+    }
+
+    match /users/{uid}/cloud/photos/{fileId} {
+      allow read, delete: if mine(uid);
+      allow create: if mine(uid) && fresh(uid, fileId) && request.resource.size <= 100 * 1024 * 1024
+        && request.resource.contentType.matches('^image/(jpeg|png|webp|gif|avif|heic|heif|bmp|tiff)$');
+      allow update: if mine(uid) && sameFile(uid);
+    }
+    match /users/{uid}/cloud/videos/{fileId} {
+      allow read, delete: if mine(uid);
+      allow create: if mine(uid) && fresh(uid, fileId) && request.resource.size <= 2 * 1024 * 1024 * 1024
+        && request.resource.contentType.matches('^video/(mp4|webm|ogg|quicktime|x-matroska|x-m4v|3gpp|x-msvideo|mpeg|x-ms-wmv)$');
+      allow update: if mine(uid) && sameFile(uid);
+    }
+    match /users/{uid}/cloud/files/{fileId} {
+      allow read, delete: if mine(uid);
+      allow create: if mine(uid) && fresh(uid, fileId) && request.resource.size <= 500 * 1024 * 1024
+        && (request.resource.contentType.matches('^audio/[a-z0-9.+-]+$')
+          || request.resource.contentType.matches('^text/(plain|csv|markdown)$')
+          || request.resource.contentType.matches('^application/(pdf|zip|json|msword|vnd[.]ms-excel|vnd[.]ms-powerpoint|vnd[.]openxmlformats-officedocument[.][a-z.]+)$'));
+      allow update: if mine(uid) && sameFile(uid);
+    }
+    match /users/{uid}/cloud/thumbnails/{fileId} {
+      allow read, delete: if mine(uid);
+      allow create: if mine(uid) && safeId(fileId) && request.resource.size > 0 && request.resource.size <= 1024 * 1024
+        && request.resource.metadata.ownerUid == uid && request.resource.contentType.matches('^image/(webp|jpeg|png)$');
+    }
+  }
+}

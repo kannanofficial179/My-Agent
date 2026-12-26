@@ -1,6 +1,7 @@
 /** Shared pieces of the "About this song" sheets. */
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { ChevronRight, ExternalLink, Loader2, Play } from 'lucide-react'
+import { Loader } from '@/components/Loader'
+import { ChevronRight, ExternalLink, Play } from 'lucide-react'
 import { cx } from '@/components/ui'
 import { onLibraryChange } from '../../library'
 import { usePlayer } from '../../player'
@@ -62,7 +63,7 @@ export function Names<T>({ label, items, text, open, role }: { label: string; it
   return <>{items.map((x, i) => <Line key={text(x)} label={i ? '' : label} name={`${text(x)}, ${role}`} onClick={() => open(x)}>{text(x)}</Line>)}</>
 }
 
-export const Loading = ({ what }: { what: string }) => <p role="status" className="mt-4 flex items-center gap-2 px-1 text-[13px] text-muted"><Loader2 size={15} className="animate-spin motion-reduce:animate-none" />{what}</p>
+export const Loading = ({ what }: { what: string }) => <p role="status" className="mt-4 flex items-center gap-2 px-1 text-[13px] text-muted"><Loader size={15} />{what}</p>
 export function Problem({ message, retry }: { message: string; retry?: () => void }) {
   return <div className="mt-4"><p role="alert" className="text-[13.5px] leading-relaxed text-muted">{message}</p>{retry && <button onClick={retry} className="min-h-[40px] text-[13.5px] font-medium text-accent">Try again</button>}</div>
 }

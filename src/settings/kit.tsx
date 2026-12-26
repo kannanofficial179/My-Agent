@@ -1,8 +1,9 @@
 /** The Settings design system. Every Settings page is built from these, so they look and behave alike. */
 import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { Loader } from '@/components/Loader'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
-import { AlertTriangle, Check, ChevronDown, ChevronRight, Loader2, X, type LucideIcon } from 'lucide-react'
+import { AlertTriangle, Check, ChevronDown, ChevronRight, X, type LucideIcon } from 'lucide-react'
 import { Button, Modal, cx } from '@/components/ui'
 import { dismissSaving, track, useSaving } from './save'
 
@@ -102,7 +103,7 @@ export function Action({ onRun, children, icon, busyLabel, failed = 'That didnâ€
   }
   return (
     <Button type="button" {...rest} variant={variant} className={cx('set-btn', className)} disabled={disabled || busy} aria-busy={busy} onClick={() => void run()}
-      icon={busy ? <Loader2 size={16} className="animate-spin motion-reduce:animate-none" /> : icon}>{busy && busyLabel ? busyLabel : children}</Button>
+      icon={busy ? <Loader size={16} /> : icon}>{busy && busyLabel ? busyLabel : children}</Button>
   )
 }
 
@@ -162,13 +163,13 @@ export function Confirm({ open, title, children, confirmLabel, danger = true, on
       {error && <p role="alert" className="mt-3 rounded-xl bg-bad/10 p-3 text-sm text-bad">{error}</p>}
       <div className="mt-5 flex flex-wrap justify-end gap-2">
         <Button className="set-btn" onClick={onClose} disabled={busy}>Cancel</Button>
-        <Button className="set-btn" variant={danger ? 'danger' : 'primary'} onClick={() => void run()} disabled={busy} aria-busy={busy} icon={busy ? <Loader2 size={16} className="animate-spin motion-reduce:animate-none" /> : undefined}>{confirmLabel}</Button>
+        <Button className="set-btn" variant={danger ? 'danger' : 'primary'} onClick={() => void run()} disabled={busy} aria-busy={busy} icon={busy ? <Loader size={16} /> : undefined}>{confirmLabel}</Button>
       </div>
     </Modal>, document.body)
 }
 
 export function Loading({ label = 'Loadingâ€¦' }: { label?: string }) {
-  return <p role="status" className="flex items-center gap-2 py-4 text-[13px] text-muted"><Loader2 size={15} className="animate-spin motion-reduce:animate-none" />{label}</p>
+  return <p role="status" className="flex items-center gap-2 py-4 text-[13px] text-muted"><Loader size={15} />{label}</p>
 }
 export function EmptyState({ children }: { children: ReactNode }) {
   return <p className="py-4 text-center text-[13px] text-muted">{children}</p>

@@ -1,4 +1,5 @@
 import { useStore } from 'zustand'
+import { Loader } from '@/components/Loader'
 import { AlertTriangle, ArrowUpCircle, CheckCircle2, Download, PackageCheck, RefreshCw, RotateCw, WifiOff, type LucideIcon } from 'lucide-react'
 import { Button, Card, cx } from './ui'
 import { buildNumber, running, shortSha, type Build } from '@/update/build'
@@ -50,7 +51,7 @@ export function UpdateCard({ source = updater, dev = !import.meta.env.PROD }: { 
 
       <div className="rounded-2xl border border-line p-4">
         <div role={phase === 'error' ? 'alert' : 'status'} aria-live="polite" key={phase} className="upd-in flex items-start gap-3">
-          <span className={cx('upd-pop grid size-9 shrink-0 place-items-center rounded-full', TONES[tone])}><Icon size={18} className={cx((phase === 'checking' || phase === 'installing' || phase === 'restarting') && 'animate-spin motion-reduce:animate-none')} /></span>
+          <span className={cx('upd-pop grid size-9 shrink-0 place-items-center rounded-full', TONES[tone])}>{phase === 'checking' || phase === 'installing' || phase === 'restarting' ? <Loader size={20} /> : <Icon size={18} />}</span>
           <div className="min-w-0"><p className="font-semibold">{title}</p><p className="mt-0.5 text-sm text-muted">{text}</p></div>
         </div>
         {working && <div className="mt-3 h-1 overflow-hidden rounded-full bg-ink/8" role="progressbar" aria-label={title}><div className="upd-bar h-full w-2/5 rounded-full bg-accent" /></div>}
@@ -67,7 +68,7 @@ export function UpdateCard({ source = updater, dev = !import.meta.env.PROD }: { 
       <div className="grid gap-2 sm:grid-cols-2">
         <Button size="lg" variant={canUpdate ? 'primary' : 'soft'} className={cx(!canUpdate && !working && 'disabled:opacity-60')} disabled={!canUpdate} icon={<Download size={16} />}
           onClick={() => void (phase === 'ready' ? source.install() : source.download())}>{updateText}</Button>
-        <Button size="lg" variant="ghost" className="border border-line" disabled={!canCheck} icon={<RefreshCw size={16} className={cx(phase === 'checking' && 'animate-spin motion-reduce:animate-none')} />}
+        <Button size="lg" variant="ghost" className="border border-line" disabled={!canCheck} icon={phase === 'checking' ? <Loader size={17} /> : <RefreshCw size={16} />}
           onClick={() => void source.check()}>{phase === 'checking' ? 'Checking…' : phase === 'offline' ? 'Retry when online' : phase === 'error' ? 'Try again' : 'Check for updates'}</Button>
       </div>
     </Card>

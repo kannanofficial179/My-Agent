@@ -27,6 +27,7 @@ export const SCREENS: Screen[] = [
   s('/music?tab=playlists', 'Playlists', 'playlist', 'music playlists'),
   s('/music?tab=favourites', 'Favourite songs', 'favourites', 'favorites', 'favorite songs', 'liked songs'),
   s('/music?tab=search', 'Music search', 'song search', 'search music'),
+  s('/cloud', 'Cloud', 'cloud storage', 'hobbay cloud', 'cloud library'),
   s('/tasks', 'Tasks', 'task', 'task list', 'todo', 'todos', 'to do', 'to do list'),
   s('/tasks?f=done', 'Completed tasks', 'done tasks', 'finished tasks'),
   s('/tasks?f=today', "Today's tasks", 'today tasks', 'overdue tasks'),

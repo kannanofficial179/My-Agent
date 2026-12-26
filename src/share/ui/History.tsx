@@ -12,7 +12,7 @@ export function History({ onRetry }: { onRetry: (r: ShareRecord) => void }) {
   const [rows, setRows] = useState<ShareRecord[] | null>(null); const [files, setFiles] = useState<SharedFile[]>([])
   const load = useCallback(() => { void listRecords().then(setRows); void listSharedFiles().then(setFiles) }, [])
   useEffect(load, [load])
-  if (!rows) return <Spinner label="Loading…" />
+  if (!rows) return <div className="grid place-items-center py-16"><Spinner label="Loading…" /></div>
   return (
     <div>
       {rows.length === 0 ? <Empty title="Nothing shared yet">Transfers you send or receive will be listed here.</Empty> : (

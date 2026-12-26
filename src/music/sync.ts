@@ -208,7 +208,7 @@ export function syncNow(uid: string, cloud: Cloud): Promise<void> {
       useMusicSync.setState({ state: 'synced', at: Date.now(), pending: await pendingChanges(uid), message: '' })
     } catch (e) {
       const code = (e as { code?: string }).code
-      const message = code === 'permission-denied' ? 'The cloud refused access. Publish firestore.rules in your Firebase console.' : code === 'unavailable' ? 'Can’t reach the cloud right now.' : e instanceof Error ? e.message : 'Sync failed.'
+      const message = code === 'permission-denied' ? 'Your account isn’t allowed to save music to the cloud yet.' : code === 'unavailable' ? 'Can’t reach the cloud right now.' : e instanceof Error ? e.message : 'Sync failed.'
       useMusicSync.setState({ state: 'error', message, pending: await pendingChanges(uid).catch(() => 0) })
     }
   })().finally(() => { running = null }))

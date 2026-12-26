@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ArrowDown, ArrowLeft, ArrowUp, BookmarkPlus, Plus, Trash2, X } from 'lucide-react'
 import type { Workflow, WorkflowStep } from '@/db/types'
-import { Button, Card, Modal, PageHeader, Segmented, Spinner, cx } from '@/components/ui'
+import { Button, Card, Modal, PageHeader, Segmented, PageLoader, cx } from '@/components/ui'
 import { useApp } from '@/store/app'
 import { newId } from '@/lib/game'
 import { dateKey } from '@/pa/logic'
@@ -104,7 +104,7 @@ export default function WorkflowBuilder() {
   }, [w, dirty, templateId])
 
   if (missing) return <div className="mx-auto max-w-2xl"><PageHeader title="Not found" /><p className="text-sm text-muted">That automation or template no longer exists. <Link className="underline" to="/workflows">Back to automations</Link></p></div>
-  if (!w) return <Spinner label="Opening…" />
+  if (!w) return <PageLoader label="Opening…" />
 
   const edit = (patch: Partial<Workflow>) => { setDirty(true); setW((cur) => ({ ...cur!, ...patch })); setSaved(''); setErrors([]) }
   const setSteps = (steps: WorkflowStep[]) => edit({ steps })
