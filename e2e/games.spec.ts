@@ -24,9 +24,9 @@ const switchTo = async (page: Page, name: string) => {
 test.describe('multi-game platform', () => {
   test.beforeEach(async ({ page }) => { page.on('pageerror', (e) => { throw e }); await newProfile(page) })
 
-  test('hub lists all 12 games; favorites persist; switching games and refreshing never loses progress', async ({ page }) => {
+  test('hub lists all 13 games; favorites persist; switching games and refreshing never loses progress', async ({ page }) => {
     await go(page, '/hub')
-    await expect(page.locator('[data-testid^="game-card-"]')).toHaveCount(12)
+    await expect(page.locator('[data-testid^="game-card-"]')).toHaveCount(13)
     await page.getByRole('button', { name: 'Add Sudoku to favorites' }).click()
     await page.waitForTimeout(500); await page.reload()
     await expect(page.getByRole('button', { name: 'Remove Sudoku from favorites' })).toHaveAttribute('aria-pressed', 'true')

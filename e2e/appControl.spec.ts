@@ -12,7 +12,7 @@ test('the assistant operates the app: screens, theme, back, plugins, reminders, 
 
   await say(page, 'Switch to dark mode'); await expect(log(page)).toContainText('Switched to dark mode'); await expect.poll(() => theme(page)).toBe('dark')
   await say(page, 'Make light screen default'); await expect(log(page)).toContainText('Light is now your default theme'); await expect.poll(() => theme(page)).toBe('light')
-  await say(page, 'Where are the plugins?'); await expect(page).toHaveURL(/#\/settings\?s=plugins$/); await expect(page.getByTestId('plugins-card')).toBeVisible()
+  await say(page, 'Where are the plugins?'); await expect(log(page)).toContainText('Settings → Plugins'); await say(page, 'Open plugins'); await expect(page).toHaveURL(/#\/settings\?s=plugins$/); await expect(page.getByTestId('plugins-card')).toBeVisible()
   await say(page, 'Open my music'); await expect(page).toHaveURL(/#\/music$/)
   await say(page, 'Show my tasks'); await expect(page).toHaveURL(/#\/tasks$/)
   await say(page, 'Create a note called Project Ideas'); await expect(log(page)).toContainText('Saved a note')
@@ -26,7 +26,7 @@ test('the assistant operates the app: screens, theme, back, plugins, reminders, 
   await say(page, 'Create a reminder tomorrow morning at 6'); await expect(log(page)).toContainText(/for tomorrow at 6:00 am/i)
   await say(page, 'Show completed tasks'); await expect(page).toHaveURL(/f=done/); await expect(page.getByText('Nothing completed yet')).toBeVisible()
   await say(page, 'Open playlists'); await expect(page.getByRole('radio', { name: 'Playlists' }).or(page.getByRole('tab', { name: 'Playlists' }))).toBeVisible()
-  await say(page, 'plugins enga irukku'); await expect(page).toHaveURL(/s=plugins$/)
+  await say(page, 'plugins enga irukku'); await expect(log(page)).toContainText(/plugins enga irukku[\s\S]*Plugins/)
   await say(page, 'Open github plugin'); await expect(page).toHaveURL(/p=github/)
   await say(page, 'Connect this one'); await expect(log(page)).toContainText('Fine-grained tokens')
   await say(page, 'en profile open pannu'); await expect(page).toHaveURL(/#\/profile$/)

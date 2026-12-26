@@ -21,7 +21,7 @@ export async function studioFlow(t: string, page: PageContext, run: Run): Promis
   if (/^(?:show|list)(?: me)? (?:all )?(?:my )?assistants$|^which assistants do i have$/.test(t)) return run('getAssistants', {})
   if ((m = /^(?:switch|change|go) back to bobo$|^(?:talk|speak) to bobo$|^use bobo$/.exec(t))) return run('activateAssistant', { bobo: true })
   if ((m = /^(?:switch to|talk to|use|speak to|let me talk to) (.+?)$/.exec(t)) && S.find(m[1]).length) return run('activateAssistant', { query: m[1], use: true })
-  if ((m = /^(?:set|make) (.+?) (?:as )?(?:my )?default(?: assistant)?$/.exec(t))) return /^bobo$/.test(m[1]) ? run('setDefaultAssistant', { bobo: true }) : run('setDefaultAssistant', { query: m[1] })
+  if ((m = /^(?:set|make) (.+?) (?:as )?(?:my )?default(?: assistant)?$/.exec(t)) && !/^(?:the |my )?(?:light|dark|white|black|bright|night)(?: (?:screen|theme|mode|ui|background))?$/.test(m[1])) return /^bobo$/.test(m[1]) ? run('setDefaultAssistant', { bobo: true }) : run('setDefaultAssistant', { query: m[1] })
   if ((m = /^(?:turn off|deactivate|disable) (?:the )?(?:assistant )?(.+?)(?: assistant)?$/.exec(t)) && S.find(m[1]).length) return run('activateAssistant', { query: m[1], active: false })
   if ((m = /^(?:delete|remove) (?:the )?assistant (.+)$/.exec(t)) || (m = /^(?:delete|remove) (.+?) assistant$/.exec(t))) return run('deleteAssistant', { query: m[1] })
   if (here) {

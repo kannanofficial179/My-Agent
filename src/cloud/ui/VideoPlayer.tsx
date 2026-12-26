@@ -12,6 +12,8 @@ import { useCloudVideo } from '../playing'
 import { keepPosition } from '../local'
 import { srcOf } from '../media'
 import type { CloudFile } from '../types'
+import { ParkedGate, useVideoAllowed } from '@/driving/ui/Nudge'
+import { useDrivePrefs } from '@/driving/store'
 import { act } from './act'
 import { Dark, LocalBar, Thumb, type LocalActs } from './bits'
 import { Facts } from './Facts'
@@ -22,8 +24,9 @@ type State = 'loading' | 'playing' | 'paused' | 'error'
 type IosVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void }
 
 export function VideoPlayer({ file, queue, onGo, onClose, local }: { file: CloudFile; queue: CloudFile[]; onGo: (f: CloudFile) => void; onClose: () => void; /** Set for a file of this device: it can be uploaded or taken off the list, and has none of the cloud's own actions. */ local?: LocalActs }) {
-  const calm = useReducedMotion()
+  const calm = useReducedMotion(), allowed = useVideoAllowed(), soundGoesOn = useDrivePrefs().videoSound
   const box = useRef<HTMLDivElement>(null), v = useRef<HTMLVideoElement>(null), latest = useRef(file); latest.current = file
+  useEffect(() => { if (!allowed && !soundGoesOn) v.current?.pause() }, [allowed, soundGoesOn])
   const [src, setSrc] = useState(''), [state, setState] = useState<State>('loading'), [waiting, setWaiting] = useState(true), [error, setError] = useState(''), [tries, setTries] = useState(0)
   const [time, setTime] = useState(0), [length, setLength] = useState(file.duration ?? 0), [ahead, setAhead] = useState(0), [sound, setSound] = useState(stored), [rate, setRate] = useState(1), [rates, setRates] = useState(false)
   const [bars, setBars] = useState(true), [full, setFull] = useState(false), [side, setSide] = useState<'' | 'queue' | 'info'>(''), [resumed, setResumed] = useState(0), [flash, setFlash] = useState(''), [hover, setHover] = useState<number | null>(null)
@@ -120,6 +123,7 @@ export function VideoPlayer({ file, queue, onGo, onClose, local }: { file: Cloud
           onTimeUpdate={(e) => { if (!dragging.current && !measuring.current && e.currentTarget.readyState) { setTime(e.currentTarget.currentTime); start.current = e.currentTarget.currentTime } }} onDurationChange={(e) => { const el = e.currentTarget; if (!Number.isFinite(el.duration)) return; setLength(el.duration); if (measuring.current) { measuring.current = false; el.currentTime = start.current < el.duration - 1 ? start.current : 0; play() } }}
           onProgress={(e) => { const b = e.currentTarget.buffered, t = e.currentTarget.currentTime; for (let i = 0; i < b.length; i++) if (b.start(i) <= t + 0.1 && b.end(i) >= t) setAhead(b.end(i)) }}
           onEnded={() => { save(file, true); start.current = 0; if (next) onGo(next); else tell('paused') }} onError={failed} />
+        {!allowed && <ParkedGate sound={soundGoesOn} className="absolute inset-0 z-[1] rounded-none" />}
         <div data-testid="video-surface" className="absolute inset-0 touch-manipulation" onPointerUp={press} />
         {waiting && state !== 'error' && <span role="status" aria-label="Loading video" className="pointer-events-none absolute inset-0 grid place-items-center"><Loader size={52} /></span>}
         {!waiting && state === 'paused' && <button type="button" aria-label="Play" onClick={toggle} className="absolute left-1/2 top-1/2 -ml-8 -mt-8 grid h-16 w-16 place-items-center rounded-full bg-black/55 transition hover:scale-105"><Play size={28} fill="currentColor" className="ml-1" /></button>}

@@ -1,0 +1,70 @@
+/* The wide cockpit, for a phone (or a tablet, or a window) lying on its side: music left; gears, speed, vehicle and journey in the middle; steering wheel right.
+   The parts are the upright dashboard's own; only their places and dress differ. Sizes are parts of the cockpit itself, so the sideways one on an upright
+   phone and the preview in Settings come out the same. */
+.dash[data-wide] { --w: 1cqw; --h: 1cqh; --size: min(19cqh, 11cqw, 150px); --helm: min(56cqh, 25cqw, 420px); --art: min(37cqh, 17cqw, 300px); container-type: size;
+  --edge-t: env(safe-area-inset-top); --edge-r: env(safe-area-inset-right); --edge-b: env(safe-area-inset-bottom); --edge-l: env(safe-area-inset-left);
+  --d-bg: #080a1a; --d-bg2: #10163a; --d-dim: #8d95bd; --d-faint: #2a3060; --d-go: #52d86c;
+  grid-template: "top top top" 46px "music mid helm" minmax(0, 1fr) / 31% minmax(0, 1fr) 31%;
+  padding: max(5px, var(--edge-t)) max(16px, var(--edge-r)) max(8px, var(--edge-b)) max(16px, var(--edge-l));
+  background: radial-gradient(34% 62% at 86% 78%, rgb(var(--d-hue-rgb) / .13), transparent), radial-gradient(34% 62% at 14% 62%, rgb(var(--d-hue-rgb) / .1), transparent), var(--d-bg); }
+.dash[data-wide][data-bg="black"] { --d-bg: #000; } .dash[data-wide][data-bg="graphite"] { --d-bg: #0e0f13; --d-bg2: #24272f; --d-dim: #9aa0ae; --d-faint: #3a3f4c; }
+.dash[data-wide][data-night] { --d-bg: #04050e; --d-bg2: #0a0e22; --d-dim: #727a9c; --d-faint: #1d2245; --d-go: #3fa856; background: radial-gradient(34% 62% at 86% 78%, rgb(var(--d-hue-rgb) / .06), transparent), var(--d-bg); } .dash[data-wide][data-night][data-bg="black"] { --d-bg: #000; }
+/* light on the glass: two still, slanted reflections and a bright upper edge */
+.dash[data-wide]::before { content: ""; position: absolute; inset: 0; z-index: 4; pointer-events: none; background: linear-gradient(118deg, rgb(150 165 255 / .055) 0 21%, transparent 21.2% 84%, rgb(150 165 255 / .045) 84.2%), linear-gradient(90deg, transparent 10%, rgb(170 180 255 / .4) 90%, transparent) top / 100% 1px no-repeat; }
+.dash[data-wide][data-night]::before { opacity: .5; }
+.dash[data-wide][data-dial="low"] { --size: min(15.5cqh, 9cqw, 120px); } .dash[data-wide][data-dial="high"] { --size: min(22cqh, 13cqw, 180px); }
+.dash[data-wide][data-helm="low"] { --helm: min(45cqh, 20cqw, 340px); } .dash[data-wide][data-helm="high"] { --helm: min(64cqh, 29cqw, 500px); }
+.dash[data-wide="minimal"] { --size: min(24cqh, 15cqw, 200px); } .dash[data-wide="music"] { --art: min(43cqh, 20cqw, 360px); }
+/* the sideways one, when the phone is held upright but the wide cockpit was chosen */
+.dash[data-turned] { inset: auto; left: 50%; top: 50%; width: 100dvh; height: 100vw; transform: translate(-50%, -50%) rotate(90deg); --edge-t: env(safe-area-inset-right); --edge-r: env(safe-area-inset-bottom); --edge-b: env(safe-area-inset-left); --edge-l: env(safe-area-inset-top); }
+
+/* ---- top edge: Bobo, look and options left; the gears in the middle; signal, time and Exit right */
+.dash[data-wide] .dash-top { position: relative; z-index: 5; min-height: 46px; gap: 4px; }
+.dash[data-wide] .dash-top > span:has(.dash-bobo) { order: 1; } .dash[data-wide] .dash-top > button { order: 2; } .dash[data-wide] .dash-top > .wide-profile { order: 3; } .dash[data-wide] .dash-top > [data-testid="dash-gps"] { order: 5; } .dash[data-wide] .dash-top > [data-testid="dash-time"] { order: 6; margin: 0 8px; } .dash[data-wide] .dash-top > button:last-child { order: 7; }
+.dash[data-wide] .dash-top > [data-testid="dash-gps"] { margin-left: auto; } .wide-profile { position: absolute; left: 62%; font-size: 14.5px; font-weight: 600; color: var(--d-ink); white-space: nowrap; }
+.dash[data-wide] .dash-cluster { display: contents; } .dash[data-wide] .dash-side:last-child { display: none; }
+.dash[data-wide] .dash-side:first-child { grid-area: top; justify-self: center; align-self: center; z-index: 6; flex-direction: row; } .dash[data-wide] .dash-side > [role="group"] { position: relative; flex-direction: row; } .dash[data-wide] .dash-side > [role="group"] > span { position: absolute; left: 100%; margin: 0 0 0 4px; }
+.dash[data-wide] .dash-gear { min-width: clamp(28px, 4cqw, 48px); height: 44px; font-size: 17px; font-weight: 600; color: color-mix(in srgb, var(--d-dim) 55%, transparent); } .dash[data-wide] .dash-gear[aria-pressed="true"] { font-size: 19px; color: var(--d-go); text-shadow: 0 0 14px color-mix(in srgb, var(--d-go) 60%, transparent); }
+.dash[data-wide] .dash-one { width: 46px; height: 40px; font-size: 21px; }
+/* ---- middle: the speed over the horizon, the vehicle on its lit lane, the journey under it */
+.dash[data-wide] .dash-dial { grid-area: mid; align-self: start; z-index: 2; width: 100%; height: auto; margin-top: 3.5cqh; --size: inherit; } .dash[data-wide] .dash-dial > svg:first-child { display: none; }
+.dash[data-wide] .dash-figure { flex-direction: column-reverse; margin: 0; } .dash[data-wide] [data-testid="dash-unit"] { margin: 0 0 .6cqh; font-size: clamp(12px, 3.6cqh, 20px); }
+.dash[data-wide] .dash-speed { font-size: var(--size); line-height: .86; font-style: italic; font-weight: 800; letter-spacing: -.03em; padding: 0 .08em; -webkit-box-reflect: below .06em linear-gradient(transparent 62%, rgb(0 0 0 / .3)); }
+.dash[data-wide][data-type="light"] .dash-speed { font-weight: 300; } .dash[data-wide][data-type="digital"] .dash-speed { font-style: normal; font-weight: 600; }
+.dash[data-wide] .dash-dial > .wide-arrow { position: absolute; inset: auto; top: 50%; width: clamp(24px, 3.6cqw, 48px); height: auto; margin-top: -4%; color: var(--d-faint); transition: color .3s; } .dash[data-wide] .wide-arrow[data-side="l"] { left: 6%; } .dash[data-wide] .wide-arrow[data-side="r"] { right: 6%; }
+.dash[data-wide] .wide-arrow[data-on] { color: var(--d-hue); filter: drop-shadow(0 0 8px rgb(var(--d-hue-rgb) / .8)); }
+.dash[data-wide] .dash-scene { grid-area: 1 / 1 / 3 / 4; z-index: 0; margin: 0 20% -8px; -webkit-mask-image: linear-gradient(to right, transparent, #000 17%, #000 83%, transparent); mask-image: linear-gradient(to right, transparent, #000 17%, #000 83%, transparent); }
+.dash-journey { grid-area: mid; align-self: end; position: relative; z-index: 2; text-align: center; padding-bottom: .5cqh; font-variant-numeric: tabular-nums; }
+.wide-trip { display: flex; justify-content: center; gap: 1.6cqw; font-size: clamp(13px, 4cqh, 21px); font-weight: 650; text-shadow: 0 1px 6px rgb(0 0 0 / .7); } .wide-trip small, .wide-bar small { font-size: .74em; font-weight: 500; color: var(--d-dim); }
+.wide-bar { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: .4cqh; font-size: clamp(11px, 3.1cqh, 16px); font-weight: 600; white-space: nowrap; } .wide-bar i { position: relative; width: 46%; height: 3px; border-radius: 9px; background: color-mix(in srgb, var(--d-dim) 55%, transparent); }
+.wide-bar b { position: absolute; inset: 0 auto 0 0; border-radius: 9px; background: var(--d-go); box-shadow: 0 0 9px color-mix(in srgb, var(--d-go) 70%, transparent); transition: width .9s cubic-bezier(.3, .7, .3, 1); } .wide-bar b::after { content: ""; position: absolute; right: -4px; top: 50%; width: 9px; height: 9px; margin-top: -4.5px; border-radius: 50%; background: var(--d-go); }
+/* ---- right: what the direction of travel does, in words, and the steering wheel */
+.dash[data-wide] .dash-helm { grid-area: helm; align-self: center; grid-template-columns: 1fr; justify-items: center; gap: 0; margin: 0; max-width: none; width: 100%; text-align: center; }
+.dash[data-wide] .dash-note { order: 1; font-size: clamp(11px, 3.2cqh, 16px); } .dash[data-wide] .dash-note br { display: none; } .dash[data-wide] .dash-way { order: 2; text-align: center; font-size: clamp(17px, 6cqh, 32px); font-weight: 650; } .dash[data-wide] .dash-wheel { order: 3; width: var(--helm); margin-top: 1.5cqh; padding: 2px; }
+/* ---- left: the covers, the song, its line and three keys */
+.dash[data-wide] .wide-music { grid-area: music; align-self: center; z-index: 2; max-width: none; margin: 0; display: grid; justify-items: center; gap: 1cqh; }
+.wide-open { display: grid; justify-items: center; width: 100%; min-width: 0; border-radius: 16px; } .wide-title, .wide-artist { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wide-title { font-size: clamp(14px, 4.4cqh, 23px); font-weight: 600; } .wide-artist { font-size: clamp(11.5px, 3.3cqh, 17px); color: var(--d-dim); }
+.wide-covers { position: relative; display: block; margin-bottom: calc(var(--art) * .17); -webkit-box-reflect: below 3px linear-gradient(transparent 80%, rgb(0 0 0 / .32)); } .wide-art { position: relative; z-index: 1; width: var(--art); height: var(--art); }
+.wide-none { display: grid; place-items: center; border-radius: 12px; color: var(--d-lit); background: linear-gradient(150deg, rgb(var(--d-hue-rgb) / .5), rgb(var(--d-hue-rgb) / .16)), var(--d-bg); }
+.wide-beside { position: absolute; top: 8%; width: 84%; height: 84%; opacity: .55; } .wide-beside[data-side="l"] { left: -35%; } .wide-beside[data-side="r"] { right: -35%; } .wide-beside i { display: block; width: 100%; height: 100%; border-radius: 10px; background: linear-gradient(150deg, rgb(var(--d-hue-rgb) / .34), rgb(var(--d-hue-rgb) / .08)); }
+.dash[data-wide="music"] .wide-music::before { content: ""; position: absolute; inset: -10% -12%; z-index: -1; background: radial-gradient(closest-side, rgb(var(--d-hue-rgb) / .34), transparent); }
+.wide-line { display: flex; align-items: center; gap: 9px; width: 96%; font-size: clamp(11px, 3.1cqh, 15px); color: var(--d-dim); font-variant-numeric: tabular-nums; } .wide-line > div { position: relative; flex: 1; height: 3px; border-radius: 9px; background: color-mix(in srgb, var(--d-dim) 60%, transparent); }
+.wide-line i { position: absolute; inset: 0 auto 0 0; border-radius: 9px; background: var(--d-hue); box-shadow: 0 0 9px rgb(var(--d-hue-rgb) / .8); } .wide-line i::after { content: ""; position: absolute; right: -5px; top: 50%; width: 10px; height: 10px; margin-top: -5px; border-radius: 50%; background: var(--d-hue); }
+.wide-keys { display: flex; justify-content: space-evenly; width: 88%; } .wide-keys .dash-round { height: clamp(44px, 12cqh, 60px); filter: drop-shadow(0 0 6px rgb(200 215 255 / .35)); }
+.wide-line[data-empty] i { display: none; }
+/* ---- Bobo's answer, under its button */
+.dash-bobo { width: 44px; height: 44px; } .dash-bobo[aria-pressed="true"] { background: rgb(var(--d-hue-rgb) / .35); }
+.dash-said { position: absolute; left: 0; top: calc(100% + 4px); z-index: 7; width: max-content; max-width: min(420px, 60cqw); padding: 10px 16px; border-radius: 18px; background: #1d2436; box-shadow: 0 10px 30px rgb(0 0 0 / .5); color: #fff; font-size: 15px; line-height: 1.35; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+/* options and the music panel open from the right */
+.dash[data-wide] .dash-sheet { inset: 0 0 0 auto; width: min(440px, 62%); max-height: none; border-radius: 26px 0 0 26px; padding: max(14px, var(--edge-t)) max(18px, var(--edge-r)) max(18px, var(--edge-b)) 18px; box-shadow: -20px 0 60px rgb(0 0 0 / .5); }
+/* room enough: the three round buttons move in, over the edge of the middle, as in a wide instrument panel */
+@container (min-width: 1000px) { .dash[data-wide] .dash-top > span:has(.dash-bobo) { margin-left: 29%; } }
+@container (max-width: 900px) { .wide-profile { display: none; } }
+@container (max-width: 700px) { .dash[data-wide] .dash-top { gap: 0; font-size: 12px; } .dash[data-wide] .dash-top > [data-testid="dash-gps"] > span { display: none; } .dash[data-wide] .dash-top > [data-testid="dash-time"] { font-size: 14px; margin: 0 6px; } .dash[data-wide] .dash-top > button:last-child { padding: 0 12px; } .dash[data-wide] .dash-gear { min-width: 28px; } .wide-bar i { width: 40%; } }
+/* turning the phone: the sides come in from their own edge, once */
+@keyframes wide-l { from { opacity: 0; transform: translateX(-28px) } } @keyframes wide-r { from { opacity: 0; transform: translateX(28px) } } @keyframes wide-c { from { opacity: .2 } }
+.dash[data-wide]:not(.dash-frame) .dash-helm { animation: wide-r .45s cubic-bezier(.2, .7, .2, 1); } .dash[data-wide]:not(.dash-frame) .wide-music { animation: wide-l .45s cubic-bezier(.2, .7, .2, 1); } .dash[data-wide]:not(.dash-frame) .dash-scene { animation: wide-c .5s ease-out; }
+.dash[data-wide][data-lively="low"] :is(.dash-helm, .wide-music, .dash-scene) { animation: none; }
+/* the preview in Settings: the real size, scaled down to fit */
+.dash-frame { position: relative; inset: auto; z-index: 0; width: 800px; height: 370px; border-radius: 40px; transform-origin: 0 0; }

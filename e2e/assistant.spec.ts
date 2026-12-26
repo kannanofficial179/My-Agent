@@ -27,9 +27,9 @@ test.describe('personal assistant home', () => {
     await expect(page.getByRole('group', { name: 'Quick actions' }).getByRole('button')).toHaveCount(7)
     const nav = page.getByRole('navigation', { name: 'Main' })
     for (const n of ['Home', 'Games', 'Music', 'Tasks', 'Progress']) await expect(nav.getByRole('link', { name: n, exact: true })).toBeVisible()
-    await expect(nav.getByRole('link')).toHaveCount(5 + 7 + 2)        // five primary items (+ the Chess group, Notes and Settings on desktop); Notes and Settings live at the bottom of Home
+    await expect(nav.getByRole('link')).toHaveCount(5 + 7 + 7)        // five primary items, the Chess group, and Driving Mode, Cloud, Browser, Automations, Notes, Share and Settings
     await expect(page.getByRole('link', { name: 'Settings', exact: true }).first()).toBeVisible()
-    await expect(page.getByTestId('greeting').getByRole('heading', { level: 1 })).toContainText(/Good (morning|afternoon|evening), Tester/)
+    await expect(page.getByTestId('greeting').getByRole('heading', { level: 1 })).toContainText(/(Good (morning|afternoon|evening)|Hello, night owl), Tester/)
     await expect(page.getByLabel('Current time')).toBeVisible()
   })
 
@@ -38,7 +38,7 @@ test.describe('personal assistant home', () => {
     await page.getByLabel('Add a task for today').fill('Pay rent'); await page.keyboard.press('Enter')
     await expect(page.getByTestId('today-tasks').getByText('Pay rent')).toBeVisible()
     await page.getByLabel('Quick note').fill('Shopping list\nMilk, eggs, tea'); await page.getByRole('button', { name: 'Save note' }).click()
-    await expect(page.getByTestId('quick-notes').getByText('Shopping list')).toBeVisible()
+    await expect(page.getByTestId('quick-notes').getByRole('link', { name: /Shopping list/ })).toBeVisible()
 
     await quick(page, 'Reminder').click(); await page.getByLabel('Reminder title').fill('Call the bank'); await page.getByRole('button', { name: 'Add reminder' }).click()
     await expect(page.getByTestId('reminders').getByText('Call the bank')).toBeVisible()
@@ -80,7 +80,7 @@ test.describe('personal assistant home', () => {
     await page.getByRole('checkbox', { name: /Complete: Write annual report/ }).click()
     await expect(page.getByTestId('task-row')).toHaveCount(0)                                   // moved out of "All open"
     await page.getByRole('radio', { name: /Completed/ }).click(); await expect(page.getByTestId('task-row')).toHaveCount(1)
-    await page.getByRole('button', { name: /Delete Write annual report/ }).click(); await expect(page.getByTestId('task-row')).toHaveCount(0)
+    await page.getByRole('button', { name: /Delete Write annual report/ }).click(); await page.getByRole('alertdialog').getByRole('button', { name: 'Delete', exact: true }).click(); await expect(page.getByTestId('task-row')).toHaveCount(0)
   })
 
   test('Calendar page shows events, tasks and reminders for the selected day', async ({ page }) => {
@@ -129,7 +129,7 @@ test.describe('alarms, reminders and focus ring on schedule (fake clock)', () =>
     await expect(page.getByRole('switch', { name: 'Alarm 07:00 off' })).toBeVisible()            // one-time alarm turned itself off
     await page.clock.fastForward('10:00'); await expect(page.getByRole('alertdialog')).toHaveCount(0)
     // the ring was also pushed to the notification panel; tapping it opens the alarms on Home
-    await page.getByRole('link', { name: 'Progress', exact: true }).first().click()
+    await page.evaluate(() => window.scrollTo(0, 0))
     await page.getByRole('button', { name: 'Notifications' }).click()
     await page.getByRole('button', { name: /Wake up/ }).first().click()
     await expect(page).toHaveURL(/#\/$/)

@@ -62,7 +62,7 @@ test('the third screenshot: “good need another colour”', async ({ ready: p }
 })
 test('I: Stop, retry and go on', async ({ ready: p }) => {
   await full(p); await say(p, 'Explain AI File Intelligence'); await box(p).fill('What are its advantages?'); await p.getByLabel('Send message').click(); await p.getByRole('button', { name: 'Stop', exact: true }).click({ timeout: 1500 }).catch(() => undefined); await expect(p.getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0)
-  const n = await replies(p).count(); expect(n).toBe(2); expect(await say(p, 'retry')).toMatch(/Saves reading time/); expect(await say(p, 'Explain the second one')).toMatch(/Number 2 is Answers/); await expect(p.getByTestId('user-message')).toHaveCount(4)
+  await expect(replies(p)).toHaveCount(2); expect(await say(p, 'retry')).toMatch(/Saves reading time/); expect(await say(p, 'Explain the second one')).toMatch(/Number 2 is Answers/); await expect(p.getByTestId('user-message')).toHaveCount(4)
   // two presses in the same moment
   await box(p).fill('Is it free?'); await p.evaluate(() => { const b = document.querySelector<HTMLButtonElement>('[aria-label="Send message"]')!; b.click(); b.click() }); await expect(bobo(p)).toContainText('it is free'); await expect(p.getByTestId('user-message')).toHaveCount(5)
 })

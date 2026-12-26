@@ -27,7 +27,8 @@ interface AppState {
   /** Add XP, count today as a practice day, and re-check achievements. */
   award: (xp: number, why?: string, practiceMs?: number) => Promise<void>
   checkAchievements: () => Promise<void>
-  notify: (n: Omit<Notice, 'id' | 'at'>) => void
+  /** `quiet`: only listed under the bell, without a popup over what the person is doing. */
+  notify: (n: Omit<Notice, 'id' | 'at'>, quiet?: boolean) => void
   dismissToast: (id: number) => void
   clearNotices: () => void
   markNoticeRead: (id: number, read?: boolean) => void
@@ -185,11 +186,11 @@ export const useApp = create<AppState>((set, get) => ({
     set({ achievementIds: [...have] })
   },
 
-  notify(n) {
+  notify(n, quiet = false) {
     const recent = get().notices[0]
     if (recent && recent.title === n.title && recent.body === n.body && Date.now() - recent.at < 15000) return
     const note: Notice = { ...n, id: nid++, at: Date.now() }
-    set((s) => ({ notices: [note, ...s.notices].slice(0, KEEP), toasts: [...s.toasts, note].slice(-2) })); saveNotices(get().notices)
+    set((s) => ({ notices: [note, ...s.notices].slice(0, KEEP), toasts: quiet ? s.toasts : [...s.toasts, note].slice(-2) })); saveNotices(get().notices); if (quiet) return
     setTimeout(() => get().dismissToast(note.id), 4500)
     const shown = veil(n)
     void sysNotify(shown.title, shown.body, n.to)

@@ -83,6 +83,6 @@ test('the assistant keeps working offline and its history survives a reload; his
   await say(page, 'Create a note about offline work'); await expect(log(page)).toContainText(/Saved a note/i)
   await context.setOffline(false); await page.reload(); await open(page); await expect(log(page)).toContainText(/offline work/i)
   await page.getByRole('button', { name: 'Conversation history' }).click(); const hist = page.locator('div[aria-label="Conversation history"]'); await expect(hist).toContainText(/note about offline work|Create a note/i)
-  page.once('dialog', (d) => void d.accept()); await page.getByRole('button', { name: /Delete all/ }).click()
+  await page.getByRole('button', { name: /Delete all/ }).click(); await page.getByRole('alertdialog').getByRole('button', { name: /^Delete/ }).click()
   await expect(hist).toContainText(/No saved conversations/)
 })

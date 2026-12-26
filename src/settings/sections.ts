@@ -1,5 +1,5 @@
 /** Every Settings page, how the home screen groups them, and what search can find on each. */
-import { Bell, Bot, Globe, MonitorCog, Sparkles, Palette as Paint, Share2, Brain, Clapperboard, Database, Gamepad2, Gauge, Info, Lock, Palette, Plug, UserRound, Volume2 } from 'lucide-react'
+import { Bell, Bot, Globe, MonitorCog, Sparkles, Palette as Paint, Share2, Brain, Clapperboard, Database, CarFront, Gamepad2, Gauge, Info, Lock, Palette, Plug, UserRound, Volume2 } from 'lucide-react'
 
 export const SECTIONS = [
   { id: 'account', label: 'Profile & account', hint: 'Name, Google sign-in, sync', icon: UserRound, find: ['Profile', 'Google sign-in', 'Sign out', 'Cloud backup and sync', 'Restore from cloud'] },
@@ -13,6 +13,7 @@ export const SECTIONS = [
   { id: 'memory', label: 'Memory', hint: 'What Bobo remembers', icon: Brain, find: ['Memories', 'Learning profile', 'Player profile', 'Play like me', 'Learn my language preference', 'Unfinished request'] },
   { id: 'modules', label: 'Modules', hint: 'Streaming (videos)', icon: Clapperboard, find: ['Enable Streaming', 'Watch history', 'Continue Watching', 'Playback position', 'YouTube API key', 'Clear recent searches'] },
   { id: 'share', label: 'Share & Nearby Sharing', hint: 'Send to nearby devices', icon: Share2, find: ['Enable Hobbay Share', 'Device visibility', 'Device display name', 'Allow incoming requests', 'Auto-accept trusted devices', 'NFC', 'QR pairing', 'Transfer history', 'Storage received', 'Clear sharing history', 'TURN relay', 'Blocked devices'] },
+  { id: 'driving', label: 'Driving Mode', hint: 'Dashboard, detection, music, privacy', icon: CarFront, find: ['Enable Driving Mode', 'Automatic detection', 'Suggest Driving Mode', 'Day and night dashboard', 'Dashboard accent colour', 'Speedometer unit, km/h or mph', 'Steering wheel and road', 'Vehicle, car model and body colour', 'Steering wheel design', 'Saved designs', 'Landscape cockpit', 'Portrait-only layout', 'Dashboard display customization', 'Driving music', 'Driving profiles', 'Parked-only videos', 'Trip distance and journey history', 'Location permission', 'Reset Driving Mode'] },
   { id: 'images', label: 'Image generation', hint: 'Free images in chat, your own API, storage', icon: Paint, find: ['Free daily images', 'Personal image API key', 'Image provider and model', 'Image storage and retention', 'Delete my creations', 'Generation history'] },
   { id: 'plugins', label: 'Plugins', hint: 'Mail, GitHub, Todoist and more', icon: Plug, find: ['Gmail and Google Calendar', 'Zoho Mail', 'Weather', 'Currency', 'GitHub', 'Todoist', 'Connected plugins', 'Plugin permissions'] },
   { id: 'games', label: 'Games', hint: 'Show, hide, reset', icon: Gamepad2, find: ['Default game on launch', 'Favorite and hidden games', 'Difficulty', 'Timed mode', 'Hints', 'Game sounds', 'Daily training goal', 'Training reminder', 'Reset game progress'] },
@@ -28,7 +29,7 @@ export type SectionId = Section['id']
 export const GROUPS: { title: string; ids: SectionId[] }[] = [
   { title: 'You', ids: ['account', 'privacy', 'appearance', 'notifications'] },
   { title: 'Bobo', ids: ['assistant', 'control', 'browser', 'commands', 'memory'] },
-  { title: 'Apps & features', ids: ['modules', 'share', 'images', 'plugins', 'games', 'play'] },
+  { title: 'Apps & features', ids: ['driving', 'modules', 'share', 'images', 'plugins', 'games', 'play'] },
   { title: 'Data & app', ids: ['data', 'usage', 'about'] },
 ]
 

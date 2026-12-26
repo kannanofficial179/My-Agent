@@ -42,6 +42,7 @@ const Hub = lazy(() => import('./pages/Hub'))
 const Share = lazy(() => import('./pages/Share'))
 const BrowserPage = lazy(() => import('./pages/Browser'))
 const CloudPage = lazy(() => import('./pages/Cloud'))
+const DrivePage = lazy(() => import('./pages/Drive'))
 const GameRoute = lazy(() => import('./pages/GameRoute'))
 const LegalPage = lazy(() => import('./legal/LegalPage'))
 const Settings = lazy(() => import('./pages/Settings'))
@@ -121,6 +122,7 @@ export default function App() {
             <Route path="/automations" element={<Navigate to="/workflows" replace />} />
             <Route path="/browser" element={<Guard module="browser"><BrowserPage /></Guard>} />
             <Route path="/cloud" element={<Guard module="cloud"><CloudPage /></Guard>} />
+            <Route path="/drive" element={<DrivePage />} />
             <Route path="/share" element={<Share />} />
             <Route path="/share/join" element={<Share />} />
             <Route path="/share/import" element={<Share />} />

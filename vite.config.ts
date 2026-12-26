@@ -131,6 +131,8 @@ export default defineConfig({
         globIgnores: ['**/vosk-*.js', 'version.json', 'ocr/**'],
         runtimeCaching: [{ urlPattern: /\/(voice\/model-[\w-]+\.tar\.gz|assets\/vosk-[\w-]+\.js)$/, handler: 'CacheFirst', options: { cacheName: 'bobo-voice' } },
           { urlPattern: /\/ocr\/[\w.-]+$/, handler: 'CacheFirst', options: { cacheName: 'hobbay-ocr' } },
+          // a vehicle's picture is kept on the device once it has been shown; the short life lets improved pictures arrive
+          { urlPattern: /\/vehicles\/[\w-]+\.webp$/, handler: 'StaleWhileRevalidate', options: { cacheName: 'hobbay-vehicles', cacheableResponse: { statuses: [200] } } },
           // posters are saved on the device the first time; TMDB allows keeping them for up to six months
           { urlPattern: /^https:\/\/(image\.tmdb\.org|upload\.wikimedia\.org|thumb\.wikimedia\.org)\//, handler: 'CacheFirst', options: { cacheName: 'hobbay-posters', cacheableResponse: { statuses: [200] }, expiration: { maxEntries: 1500, maxAgeSeconds: 180 * 86400, purgeOnQuotaError: true } } },
         ],

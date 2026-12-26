@@ -199,8 +199,8 @@ test('streaming layout: one player, collapse keeps playing, nothing overflows at
   // full screen keeps every one of the app's own controls, and each one really does its job
   await page.setViewportSize({ width: 844, height: 390 })                     // a phone held sideways
   await page.getByRole('button', { name: 'Fullscreen' }).click()
-  const bar = page.getByRole('group', { name: 'Full screen controls' })
-  for (const name of ['Exit full screen', 'Captions', 'Repeat', 'Mute', 'Back 10 seconds']) await expect(bar.getByRole('button', { name })).toBeInViewport({ ratio: 1 })
+  const bar = page.getByRole('group', { name: 'Video controls' })
+  for (const name of ['Leave full screen', 'Captions', 'Repeat', 'Mute', 'Back 10 seconds']) await expect(bar.getByRole('button', { name })).toBeInViewport({ ratio: 1 })
   const at = async () => Number(await bar.getByLabel('Timeline').inputValue())
   await bar.getByRole('button', { name: 'Pause video' }).click()
   const t0 = await at(); await bar.getByRole('button', { name: 'Forward 10 seconds' }).click(); await expect.poll(at).toBeGreaterThanOrEqual(t0 + 9)
@@ -212,8 +212,8 @@ test('streaming layout: one player, collapse keeps playing, nothing overflows at
   for (const name of ['Repeat', 'Captions']) { const x = bar.getByRole('button', { name }); await x.click(); await expect(x).toHaveAttribute('aria-pressed', 'true'); await x.click(); await expect(x).toHaveAttribute('aria-pressed', 'false') }
   await bar.getByRole('button', { name: 'Play video' }).click(); await expect(bar.getByRole('button', { name: 'Pause video' })).toBeVisible()
   if (shots) await page.screenshot({ path: `${shots}/fullscreen.png` })
-  await bar.getByRole('button', { name: 'Exit full screen' }).click()
-  await expect(bar).toHaveCount(0)
+  await bar.getByRole('button', { name: 'Leave full screen' }).click()
+  await expect(bar.getByRole('button', { name: 'Leave full screen' })).toHaveCount(0)
   for (const [w, h] of [[360, 740], [375, 740], [390, 844], [430, 900], [820, 1100], [1366, 800]]) {
     await page.setViewportSize({ width: w, height: h }); await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(400)
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `overflow at ${w}`).toBeLessThanOrEqual(0)

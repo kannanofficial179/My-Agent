@@ -31,7 +31,8 @@ async function send<T>(q: string, init: RequestInit = {}, auth = true): Promise<
     return j as T
   }
 }
-export const getCatalog = () => send<Catalog>('?action=catalog', {}, false)
+/** An answer without its lists comes from something other than the image service, for example a plain web page. */
+export const getCatalog = async () => { const c = await send<Catalog>('?action=catalog', {}, false); if (!Array.isArray(c.providers) || !Array.isArray(c.models) || !c.shared) throw new StudioError('network', 'Could not reach Hobbay’s image service.'); return c }
 export const getQuota = () => send<Quota>('?action=quota')
 export const testPersonal = (personal: Personal) => send<{ ok: true; account: string }>('', { method: 'POST', body: JSON.stringify({ action: 'test', personal }) })
 export const generateImages = (b: GenerateBody, signal?: AbortSignal) => send<GenerateReply>('', { method: 'POST', body: JSON.stringify({ action: 'generate', ...b }), signal })

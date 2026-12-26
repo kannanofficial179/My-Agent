@@ -11,12 +11,14 @@ import { lazy, Suspense, useEffect, useState, type CSSProperties, type ReactNode
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { updater } from '@/update/updater'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Cloud,
+import { Gauge, Cloud,
   LayoutDashboard, StickyNote, Swords, Users, Puzzle, Library, GraduationCap, Bot, History, ListTodo, Timer, Activity, Dices,
   Globe, Settings as Cog, Music as MusicIcon, WifiOff, X, Crown, Flame, Zap,
   Share2,
 } from 'lucide-react'
 import { Notifications } from '@/components/Notifications'
+import { DriveNudge, RoadSafeVideo } from '@/driving/ui/Nudge'
+import { useDrive, useDrivePrefs } from '@/driving/store'
 import { useApp } from '@/store/app'
 import { levelFromXp, skillTitle } from '@/lib/progress'
 import { cx, Progress } from './ui'
@@ -105,7 +107,7 @@ function Logo({ compact }: { compact?: boolean }) {
 }
 
 function Sidebar() {
-  const tab = useTabNav()
+  const tab = useTabNav(), drive = useDrivePrefs().enabled
   const link = (to: string, label: string, Icon: typeof Cog, small = false) => (
     <NavLink key={to} to={to} {...tab(to)} end={to === '/'} className={({ isActive }) => cx('flex items-center gap-3 rounded-xl px-3 transition-colors duration-200', small ? 'py-1.5 text-[13px]' : 'py-2 text-[14px]', isActive ? 'nav-active bg-surface-2 font-medium text-ink' : 'text-muted hover:bg-surface-2/70 hover:text-ink')}>
       <Icon size={small ? 16 : 18} strokeWidth={1.75} />{label}
@@ -116,7 +118,7 @@ function Sidebar() {
       {PRIMARY.map((n) => link(n.to, n.label, n.icon))}
       <div className="mb-1 mt-4 px-3 text-[11px] font-medium text-muted/80">Chess</div>
       {CHESS.map((n) => link(n.to, n.label, n.icon, true))}
-      <div className="mt-3">{link('/cloud', 'Cloud', Cloud)}{link('/browser', 'Browser', Globe)}{link('/workflows', 'Automations', Zap)}{link('/notes', 'Notes', StickyNote)}{link('/share', 'Share', Share2)}{link('/settings', 'Settings', Cog)}</div>
+      <div className="mt-3">{drive && link('/drive', 'Driving Mode', Gauge)}{link('/cloud', 'Cloud', Cloud)}{link('/browser', 'Browser', Globe)}{link('/workflows', 'Automations', Zap)}{link('/notes', 'Notes', StickyNote)}{link('/share', 'Share', Share2)}{link('/settings', 'Settings', Cog)}</div>
     </nav>
   )
 }
@@ -137,9 +139,11 @@ function ProfileChip() {
 }
 
 function Toasts() {
-  const { toasts, dismissToast } = useApp(); const openNotice = useOpenNotice(); const lock = useLock()
+  const { toasts: all, dismissToast } = useApp(); const openNotice = useOpenNotice(); const lock = useLock()
+  // on the road only warnings pop up, unless the person wants them all; the rest waits in Notifications
+  const driving = useDrive((s) => s.active), quiet = useDrivePrefs().quiet, toasts = driving && quiet ? all.filter((t) => t.kind === 'warn') : all
   return (
-    <div className="pointer-events-none fixed inset-x-4 z-[60] flex flex-col items-end gap-2 bottom-[calc(84px+var(--dock,0px)+env(safe-area-inset-bottom))] lg:inset-x-auto lg:bottom-6 lg:right-6" aria-live="polite">
+    <div className="pointer-events-none fixed inset-x-4 z-[63] flex flex-col items-end gap-2 bottom-[calc(140px+var(--dock,0px)+env(safe-area-inset-bottom))] lg:inset-x-auto lg:bottom-[calc(84px+var(--dock,0px))] lg:right-6" aria-live="polite">
       <AnimatePresence>
         {toasts.map((raw) => veil(raw, lock)).map((t) => (
           <motion.div key={t.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 10 }} transition={{ duration: 0.22 }} className="glass glass-strong pointer-events-auto flex w-full max-w-xs items-start gap-3 rounded-2xl px-4 py-3">
@@ -153,10 +157,11 @@ function Toasts() {
 }
 
 function StatusBar({ online }: { online: boolean }) {
+  const home = useLocation().pathname === '/'   // Home has its own bell
   return (
     <div className="pointer-events-none pt-safe sticky top-0 z-30 flex justify-end px-3 pt-1.5 sm:px-4 lg:px-8">
       <div className="glass glass-strong pointer-events-auto flex items-center gap-1 rounded-full p-1">
-        <Notifications panel={false} />
+        {!home && <Notifications panel={false} />}
         {!online && <span className="tint t-remind flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium" role="status"><WifiOff size={12} />Offline</span>}
         <FocusChip />
       </div>
@@ -189,7 +194,7 @@ export function Shell({ children }: { children: ReactNode }) {
   useEffect(() => { void useControl.getState().load() }, [])
   useEffect(() => startHealthMonitor(), [])
   useEffect(() => updater.start(({ kind }) => {
-    if (kind === 'offline-ready') notify({ title: 'Ready for offline use', body: 'Everything is cached on this device, including the chess engine.', kind: 'success' })
+    if (kind === 'offline-ready') notify({ title: 'Ready for offline use', body: 'Everything is cached on this device, including the chess engine.', kind: 'success' }, true)
     else if (kind === 'updated') notify({ title: 'App updated', body: 'You’re now on the new version.', kind: 'success' })
     else notify({ title: 'Update available', body: 'A newer version is published. Install it whenever it suits you.', kind: 'info', to: '/settings?s=about' })
   }), [notify])
@@ -230,7 +235,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <Notifications bell={false} />
         <main className={browsing ? 'w-full flex-1 px-2 pt-[max(8px,env(safe-area-inset-top))] sm:px-3' : `mx-auto w-full max-w-[1320px] flex-1 px-[max(14px,env(safe-area-inset-left))] pt-4 sm:px-6 lg:px-10 lg:pt-8 ${hasTrack || hasVideo ? 'pb-[calc(196px+env(safe-area-inset-bottom))] lg:pb-28' : 'pb-[calc(136px+env(safe-area-inset-bottom))] lg:pb-14'}`} id="main">
           <div ref={setStageTop} />
-          {hasVideo && streamingOn && !videoLocked && <Suspense fallback={null}><VideoStage /></Suspense>}
+          {hasVideo && streamingOn && !videoLocked && <Suspense fallback={null}><RoadSafeVideo><VideoStage /></RoadSafeVideo></Suspense>}
           <motion.div key={loc.pathname} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}>{children}</motion.div>
         </main>
       </div>
@@ -248,6 +253,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
       </nav>
       <Toasts />
+      <DriveNudge />
       <MusicDock />
       <Assistant />
       <BoboIndicator />

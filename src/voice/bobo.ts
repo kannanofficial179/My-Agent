@@ -146,14 +146,24 @@ export async function onSentence(text: string) {
   }
 }
 
+/** Hands a spoken request to Bobo's one conversation, without opening the chat. */
+export async function tellBobo(command: string) {
+  const chat = useChat.getState(); const view = chat.view
+  if (!chat.conversationId) { await chat.open(); useChat.getState().setView(view) }
+  return useChat.getState().send(command, 'voice')
+}
+/** A button instead of the wake word. False when hands-free listening isn't running, so the caller has to listen itself. */
+export function listenNow(): boolean {
+  if (!get().prefs.enabled || !mic || get().phase === 'working') return false
+  stopSpeaking(); set({ reply: '' }); if (get().phase === 'listening') rest(); else listenForCommand(); return true
+}
+
 async function run(command: string) {
   clearTimeout(timer)
   if (isStop(command)) return rest()
   const mine = generation; const my = ++turn
   set({ phase: 'working', heard: command, reply: '' }); duck(false)
-  const chat = useChat.getState(); const view = chat.view
-  if (!chat.conversationId) { await chat.open(); useChat.getState().setView(view) }
-  const r = await useChat.getState().send(command, 'voice')
+  const r = await tellBobo(command)
   if (mine !== generation) return
   if (!r) return rest()
   set({ reply: r.text })

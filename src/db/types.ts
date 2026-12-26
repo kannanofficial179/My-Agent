@@ -85,6 +85,8 @@ export interface Settings {
   fxEnabled: boolean
   fxIntensity: 'subtle' | 'normal' | 'cinematic'
   fxReduceMotion: boolean
+  // ---- Driving Mode: read through cleanPrefs in src/driving/prefs.ts ----
+  drive: Partial<import('@/driving/prefs').DrivePrefs>
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -97,7 +99,7 @@ export const DEFAULT_SETTINGS: Settings = {
   displayMode: 'fullscreen', homeGame: 'chess', alarmSound: true, systemNotifications: false, focusMinutes: 25,
   replyLang: 'auto', replyStyle: 'friendly', learnPrefs: true, timezone: 'Asia/Kolkata', nightModeTime: '19:00', automationsPaused: false, savedTemplates: [], morningModeTime: '07:00', morningReminderTime: '', afternoonReminderTime: '', eveningReminderTime: '',
   streamingEnabled: false, watchHistoryOn: true, continueWatchingOn: true, savePositionOn: true,
-  fxEnabled: true, fxIntensity: 'normal', fxReduceMotion: false,
+  fxEnabled: true, fxIntensity: 'normal', fxReduceMotion: false, drive: {},
 }
 
 export interface PlayerInfo { name: string; kind: 'human' | 'ai'; levelId?: number; personality?: string }

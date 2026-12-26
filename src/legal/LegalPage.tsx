@@ -11,6 +11,7 @@ function Privacy() {
     <P>Hobbay is built to keep your information on your own device. This page says what stays there, what leaves it, and why.</P>
     <H>What stays on your device</H>
     <P>Your tasks, notes, routines, games, music library, settings and assistant memory are stored in this browser’s storage on your device. Keys you add for plugins are stored encrypted on your device and are left out of backups and cloud sync.</P>
+    <P>Driving Mode uses your device’s location, only after you allow it, to work out speed, distance and direction. Positions are used on your device while you drive and are not saved or sent. Only the length of the current journey is kept on this device. If you leave its suggestion switched on, Hobbay also looks at your movement while it is open, to offer Driving Mode.</P>
     <H>What is sent to our cloud</H>
     <P>If you sign in with Google, Hobbay uses Google’s cloud services to sign you in and to keep a private copy of your data so it follows you between your devices. Only your own account can read or change that copy. Photos, videos and files you upload to Hobbay Cloud are kept in the same place, in a folder only your account can open. They stay until you delete them there: signing out, removing the app or disconnecting Google does not delete them. Pairing codes for Hobbay Share hold only short-lived connection details, never your files.</P>
     <H>What is sent to other services, and when</H>

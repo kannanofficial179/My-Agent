@@ -49,7 +49,7 @@ function PlusMenu({ full, onPick, onText, onHobbay, onClose }: { full: boolean; 
 export function Composer({ full }: { full: boolean }) {
   const typing = useChat((s) => s.typing); const draft = useChat((s) => s.draft); const cid = useChat((s) => s.conversationId); const settings = useApp((s) => s.settings)
   const waiting = useFiles((s) => s.files).filter((f) => f.origin === 'upload' && !f.messageId)
-  const [text, setText] = useState(''); const [edit, setEdit] = useState<string>(); const [plus, setPlus] = useState(false); const [picker, setPicker] = useState(false); const [listening, setListening] = useState(false); const [voiceMsg, setVoiceMsg] = useState('')
+  const [text, setText] = useState(''); const [edit, setEdit] = useState<string>(); const [plus, setPlus] = useState(false); const [picker, setPicker] = useState(false); const [listening, setListening] = useState(false); const [voiceMsg, setVoiceMsg] = useState(''); const [after, setAfter] = useState(false)
   const input = useRef<HTMLTextAreaElement>(null); const file = useRef<HTMLInputElement>(null); const button = useRef<HTMLButtonElement>(null)
   // the cursor arrives with the text: moved even one frame later, it would undo a selection made in between
   const [placed, setPlaced] = useState(0); const put = (t: string) => { setText(t); setPlaced((n) => n + 1) }
@@ -67,7 +67,10 @@ export function Composer({ full }: { full: boolean }) {
     startListening({ lang: settings.agentLang, onText: (t, final) => { setText(t); if (final) { setListening(false); void submit(undefined, t, true) } }, onEnd: () => setListening(false), onError: (m) => { setVoiceMsg(m); setListening(false) } })
   }
   const submit = async (e?: FormEvent, override?: string, viaVoice = false) => {
-    e?.preventDefault(); const v = (override ?? text).trim(); const chat = useChat.getState(); if ((!v && !waiting.length) || chat.typing) return
+    e?.preventDefault(); const v = (override ?? text).trim(); const chat = useChat.getState(); if (!v && !waiting.length) return
+    // sent while an answer is still being finished: it waits in the box and goes by itself, instead of the key doing nothing
+    if (chat.typing) { if (override === undefined) setAfter(true); return }
+    setAfter(false)
     if (override === undefined || viaVoice) setText(''); setVoiceMsg(''); const id = edit; setEdit(undefined)
     const r = id && override === undefined ? await chat.resend(id, v) : await chat.send(v, viaVoice ? 'voice' : 'chat')
     if (!r || r.signal) return
@@ -77,11 +80,14 @@ export function Composer({ full }: { full: boolean }) {
       speak(spoken, settings.agentLang, () => { if (viaVoice && asks) listen() })
     }
   }
+  useEffect(() => { if (after && !typing) { setAfter(false); void submit() } })
+  useEffect(() => { setAfter(false) }, [cid])
   const mic = () => { if (isListening()) { stopListening(); stopSpeaking(); setListening(false); return } stopSpeaking(); listen() }
   const add = (list: FileList | File[] | null) => { const files = [...(list ?? [])]; if (files.length) void useChat.getState().attachFiles(files) }
   return (
     <div className={cx('relative', full && 'mx-auto w-full max-w-[820px]')}>
       {voiceMsg && <div role="alert" className="mx-3 mb-1 rounded-xl bg-[#c4808f]/12 px-3 py-1.5 text-[12px]">{voiceMsg}</div>}
+      {after && typing && <div role="status" className="mx-3 mb-1.5 text-[12.5px] text-muted">Goes out as soon as this answer is finished.</div>}
       {edit && <div role="status" className="mx-3 mb-1.5 flex items-center gap-2 text-[12.5px] text-muted">Editing your message. Everything after it will be replaced; actions already done stay done.<button type="button" onClick={() => { setEdit(undefined); setText('') }} aria-label="Stop editing" className="grid h-7 w-7 place-items-center rounded-full hover:bg-surface-2"><X size={14} /></button></div>}
       <form onSubmit={(e) => void submit(e)} aria-label="New message" className={cx('p-2.5 pb-[max(10px,env(safe-area-inset-bottom))]', full ? 'px-3' : 'border-t border-line')}>
         <div className={cx(full && 'rounded-[26px] border border-line bg-surface p-1.5 shadow-lg focus-within:border-accent/60')}>
@@ -89,7 +95,7 @@ export function Composer({ full }: { full: boolean }) {
           <div className="relative flex items-end gap-1.5">
             <button ref={button} data-plus type="button" aria-label="Add files and more" aria-haspopup="menu" aria-expanded={plus} onClick={() => setPlus(!plus)} className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-muted hover:bg-surface-2 hover:text-ink"><Plus size={19} className={cx('transition-transform duration-200', plus && 'rotate-45')} /></button>
             {plus && <PlusMenu full={full} onClose={() => { setPlus(false); button.current?.focus() }} onHobbay={() => setPicker(true)} onText={put} onPick={(accept) => { if (file.current) { file.current.accept = accept; file.current.click() } }} />}
-            <textarea ref={input} rows={1} value={text} onChange={(e) => setText(e.target.value)}
+            <textarea ref={input} rows={1} value={text} onChange={(e) => { setText(e.target.value); setAfter(false) }}
               onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form?.requestSubmit() } }}
               onPaste={(e) => { const f = [...e.clipboardData.files]; if (f.length) { e.preventDefault(); add(f.map((x) => (/^image\.\w+$/.test(x.name) ? new File([x], `Pasted picture.${x.type.split('/')[1] || 'png'}`, { type: x.type }) : x))) } }}
               aria-label="Message the assistant" placeholder={listening ? 'Listening…' : waiting.length ? 'Ask about the file, or just send it' : 'Ask me anything'} enterKeyHint="send" autoComplete="off" className={cx('min-h-[42px] min-w-0 flex-1 resize-none overflow-y-auto px-3 py-2.5 text-[15px] leading-[1.35] outline-none', full ? 'max-h-[220px] bg-transparent' : 'max-h-36 rounded-[21px] border border-line bg-bg focus:border-accent')} />

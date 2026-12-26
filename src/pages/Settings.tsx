@@ -31,6 +31,7 @@ import { AppearancePage } from '@/settings/AppearancePage'
 import { NotificationsPage } from '@/settings/NotificationsPage'
 import { PlayPage } from '@/settings/PlayPage'
 import { DataPage } from '@/settings/DataPage'
+import { DrivingSettings } from '@/driving/ui/DrivingSettings'
 import { SettingsHome } from '@/settings/SettingsHome'
 import { SaveIndicator } from '@/settings/kit'
 import { ShareSettings } from '@/share/ui/ShareSettings'
@@ -49,6 +50,7 @@ const PAGES: Record<SectionId, () => ReactNode> = {
   memory: () => <><MemorySettings /><LearningPanel /></>,
   modules: () => <StreamingSettings />,
   share: () => <ShareSettings />,
+  driving: () => <DrivingSettings />,
   images: () => <ImageApiPanel />,
   plugins: () => <PluginCenter />,
   games: () => <GameSettings />,
@@ -68,7 +70,8 @@ export default function Settings() {
   const theme = resolveTheme(useApp((s) => s.settings.theme))
   const anyLocks = useLock((s) => s.config.modules.length > 0)
   const guarded = open && (open.id === 'privacy' || (anyLocks && EXPOSES.includes(open.id)))
-  useEffect(() => { window.scrollTo(0, 0) }, [open?.id])
+  const part = params.get('p')
+  useEffect(() => { window.scrollTo(0, 0) }, [open?.id, part])
   return (
     <div className="mx-auto max-w-2xl max-lg:pb-16">
       <PageHeader title={open?.label ?? 'Settings'} actions={!open && <button onClick={() => void saveSettings({ theme: theme === 'dark' ? 'light' : 'dark' })} aria-label="Toggle theme" className="grid h-10 w-10 place-items-center rounded-full bg-surface-2 text-muted transition hover:text-ink active:scale-95">{theme === 'dark' ? <Sun size={18} strokeWidth={1.75} /> : <Moon size={18} strokeWidth={1.75} />}</button>} />

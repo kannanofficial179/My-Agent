@@ -1,0 +1,118 @@
+{
+ "toyota-fortuner": {
+  "view": "Rear",
+  "type": "photo",
+  "generation": "Second generation (AN150/AN160)",
+  "file": "toyota-fortuner.webp",
+  "mask": "toyota-fortuner-paint.webp",
+  "thumb": "toyota-fortuner-small.webp",
+  "w": 960,
+  "h": 969,
+  "bytes": 59640,
+  "lights": [
+   [
+    0.14,
+    0.349
+   ],
+   [
+    0.86,
+    0.349
+   ]
+  ],
+  "title": "Toyota Fortuner (Rear) (4), Jakarta, Indonesia.jpg",
+  "source": "https://commons.wikimedia.org/wiki/File:Toyota_Fortuner_(Rear)_(4),_Jakarta,_Indonesia.jpg",
+  "author": "RichardSummersault",
+  "licence": "CC0",
+  "licenceUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+  "changes": "Cut out, made smaller and straightened, one half mirrored so that both sides match, number plate blanked, paint lightened",
+  "checked": "2026-12-26",
+  "status": "verified"
+ },
+ "toyota-land-cruiser": {
+  "view": "Rear",
+  "type": "photo",
+  "generation": "J300, GR Sport",
+  "file": "toyota-land-cruiser.webp",
+  "mask": "toyota-land-cruiser-paint.webp",
+  "thumb": "toyota-land-cruiser-small.webp",
+  "w": 960,
+  "h": 972,
+  "bytes": 117642,
+  "lights": [
+   [
+    0.116,
+    0.378
+   ],
+   [
+    0.884,
+    0.378
+   ]
+  ],
+  "title": "Toyota Land Cruiser TNGA - GR Sport (J300) (rear) in Putri Pinang Masak Park, Jambi City (cropped).jpg",
+  "source": "https://commons.wikimedia.org/wiki/File:Toyota_Land_Cruiser_TNGA_-_GR_Sport_(J300)_(rear)_in_Putri_Pinang_Masak_Park,_Jambi_City_(cropped).jpg",
+  "author": "Firzafp",
+  "licence": "CC BY-SA 4.0",
+  "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+  "changes": "Cut out, made smaller and straightened, one half mirrored so that both sides match, number plate blanked",
+  "checked": "2026-12-26",
+  "status": "verified"
+ },
+ "kia-seltos": {
+  "view": "Rear",
+  "type": "photo",
+  "generation": "First generation, X-Line, 2020",
+  "file": "kia-seltos.webp",
+  "mask": "kia-seltos-paint.webp",
+  "thumb": "kia-seltos-small.webp",
+  "w": 960,
+  "h": 847,
+  "bytes": 94658,
+  "lights": [
+   [
+    0.056,
+    0.376
+   ],
+   [
+    0.944,
+    0.376
+   ]
+  ],
+  "title": "2020 Kia Seltos X-Line Rear View.jpg",
+  "source": "https://commons.wikimedia.org/wiki/File:2020_Kia_Seltos_X-Line_Rear_View.jpg",
+  "author": "DailyRevs",
+  "licence": "CC BY-SA 4.0",
+  "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+  "changes": "Cut out, made smaller and straightened, one half mirrored so that both sides match, number plate blanked, paint lightened",
+  "checked": "2026-12-26",
+  "status": "verified"
+ },
+ "mercedes-amg-gt": {
+  "view": "Rear",
+  "type": "photo",
+  "generation": "Second generation (C192), GT 63 PRO, 2025",
+  "file": "mercedes-amg-gt.webp",
+  "mask": "mercedes-amg-gt-paint.webp",
+  "thumb": "mercedes-amg-gt-small.webp",
+  "w": 960,
+  "h": 655,
+  "bytes": 110788,
+  "lights": [
+   [
+    0.125,
+    0.495
+   ],
+   [
+    0.875,
+    0.495
+   ]
+  ],
+  "title": "Mercedes-AMG GT 63 PRO 4MATIC+ Coupé (Rear view) at Japan Mobility Show Kansai 2025.jpg",
+  "source": "https://commons.wikimedia.org/wiki/File:Mercedes-AMG_GT_63_PRO_4MATIC%2B_Coup%C3%A9_(Rear_view)_at_Japan_Mobility_Show_Kansai_2025.jpg",
+  "author": "Aos.1905",
+  "licence": "CC BY-SA 4.0",
+  "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+  "changes": "Cut out, made smaller and straightened, one half mirrored so that both sides match, number plate blanked",
+  "checked": "2026-12-26",
+  "status": "verified"
+ }
+}

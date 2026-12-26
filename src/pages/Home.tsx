@@ -1,7 +1,8 @@
+import { useDrivePrefs } from '@/driving/store'
 import { Private } from '@/privacy/ui/Guard'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { Globe, Settings as Cog, StickyNote, Zap, Share2 } from 'lucide-react'
+import { Gauge, Globe, Settings as Cog, StickyNote, Zap, Share2 } from 'lucide-react'
 import { NotificationsButton } from '@/components/Notifications'
 import { Modal, Segmented } from '@/components/ui'
 import { RoutinesTab } from '@/life/ui/RoutinesTab'
@@ -35,7 +36,7 @@ export function HomeTabs({ tab, set }: { tab: 'home' | 'routines'; set: (t: 'hom
 }
 
 function HomeMain({ tab, setTab }: { tab: 'home' | 'routines'; setTab: (t: 'home' | 'routines') => void }) {
-  const nav = useNavigate(); const loc = useLocation()
+  const nav = useNavigate(); const loc = useLocation(); const { enabled, home } = useDrivePrefs(), drive = enabled && home
   const focusId = (loc.state as { focus?: string } | null)?.focus
   useEffect(() => { if (!focusId) return; const t = setTimeout(() => document.querySelector(`[data-testid="${focusId}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 350); return () => clearTimeout(t) }, [focusId, loc.key])
   const noteRef = useRef<HTMLTextAreaElement>(null)
@@ -79,6 +80,7 @@ function HomeMain({ tab, setTab }: { tab: 'home' | 'routines'; setTab: (t: 'home
       <div className={only('overview')}><Private modules={['tasks', 'notes', 'calendar', 'progress']}><OverviewSection /></Private></div>
 
       <section aria-label="More" className="grid grid-cols-2 gap-2.5 max-lg:pb-16 sm:gap-3">
+        {drive && <Link to="/drive" className="glass col-span-2 flex items-center gap-3 rounded-2xl p-4 transition hover:bg-surface-2"><Gauge size={20} strokeWidth={1.75} /><span className="text-[15px] font-medium">Driving Mode</span></Link>}
         <Link to="/workflows" className="glass col-span-2 flex items-center gap-3 rounded-2xl p-4 transition hover:bg-surface-2"><Zap size={20} strokeWidth={1.75} /><span className="text-[15px] font-medium">Automations</span></Link>
         <Link to="/browser" className="glass col-span-2 flex items-center gap-3 rounded-2xl p-4 transition hover:bg-surface-2"><Globe size={20} strokeWidth={1.75} /><span className="text-[15px] font-medium">Browser</span></Link>
         <Link to="/share" className="glass col-span-2 flex items-center gap-3 rounded-2xl p-4 transition hover:bg-surface-2"><Share2 size={20} strokeWidth={1.75} /><span className="text-[15px] font-medium">Share with a nearby device</span></Link>
