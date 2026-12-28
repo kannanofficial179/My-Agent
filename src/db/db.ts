@@ -18,7 +18,7 @@ import type { ShareRecord } from '@/share/history'
 import type { Budget, BudgetMember, BudgetPayment, BudgetExpense, BudgetCategory, ExpenseItem, ExpenseAllocation, BudgetSettlement, BudgetReceipt } from '@/budgets/types'
 
 export const DB_NAME = 'grandmaster-ai'
-export const DB_VERSION = 18
+export const DB_VERSION = 19
 
 interface Schema extends DBSchema {
   profile: { key: string; value: Profile }
@@ -88,6 +88,9 @@ interface Schema extends DBSchema {
   /** Files in Bobo's conversations and what was read from them. This device only, like the files themselves. */
   chatFiles: { key: string; value: import('@/files/types').ChatFile; indexes: { byConv: string; byHash: string } }
   chatBlobs: { key: string; value: { hash: string; blob: Blob } }
+  /** Videos kept for watching offline, and their bytes in pieces. This device only: not in backups or the cloud copy. */
+  offlineVideos: { key: string; value: import('./types').OfflineVideo }
+  offlineParts: { key: [string, number]; value: { id: string; n: number; blob: Blob; size: number; sum: string } }
   sharedFiles: { key: string; value: { id: string; blob: Blob; name: string; mime: string; size: number; root: string; at: number; from: string } }
   /** Personal background pictures. Device-only: not in backups and not mirrored to the cloud. */
   backgroundImages: { key: string; value: { id: string; blob: Blob; name: string; addedAt: number } }
@@ -203,6 +206,10 @@ export function getDb(): Promise<IDBPDatabase<Schema>> {
         db.createObjectStore('budgetCategories', { keyPath: 'id' }).createIndex('byBudget', 'budgetId')
         db.createObjectStore('budgetSettlements', { keyPath: 'id' }).createIndex('byBudget', 'budgetId')
         for (const n of ['budgetItems', 'budgetAllocations', 'budgetReceipts'] as const) { const st = db.createObjectStore(n, { keyPath: 'id' }); st.createIndex('byBudget', 'budgetId'); st.createIndex('byExpense', 'expenseId') }
+      }
+      if (oldVersion < 19) {
+        db.createObjectStore('offlineVideos', { keyPath: 'id' })
+        db.createObjectStore('offlineParts', { keyPath: ['id', 'n'] })
       }
       if (oldVersion < 18) {
         const f = db.createObjectStore('chatFiles', { keyPath: 'id' }); f.createIndex('byConv', 'conversationId'); f.createIndex('byHash', 'hash')

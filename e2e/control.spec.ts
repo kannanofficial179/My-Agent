@@ -46,7 +46,7 @@ test('Bobo Control: off by default, then Bobo operates the real UI and proves it
   // the frame colour is the person's choice
   await page.getByRole('radio', { name: 'Violet' }).click()
   expect(await page.evaluate(() => document.documentElement.style.getPropertyValue('--ctl-user-c'))).toBe('#8b5cf6')
-  await page.getByRole('radio', { name: 'Blue' }).click()
+  await page.getByRole('radio', { name: 'Same as the app' }).click()
   expect(await page.evaluate(() => document.documentElement.style.getPropertyValue('--ctl-user-c'))).toBe('')
   await page.screenshot({ path: 'e2e/shots/control-settings.png', fullPage: true })
 

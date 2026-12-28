@@ -60,3 +60,5 @@
   .dash:not(.dash-demo):not([data-wide]) .dash-helm { grid-template-columns: auto; justify-items: center; gap: 4px; text-align: center; width: auto; margin: 0; } .dash:not(.dash-demo):not([data-wide]) .dash-wheel { width: min(42 * var(--h), 21 * var(--w)); } .dash:not(.dash-demo):not([data-wide]) .dash-way { text-align: center; } .dash:not(.dash-demo):not([data-wide]) .dash-note br { display: none; }
   .dash:not(.dash-demo):not([data-wide]) .dash-scene { margin: 0 -14px 0 0; -webkit-mask-image: linear-gradient(to right, transparent, #000 16%); mask-image: linear-gradient(to right, transparent, #000 16%); }
 }
+/* a colour picked for the dashboard itself is used for its loading ring too */
+.dash[data-accent]:not([data-accent="blue"]) { --energy: var(--d-hue); }

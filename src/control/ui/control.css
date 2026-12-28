@@ -2,7 +2,7 @@
 @property --ctl-a { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
 
 .ctl-border {
-  --ctl-c: var(--ctl-user-c, #3b9cff); --ctl-c2: var(--ctl-user-c2, #7c5cff); --ctl-base: .28; --ctl-spin: 3.6s; --ctl-glow: 7px;
+  --ctl-c: var(--energy); --ctl-c2: var(--ctl-user-c2, #7c5cff); --ctl-base: .28; --ctl-spin: 3.6s; --ctl-glow: 7px;
   position: fixed; inset: 2px; z-index: 8990; pointer-events: none; border-radius: 20px;
   /* a soft light that bleeds inwards from the edge, like a lit window frame */
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ctl-c) 55%, transparent), inset 0 0 22px 2px color-mix(in srgb, var(--ctl-c) 38%, transparent), inset 0 0 90px 6px color-mix(in srgb, var(--ctl-c2) 14%, transparent);
@@ -38,7 +38,7 @@
 .ctl-border[data-state='stopped'], .ctl-border[data-state='idle'] { display: none; }
 
 /* the control being pressed or typed into, so it is clear what Bobo is doing */
-[data-control-target] { outline: 2px solid var(--ctl-user-c, #3b9cff) !important; outline-offset: 2px; box-shadow: 0 0 0 5px color-mix(in srgb, var(--ctl-user-c, #3b9cff) 25%, transparent) !important; transition: outline-color .15s, box-shadow .15s; }
+[data-control-target] { outline: 2px solid var(--energy) !important; outline-offset: 2px; box-shadow: 0 0 0 5px color-mix(in srgb, var(--energy) 25%, transparent) !important; transition: outline-color .15s, box-shadow .15s; }
 
 @media (prefers-reduced-motion: reduce) {
   .ctl-border, .ctl-border::before, .ctl-border::after { animation: none !important; }
@@ -48,7 +48,7 @@
 
 /* the virtual pointer: a blue circle that glides to whatever Bobo is about to press */
 .ctl-pointer { position: fixed; z-index: 9050; left: 0; top: 0; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; pointer-events: none;
-  background: radial-gradient(circle, var(--ctl-user-c, #3b9cff) 0 38%, color-mix(in srgb, var(--ctl-user-c, #3b9cff) 28%, transparent) 40% 100%); box-shadow: 0 0 0 2px rgba(255,255,255,.85), 0 0 18px 4px color-mix(in srgb, var(--ctl-user-c, #3b9cff) 70%, transparent);
+  background: radial-gradient(circle, var(--energy) 0 38%, color-mix(in srgb, var(--energy) 28%, transparent) 40% 100%); box-shadow: 0 0 0 2px rgba(255,255,255,.85), 0 0 18px 4px color-mix(in srgb, var(--energy) 70%, transparent);
   transition: transform .45s cubic-bezier(.22,1,.36,1), opacity .25s; opacity: 0; }
 .ctl-pointer[data-on] { opacity: 1; }
 .ctl-pointer[data-press] { animation: ctl-press .3s ease-out; }

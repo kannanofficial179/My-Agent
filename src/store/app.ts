@@ -54,6 +54,7 @@ function applyTheme(s: Settings) {
 /** Apply cached theme before React paints (avoids a flash). */
 export function applyCachedTheme() {
   try {
+    const energy = localStorage.getItem('gm-energy'); if (energy && /^#[0-9a-f]{6}$/i.test(energy)) document.documentElement.style.setProperty('--ctl-user-c', energy)
     const raw = localStorage.getItem(LS_KEY)
     if (raw) {
       const p = JSON.parse(raw)

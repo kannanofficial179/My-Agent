@@ -58,6 +58,11 @@ export async function startCompanion({ port = PORT, dir = path.join(homedir(), '
       } catch { if (res.headersSent) res.destroy(); else send(502, { code: 'relay', error: 'The AI provider could not be reached.' }) }
       return
     }
+    // the bytes of one public video file, for Hobbay's own download manager to store
+    if (req.method === 'POST' && at === '/file') {
+      const stop = new AbortController(); res.on('close', () => stop.abort())
+      try { await live.files.send(m.url, m.from, res, stop.signal) } catch (e) { if (res.headersSent) res.destroy(); else { const f = faultOf(e); send(409, { fault: { code: f.code, message: f.message } }) } } return
+    }
     if (req.method === 'POST' && at === '/do') {
       let left = false; res.on('close', () => { if (!res.writableEnded) left = true })
       try { return send(200, await live.do(m, () => left) ?? {}) } catch (e) { const f = faultOf(e); if (f.code === 'failed' && !(e instanceof Fault)) console.error(`[browser] ${m.cmd}: ${String(e?.message ?? e).split('\n')[0].slice(0, 200)}`); return send(200, { fault: { code: f.code, message: f.message } }) }

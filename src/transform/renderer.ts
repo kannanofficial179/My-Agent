@@ -2,7 +2,6 @@
  * Draws the energy. One small WebGL context serves every orb on the page: each is drawn
  * in turn and copied to its own 2D canvas. Nothing runs while the manager is idle or the tab is hidden.
  */
-import { useControl } from '@/control/store'
 import { advance, atRest, fxSettings, LOBES, loading, lobesAt, motion, useAnimation, type Intensity, type Motion } from './manager'
 
 const FRAG = `
@@ -104,8 +103,14 @@ const surfaces = new Set<Live>()
 
 const GAIN: Record<Intensity, number> = { subtle: .7, normal: 1, cinematic: 1.2 }
 const WARN: [number, number, number] = [1, .36, .2]
-/** The colour picked for Bobo Control, so the orb always matches its border. Blue is that setting's default. */
-const colour = (): [number, number, number] => { const c = useControl.getState().prefs.color || '#3b9cff'; return [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255) as [number, number, number] }
+/** The person's colour (--energy in index.css), so the orb always matches the frame and every other loading sign. Read a few times a second, to follow a change at once. */
+let tint: [number, number, number] = [.231, .612, 1], read = 0
+const colour = () => {
+  const now = performance.now(); if (read && now - read < 250) return tint
+  read = now; const c = getComputedStyle(document.documentElement).getPropertyValue('--energy').trim()
+  if (/^#[0-9a-f]{6}$/i.test(c)) tint = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255) as [number, number, number]
+  return tint
+}
 
 /** Lowered when the device can't keep up, never raised again in the same visit. */
 let quality = 1, slow = 0, prev = 0, raf = 0

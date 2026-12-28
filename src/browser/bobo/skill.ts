@@ -17,6 +17,7 @@ import { begin, isOver, note, useTasks } from '../live/tasks'
 import { provider } from '../provider'
 import type { TaskRow } from '../types'
 import type { Step } from './intent'
+import type { FilmAsk } from '@/films/ask'
 
 let report: Report | null = null
 /** The last run's outcome, for the chat reply. */
@@ -31,7 +32,7 @@ registerAction({
   validate: (p) => (String(p.goal ?? '').trim() ? null : 'What should Bobo do in the browser?'),
   async run(ctx, p) {
     report = null; let trusted = false; const goal = String(p.goal), steps = p.steps as Step[] | undefined, extra = p.extra ? String(p.extra) : '', done = (p.done as string[] | undefined) ?? [], job = work('action', ctx.signal), ai = llmEnabled()
-    await connect(); const live = !!provider().live, resume = p.resume as TaskRow | undefined
+    await connect(); const live = !!provider().live, resume = p.resume as TaskRow | undefined, film = (p.film as FilmAsk | undefined) ?? resume?.film
     const deps: AgentDeps = {
       signal: job.signal,
       unpaused: async () => { while (isPaused()) await sleep(120, ctx.signal) },
@@ -53,11 +54,11 @@ registerAction({
       about: !steps && useApp.getState().settings.agentShareData ? (await listMemories()).slice(0, 30).map((m) => `${m.key}: ${m.value}`).join('; ') : '',
     }
     try {
-      report = steps ? await runSteps(steps, deps) : live ? await runLive(goal, deps, resume, extra) : await runTask(extra ? `${goal}\n(The person added: ${extra})` : goal, deps, done)
-      useSafety.setState({ last: report.status === 'complete' || steps ? null : { goal, done: report.done.slice(-20), question: report.question, at: Date.now() } })
+      report = film ? await (await import('@/films/agent')).runFilm(film, deps, resume) : steps ? await runSteps(steps, deps) : live ? await runLive(goal, deps, resume, extra) : await runTask(extra ? `${goal}\n(The person added: ${extra})` : goal, deps, done)
+      useSafety.setState({ last: report.status === 'complete' || steps || film ? null : { goal, done: report.done.slice(-20), question: report.question, at: Date.now() } })
       if (live && steps && report.done.length) { if (!useTasks.getState().task) begin(goal); note({ updated: Date.now() }); if (!isOver(useTasks.getState().task!) && useTasks.getState().task!.state === 'CREATED') note({ state: 'COMPLETED', steps: report.done.map((label) => ({ label, ok: true, at: Date.now() })), answer: report.text.slice(0, 1200) }) }
     } catch (e) {
-      const t = live && !steps ? useTasks.getState().task : null; if (t && !isOver(t)) note({ state: ctx.signal.aborted ? 'CANCELLED' : 'PAUSED', now: undefined, error: ctx.signal.aborted ? 'You stopped it.' : e instanceof Error ? e.message : undefined })
+      const t = (live || film) && !steps ? useTasks.getState().task : null; if (t && !isOver(t)) note({ state: ctx.signal.aborted ? 'CANCELLED' : 'PAUSED', now: undefined, error: ctx.signal.aborted ? 'You stopped it.' : e instanceof Error ? e.message : undefined })
       // analysis paused half-way is an outcome to explain; any other cancelled work is a stop
       if (e instanceof BrowserError && e.code === 'stopped' && !ctx.signal.aborted && useSafety.getState().analysisPaused) throw new Error('Page analysis was paused, so I stopped reading.')
       if (ctx.signal.aborted || e instanceof BrowserError && e.code === 'stopped') throw new Stopped()

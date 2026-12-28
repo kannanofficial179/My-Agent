@@ -1,0 +1,25 @@
+/** "Download Kite Days movie", from the chat to a film that plays with the internet off. Real build, a second real browser, real local sites and bytes. */
+import { test, expect, type Page } from '@playwright/test'
+import { filmWorld } from './fixtures/films/setup'
+let w: Awaited<ReturnType<typeof filmWorld>>
+test.use({ serviceWorkers: 'block' })
+test.beforeAll(async () => { w = await filmWorld() }); test.afterAll(async () => { await w?.close() })
+test.beforeEach(async ({ page, baseURL }) => {
+  w.site.log.length = 0; Object.assign(w.site.state, { slow: 0, cutAt: 0 }); await w.join(page, new URL(baseURL!).origin); await page.emulateMedia({ reducedMotion: 'reduce' }); await page.addInitScript(() => localStorage.setItem('gm-auth-skipped', '1')); await page.goto('/#/')
+  const name = page.getByLabel('Your name'), home = page.getByRole('heading', { name: /^Good / }); await name.or(home).first().waitFor({ timeout: 30_000 }); if (await name.isVisible()) { await name.fill('Tester'); await page.getByRole('button', { name: 'Start learning' }).click() } await home.waitFor(); await page.goto('/#/settings?s=modules'); await page.getByRole('switch', { name: /Enable Streaming/ }).check(); await page.goto('/#/streaming')
+})
+const log = (p: Page) => p.getByRole('log', { name: 'Conversation' }), row = (p: Page) => p.getByTestId('download-row'), yes = (p: Page) => p.getByRole('button', { name: 'Yes, go ahead' })
+async function say(p: Page, t: string) { const b = p.getByLabel('Message the assistant'); if (!(await b.isVisible())) await p.getByRole('button', { name: /assistant/i }).first().click(); await b.fill(t); await b.press('Enter') }
+
+test('finds, checks, asks, downloads with real progress, and plays offline; then carries on watching', async ({ page, context }) => {
+  w.site.state.slow = 1600; await say(page, 'Download Kite Days movie'); await expect(page.getByText(/Let Bobo read and use the websites/)).toBeVisible({ timeout: 20_000 }); await yes(page).click()
+  await expect(page.getByText(/Download this film to this device\?[\s\S]*library\.test[\s\S]*public domain/)).toBeVisible({ timeout: 40_000 }); await page.screenshot({ path: 'e2e/shots/film-ask.png' }); expect(w.site.log.some((l) => l.startsWith('GET files.test') && !l.includes('bytes=0-4095'))).toBe(false); await yes(page).click()
+  await expect(log(page)).toContainText('is downloading now', { timeout: 30_000 }); await say(page, 'Show the download progress.'); await expect(log(page)).toContainText(/“Kite Days”: [\d.]+ [KM]B of [\d.]+ KB \(\d+%\)/); await expect(page).toHaveURL(/tab=downloads/); await page.evaluate(() => window.dispatchEvent(new Event('close-assistant')))
+  await expect(row(page)).toHaveAttribute('data-status', 'completed', { timeout: 40_000 }); await page.screenshot({ path: 'e2e/shots/film-done.png' }); await context.setOffline(true); await page.getByRole('button', { name: 'Play Kite Days offline' }).click(); const v = page.locator('[data-testid=video-player] video'); await expect.poll(() => v.evaluate((x: HTMLVideoElement) => x.currentTime)).toBeGreaterThan(2)
+  await expect(page.getByTestId('video-player')).toContainText('Offline copy on this device'); await page.keyboard.press('Escape'); await context.setOffline(false); await page.goto('/#/streaming'); await expect(page.getByRole('heading', { name: 'Continue Watching' })).toBeVisible(); await page.getByRole('button', { name: 'Options for Kite Days' }).first().click(); await page.getByRole('dialog', { name: 'Video options' }).getByRole('button', { name: 'View details' }).click(); await expect(page.getByRole('dialog').last()).toContainText('library.test'); await expect(page.getByRole('dialog').last()).toContainText('public domain')
+})
+test('from a YouTube video: refuses a protected film, downloads nothing and says why', async ({ page }) => {
+  await page.route(/youtube|ytimg/, (r) => (r.request().url().includes('oembed') ? r.fulfill({ json: { title: 'City of Gold | Full Movie | HD', author_name: 'Films' }, headers: { 'access-control-allow-origin': '*' } }) : r.abort())); await page.getByRole('button', { name: 'Add video' }).click(); await page.getByLabel(/link/i).last().fill('https://youtu.be/dQw4w9WgXcQ'); await page.getByRole('dialog').getByRole('button', { name: /^Add|^Save/ }).last().click()
+  await page.waitForTimeout(800); await page.keyboard.press('Escape'); await page.goto('/#/streaming?tab=library'); await page.getByRole('button', { name: /^Options for City of Gold/ }).first().click(); await expect(page.getByRole('button', { name: /Can’t be downloaded/ })).toBeDisabled(); await page.screenshot({ path: 'e2e/shots/film-menu.png' }); await page.getByRole('button', { name: /Find a copy I may download/ }).click(); await yes(page).click({ timeout: 20_000 })
+  await expect(page.locator('main')).toContainText(/“City of Gold”[\s\S]*found no permitted download, so nothing was downloaded\. It is recorded as a copyrighted film/, { timeout: 40_000 }); expect(w.site.log.join()).not.toContain('gold.webm'); await page.screenshot({ path: 'e2e/shots/film-no.png' })
+})

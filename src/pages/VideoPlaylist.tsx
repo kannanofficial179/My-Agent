@@ -14,6 +14,7 @@ import { playlistVideos } from '@/streaming/search'
 import { clock, useData } from './Streaming'
 import { AboveVideo } from '@/streaming/stage'
 import { usePagePublish } from '@/agent/page/context'
+import { useCinema, Where } from '@/streaming/ui/bits'
 
 const tool = 'grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface-2 transition active:scale-95'
 const field = 'w-full rounded-xl border border-line bg-bg px-3 py-2 text-sm'
@@ -38,7 +39,7 @@ function NewPlaylist() {
 }
 
 export default function VideoPlaylist() {
-  const { id } = useParams(); const enabled = useApp((s) => s.settings.streamingEnabled)
+  useCinema(); const { id } = useParams(); const enabled = useApp((s) => s.settings.streamingEnabled)
   const data = useData(); const current = p.useVideo((s) => s.video?.id); const navigate = useNavigate()
   const [adding, setAdding] = useState(false); const [shown, setShown] = useState(100); const [filter, setFilter] = useState(''); const [note, setNote] = useState('')
   const viewing = data?.collections.find((x) => x.id === id)
@@ -104,7 +105,7 @@ export default function VideoPlaylist() {
                   <span className="w-6 shrink-0 text-center text-[13px] tabular-nums text-muted">{current === v.id ? '▶' : i + 1}</span>
                   <button onClick={() => open(v.id)} aria-label={`Play ${v.title}`} className="flex min-w-0 flex-1 basis-[calc(100%-2rem)] items-center gap-3 text-left sm:basis-0">
                     <span className="relative shrink-0"><img src={lib.thumb(v)} alt="" loading="lazy" className="h-14 w-24 rounded-xl object-cover" />{!!v.durationSec && <span className="absolute bottom-1 right-1 rounded bg-black/75 px-1 text-[10.5px] tabular-nums text-white">{clock(v.durationSec)}</span>}</span>
-                    <span className="min-w-0"><span className="line-clamp-2 break-words text-sm font-medium">{v.title}</span><span className={cx('block truncate text-xs', v.blocked ? 'text-bad' : 'text-muted')}>{v.blocked ? 'Can’t play inside Hobbay' : v.channel}</span></span>
+                    <span className="min-w-0"><span className="line-clamp-2 break-words text-sm font-medium">{v.title}</span><span className={cx('block truncate text-xs', v.blocked ? 'text-bad' : 'text-muted')}>{v.blocked ? 'Can’t play inside Hobbay' : v.channel}</span></span><Where v={v} className="ml-auto shrink-0" />
                   </button>
                   <div className="ml-auto flex shrink-0">
                     <button aria-label={`Move ${v.title} up`} disabled={i === 0} onClick={() => void lib.moveItem(c.id, i, i - 1)} className="rounded-full p-2 text-muted disabled:opacity-30"><ArrowUp size={16} /></button>

@@ -1,5 +1,5 @@
 import { useVideo } from '@/streaming/player'
-import { Loader } from '@/components/Loader'
+import { SongRing } from '@/components/Loader'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { AnimatePresence, animate, motion, useMotionValue, type MotionValue } from 'framer-motion'
 import { ListMusic, Video, VideoOff, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume1, Volume2, VolumeX, X, ExternalLink, Maximize, Minimize, Captions, ListVideo, Star, MoreHorizontal, Menu, Info } from 'lucide-react'
@@ -29,7 +29,7 @@ function PlayGlyph({ state, size }: { state: 'play' | 'pause' | 'loading'; size:
   return (
     <AnimatePresence mode="wait" initial={false}>
       <motion.span key={state} initial={{ scale: 0.4, rotate: state === 'pause' ? -60 : 60, opacity: 0 }} animate={{ scale: 1, rotate: 0, opacity: 1 }} exit={{ scale: 0.4, rotate: state === 'pause' ? 60 : -60, opacity: 0 }} transition={{ type: 'spring', stiffness: 520, damping: 30, duration: 0.18 }} className="grid place-items-center">
-        {state === 'loading' ? <Loader size={size} /> : state === 'pause' ? <Pause size={size} fill="currentColor" /> : <Play size={size} fill="currentColor" className="translate-x-[1px]" />}
+        {state === 'loading' ? <SongRing size={size} /> : state === 'pause' ? <Pause size={size} fill="currentColor" /> : <Play size={size} fill="currentColor" className="translate-x-[1px]" />}
       </motion.span>
     </AnimatePresence>
   )
@@ -84,7 +84,7 @@ function TheatreControls() {
   const glass = 'bg-white/15 text-white backdrop-blur hover:bg-white/25'
   return (
     <div className="absolute inset-0 z-[2]" onClick={() => (show ? setShow(false) : poke())} role="group" aria-label="Video controls">
-      {covered && <div className="absolute inset-0 grid place-items-center bg-black"><Still id={cur?.ytVideoId} fit="object-contain" />{status === 'loading' || status === 'playing' ? <Loader size={30} className="relative" /> : null}</div>}
+      {covered && <div className="absolute inset-0 grid place-items-center bg-black"><Still id={cur?.ytVideoId} fit="object-contain" />{status === 'loading' || status === 'playing' ? <SongRing size={30} className="relative" /> : null}</div>}
       <div className={cx('absolute inset-0 flex flex-col justify-between bg-gradient-to-b from-black/60 via-transparent to-black/70 px-[max(20px,env(safe-area-inset-left))] py-[max(14px,env(safe-area-inset-top))] transition-opacity duration-300', show ? 'opacity-100' : 'pointer-events-none opacity-0')}>
         <div className="flex items-center gap-3">
           <span onClick={(e) => { e.stopPropagation(); poke() }}><FsToggle dark size={18} className="h-10 w-10" /></span>
@@ -173,7 +173,7 @@ function VideoHost() {
       <div id={YT_HOST_ID} className="pointer-events-none h-full w-full" />
       {needsTap ? null : big ? <TheatreControls />
         : showVideo && <button onClick={() => { if (inSlot) setTapped(Date.now()); if (!inSlot || covered) void usePlayer.getState().toggle() }} aria-label={inSlot && !covered ? 'Show video controls' : 'Play or pause'} className="absolute inset-0 z-[1] grid cursor-pointer place-items-center">
-          {covered && <span className="absolute inset-0 bg-black"><Still id={cur.ytVideoId} /></span>}{covered && <span className="relative grid h-12 w-12 place-items-center rounded-full bg-white/90 text-black">{loadingNow ? <Loader size={22} /> : <Play size={22} fill="currentColor" />}</span>}
+          {covered && <span className="absolute inset-0 bg-black"><Still id={cur.ytVideoId} /></span>}{covered && <span className="relative grid h-12 w-12 place-items-center rounded-full bg-white/90 text-black">{loadingNow ? <SongRing size={22} /> : <Play size={22} fill="currentColor" />}</span>}
         </button>}
       {inSlot && !needsTap && !!tapped && <button onClick={() => setTheatre(true)} aria-label="Full screen video" className="absolute right-2 top-2 z-[2] grid h-9 w-9 place-items-center rounded-full bg-black/55 text-white"><Maximize size={16} /></button>}
       {floating && <button onClick={() => setShowVideo(false)} aria-label="Hide video" className="absolute right-1.5 top-1.5 z-[2] grid h-6 w-6 place-items-center rounded-full bg-black/60 text-white"><X size={13} /></button>}

@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react'
+import type { FilmAsk } from '@/films/ask'
 
 /** The website itself in a frame, or its text laid out by Hobbay. */
 export type View = 'page' | 'read'
@@ -66,6 +67,7 @@ export interface TaskRow {
   /** Pages really opened, and which of them were read. */ pages: { url: string; title: string; read: boolean }[]
   items: TaskItem[]; notes: { text: string; url: string }[]
   approvals: { what: string; host: string; ok: boolean; at: number }[]; /** Marks of what was already sent, so nothing is sent twice. */ sent: string[]
+  /** A film being looked for, so the search can be taken up again. */ film?: FilmAsk
   answer?: string; question?: string; error?: string; /** The page's own words the outcome rests on. */ evidence?: string
 }
 /** `code` is stable, `message` is safe to show. */

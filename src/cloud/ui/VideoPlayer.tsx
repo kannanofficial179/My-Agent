@@ -2,14 +2,15 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent as K, type
 import { Loader } from '@/components/Loader'
 import { createPortal } from 'react-dom'
 import { motion, useReducedMotion } from 'framer-motion'
-import { Download, Info, ListVideo, Maximize, Minimize, Pause, PictureInPicture2, Play, RotateCcw, RotateCw, SkipBack, SkipForward, Star, Trash2, Volume1, Volume2, VolumeX, X } from 'lucide-react'
+import { Download, HardDriveDownload, Info, ListVideo, Maximize, Minimize, Pause, PictureInPicture2, Play, RotateCcw, RotateCw, SkipBack, SkipForward, Star, Trash2, Volume1, Volume2, VolumeX, X } from 'lucide-react'
 import { cx } from '@/components/ui'
 import { usePlayer } from '@/music/player'
 import { pause as pauseStreaming } from '@/streaming/player'
 import { bytes, clock, formatOf } from '../logic'
 import { savePosition, viewed } from '../ops'
 import { useCloudVideo } from '../playing'
-import { keepPosition } from '../local'
+import { fileOf, keepPosition } from '../local'
+import type { Sound } from '../sound'
 import { srcOf } from '../media'
 import type { CloudFile } from '../types'
 import { ParkedGate, useVideoAllowed } from '@/driving/ui/Nudge'
@@ -21,9 +22,16 @@ import { Facts } from './Facts'
 const RATES = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2], VOL = 'hobbay-cloud-volume'
 const stored = () => { try { const v = JSON.parse(localStorage.getItem(VOL) ?? '') as { v: number; m: boolean }; return { v: Math.min(1, Math.max(0, v.v)), m: !!v.m } } catch { return { v: 1, m: false } } }
 type State = 'loading' | 'playing' | 'paused' | 'error'
+/** What Streaming adds when it uses this player: where the bytes are, and who is told about the place, the state and the sound. */
+export interface Stream {
+  where: string; autoplay: boolean; nextWord: string; /** Keeping the video, and how far that is. */ save: { label: string; done: boolean; open(): void }
+  src(fresh: boolean): Promise<string>; /** The bytes, when they are on this device. */ blob(): Blob | undefined
+  moved(at: number, length: number): void; keep(at: number, length: number, done: boolean): void; state(s: State, error: string): void; sound(volume: number, muted: boolean, rate: number): void
+  control(c: { play(): void; pause(): void; seek(t: number): void; retry(): void; volume(v: number): void; mute(on: boolean): void; rate(r: number): void } | null): void
+}
 type IosVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void }
 
-export function VideoPlayer({ file, queue, onGo, onClose, local }: { file: CloudFile; queue: CloudFile[]; onGo: (f: CloudFile) => void; onClose: () => void; /** Set for a file of this device: it can be uploaded or taken off the list, and has none of the cloud's own actions. */ local?: LocalActs }) {
+export function VideoPlayer({ file, queue, onGo, onClose, local, stream }: { /** Set by Streaming. */ stream?: Stream; file: CloudFile; queue: CloudFile[]; onGo: (f: CloudFile) => void; onClose: () => void; /** Set for a file of this device: it can be uploaded or taken off the list, and has none of the cloud's own actions. */ local?: LocalActs }) {
   const calm = useReducedMotion(), allowed = useVideoAllowed(), soundGoesOn = useDrivePrefs().videoSound
   const box = useRef<HTMLDivElement>(null), v = useRef<HTMLVideoElement>(null), latest = useRef(file); latest.current = file
   useEffect(() => { if (!allowed && !soundGoesOn) v.current?.pause() }, [allowed, soundGoesOn])
@@ -33,16 +41,17 @@ export function VideoPlayer({ file, queue, onGo, onClose, local }: { file: Cloud
   const at = queue.findIndex((f) => f.id === file.id), prev = queue[at - 1], next = queue[at + 1]
   const start = useRef(0), dragging = useRef(false), measuring = useRef(false)
 
-  const tell = (s: State, e = '') => { setState(s); setError(e); useCloudVideo.setState({ id: latest.current.id, state: s, error: e }) }
-  const save = useCallback((f: CloudFile, done = false, el = v.current) => { if (!el || !Number.isFinite(el.duration) || (!el.currentTime && !done)) return; const end = done || el.duration - el.currentTime < Math.min(15, el.duration * 0.05); if (local) keepPosition(f.id, end ? 0 : el.currentTime); else void savePosition(f, end ? 0 : el.currentTime, el.duration).catch(() => undefined) }, [!!local])   // eslint-disable-line react-hooks/exhaustive-deps
+  const st = useRef(stream); st.current = stream; const plain = !!local || !!stream, [over, setOver] = useState(false)
+  const tell = (s: State, e = '') => { st.current?.state(s, e); setState(s); setError(e); useCloudVideo.setState({ id: latest.current.id, state: s, error: e }) }
+  const save = useCallback((f: CloudFile, done = false, el = v.current) => { if (!el || measuring.current || !Number.isFinite(el.duration) || (!el.currentTime && !done)) return; const end = done || el.duration - el.currentTime < Math.min(15, el.duration * 0.05); if (st.current) st.current.keep(el.currentTime, el.duration, end); else if (local) keepPosition(f.id, end ? 0 : el.currentTime); else void savePosition(f, end ? 0 : el.currentTime, el.duration).catch(() => undefined) }, [!!local])   // eslint-disable-line react-hooks/exhaustive-deps
 
   // one video at a time, and nothing else making sound
-  useEffect(() => { usePlayer.getState().pause(); pauseStreaming() }, [])
+  useEffect(() => { usePlayer.getState().pause(); if (!st.current) pauseStreaming() }, [])
   useEffect(() => {
     let on = true; const f = latest.current
     setSrc(''); setWaiting(true); setTime(tries ? start.current : f.position); setLength(f.duration ?? 0); setAhead(0); tell('loading')
-    if (!tries) { start.current = f.position; setResumed(f.position > 3 ? f.position : 0); if (!local) void viewed(f).catch(() => undefined) }
-    srcOf(f.path, tries > 0).then((u) => { if (on) setSrc(u) }, (e: Error) => { if (on) { setWaiting(false); tell('error', local || navigator.onLine ? e.message : 'You’re offline. The video needs a connection.') } })
+    if (!tries) { start.current = f.position; setResumed(f.position > 3 ? f.position : 0); if (!plain) void viewed(f).catch(() => undefined) }
+    setOver(false); (st.current ? st.current.src(tries > 0) : srcOf(f.path, tries > 0)).then((u) => { if (on) setSrc(u) }, (e: Error) => { if (on) { setWaiting(false); tell('error', plain || navigator.onLine ? e.message : 'You’re offline. The video needs a connection.') } })
     const el = v.current!
     const every = setInterval(() => { if (!el.paused) save(f) }, 15_000), hide = () => { if (document.hidden) save(f) }; document.addEventListener('visibilitychange', hide)
     return () => { on = false; clearInterval(every); document.removeEventListener('visibilitychange', hide); save(f, false, el); el.pause() }      // by now the player may already be off the page, so it is named
@@ -51,7 +60,33 @@ export function VideoPlayer({ file, queue, onGo, onClose, local }: { file: Cloud
   useEffect(() => { if (!resumed) return; const t = setTimeout(() => setResumed(0), 6000); return () => clearTimeout(t) }, [resumed])
   useEffect(() => { const el = v.current!; el.volume = sound.v; el.muted = sound.m; try { localStorage.setItem(VOL, JSON.stringify(sound)) } catch { /* */ } }, [sound])
   useEffect(() => { v.current!.playbackRate = rate }, [rate, src])
+  useEffect(() => { st.current?.sound(sound.v, sound.m, rate) }, [sound, rate])
   useEffect(() => { const f = () => { setFull(!!document.fullscreenElement && document.fullscreenElement === box.current); if (!document.fullscreenElement) try { screen.orientation?.unlock() } catch { /* */ } }; document.addEventListener('fullscreenchange', f); return () => { document.removeEventListener('fullscreenchange', f); if (document.fullscreenElement === box.current && box.current) void document.exitFullscreen().catch(() => undefined) } }, [])
+
+  // Chrome plays some videos (Dolby sound, mostly) as a silent picture without an error: once that is seen, Hobbay decodes the sound itself
+  const own = useRef<Sound | null>(null), level = useRef(sound); level.current = sound
+  const [deaf, setDeaf] = useState(false), [note, setNote] = useState('')
+  useEffect(() => { setDeaf(false); setNote('') }, [src])
+  useEffect(() => { own.current?.volume(sound.v, sound.m) }, [sound])
+  useEffect(() => {
+    if (!deaf || !src) return
+    let on = true, close: (() => void) | undefined; const el = v.current!, f = latest.current, sorry = (what: string) => `This browser can’t play this video’s sound${what ? ` (${what})` : ''}. ${plain ? 'Open the file' : 'Download it and open it'} in a player such as VLC to hear it.`
+    void (async () => {
+      try {
+        const { openVideo, look, follow } = await import('../sound'); if (!on) return
+        const input = openVideo(st.current?.blob() ?? fileOf(f.id) ?? src); close = () => input.dispose()
+        const got = await look(input); if (!on) return
+        if (got.kind === 'none') setNote('This video has no sound.')
+        else if (got.kind === 'unsupported') setNote(sorry(got.name))
+        else if (got.kind === 'ours') { const s = await follow(el, got.track, () => { if (on) setNote('The sound stopped because the video could not be read any further.') }); if (!on) { s.stop(); return } own.current = s; s.volume(level.current.v, level.current.m) }
+      } catch (e) { console.warn('[video sound]', e); if (on) setNote(sorry('')) }
+    })()
+    return () => { on = false; own.current?.stop(); own.current = null; close?.() }
+  }, [deaf, src])   // eslint-disable-line react-hooks/exhaustive-deps
+  /** True once the picture has clearly been decoded and not one byte of sound has. Only Chrome, Edge and Firefox can tell; Safari plays Dolby sound itself. */
+  const silent = (el: HTMLVideoElement) => { const x = el as HTMLVideoElement & { webkitAudioDecodedByteCount?: number; webkitVideoDecodedByteCount?: number; mozHasAudio?: boolean }; return x.mozHasAudio !== undefined ? !x.mozHasAudio : x.webkitAudioDecodedByteCount === 0 && (x.webkitVideoDecodedByteCount ?? 0) > 0 }
+  const played = useRef(0)
+  useEffect(() => { played.current = 0 }, [src])
 
   // the controls leave when nothing is being pressed while it plays
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -59,11 +94,17 @@ export function VideoPlayer({ file, queue, onGo, onClose, local }: { file: Cloud
   useEffect(() => { wake(); return () => clearTimeout(timer.current) }, [state, wake])
 
   const show = (t: string) => { setFlash(t); setTimeout(() => setFlash((x) => (x === t ? '' : x)), 650) }
-  const play = () => { const el = v.current!; void el.play().catch((e: Error) => { if (e.name === 'NotAllowedError') { setWaiting(false); tell('paused') } }) }
+  const play = () => { const el = v.current!; setOver(false); void el.play().catch((e: Error) => { if (e.name === 'NotAllowedError') { setWaiting(false); tell('paused') } }) }
   const toggle = () => { const el = v.current!; if (state === 'error') return; if (el.paused) play(); else el.pause() }
   const seek = (t: number) => { const el = v.current!, d = el.duration || length; const x = Math.max(0, Math.min(d ? d - 0.05 : t, t)); if (el.readyState) el.currentTime = x; else start.current = x; setTime(x); setResumed(0) }
   const by = (s: number) => { seek((v.current?.currentTime ?? 0) + s); show(s > 0 ? `+${s} s` : `−${-s} s`) }
   const volume = (x: number) => { const n = Math.round(Math.max(0, Math.min(1, x)) * 100) / 100; setSound({ v: n, m: n === 0 }) }
+  const hands = useRef({ play, seek, volume, retry: () => setTries((n) => n + 1) }); hands.current = { play, seek, volume, retry: () => setTries((n) => n + 1) }
+  useEffect(() => {
+    if (!st.current) return
+    const c = st.current; c.control({ play: () => hands.current.play(), pause: () => v.current?.pause(), seek: (t) => hands.current.seek(t), retry: () => hands.current.retry(), volume: (x) => hands.current.volume(x), mute: (m) => setSound((s) => ({ v: s.v || 0.5, m })), rate: setRate })
+    return () => c.control(null)
+  }, [])
   const screenful = async () => {
     try { if (document.fullscreenElement) await document.exitFullscreen(); else if (box.current?.requestFullscreen) { await box.current.requestFullscreen(); if ((v.current?.videoWidth ?? 0) > (v.current?.videoHeight ?? 0)) await (screen.orientation as unknown as { lock?: (o: string) => Promise<void> })?.lock?.('landscape').catch(() => undefined) } else (v.current as IosVideo)?.webkitEnterFullscreen?.() } catch { /* the browser said no */ }
   }
@@ -74,12 +115,12 @@ export function VideoPlayer({ file, queue, onGo, onClose, local }: { file: Cloud
     if (!src) return
     const c = v.current?.error?.code, known = v.current?.canPlayType(file.mime)
     start.current = v.current?.currentTime || start.current; setWaiting(false)
-    tell('error', !local && (!navigator.onLine || c === 2) ? 'The connection was lost while loading the video.' : c === 3 || c === 4 ? `This browser can’t play this ${formatOf(file)} video${known ? '. The sound or picture inside it uses a format the browser doesn’t support' : ''}. Hobbay’s player can only play what your browser supports. ${local ? 'Open it on your device in a player such as VLC.' : 'The original is safe: download it and open it in a player such as VLC.'}` : 'The video couldn’t be loaded.')
+    tell('error', !local && !st.current?.blob() && (!navigator.onLine || c === 2) ? 'The connection was lost while loading the video.' : c === 3 || c === 4 ? `This browser can’t play this ${formatOf(file)} video${known ? '. The sound or picture inside it uses a format the browser doesn’t support' : ''}. Hobbay’s player can only play what your browser supports. ${plain ? 'Open the original file in a player such as VLC.' : 'The original is safe: download it and open it in a player such as VLC.'}` : 'The video couldn’t be loaded.')
   }
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      const el = e.target as HTMLElement; if (document.querySelector('[role="alertdialog"], [aria-label="Upload to My Cloud"]') || el.matches?.('input:not([type=range]), textarea') || e.ctrlKey || e.metaKey || e.altKey) return
+      const el = e.target as HTMLElement; if (document.querySelector('[role="alertdialog"], [aria-label="Upload to My Cloud"], [aria-label="Where should it be saved?"]') || el.matches?.('input:not([type=range]), textarea') || e.ctrlKey || e.metaKey || e.altKey) return
       const k = e.key.toLowerCase()
       if (k === ' ' && el.closest?.('button')) return
       if (el.getAttribute?.('role') === 'slider' && k.startsWith('arrow')) return
@@ -118,28 +159,31 @@ export function VideoPlayer({ file, queue, onGo, onClose, local }: { file: Cloud
       <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
         <video ref={v} src={src || undefined} playsInline preload="auto" poster="" className="absolute inset-0 h-full w-full object-contain"
           onLoadedMetadata={(e) => { const el = e.currentTarget; setLength(Number.isFinite(el.duration) ? el.duration : 0); el.playbackRate = rate; if (el.duration === Infinity) { measuring.current = true; el.currentTime = 1e9; return }   // recorded in a browser: its length is only known from its end
-            if (start.current > 0 && start.current < el.duration - 1) el.currentTime = start.current; play() }}
+            if (start.current > 0 && start.current < el.duration - 1) el.currentTime = start.current; if (!stream || stream.autoplay || tries) play(); else { setWaiting(false); tell('paused') } }}
           onPlaying={() => { setWaiting(false); tell('playing') }} onPause={(e) => { if (e.currentTarget.ended || !e.currentTarget.src) return; if (state !== 'error') tell('paused'); save(file) }} onWaiting={() => setWaiting(true)} onSeeked={() => setWaiting(false)} onCanPlay={() => setWaiting(false)}
-          onTimeUpdate={(e) => { if (!dragging.current && !measuring.current && e.currentTarget.readyState) { setTime(e.currentTarget.currentTime); start.current = e.currentTarget.currentTime } }} onDurationChange={(e) => { const el = e.currentTarget; if (!Number.isFinite(el.duration)) return; setLength(el.duration); if (measuring.current) { measuring.current = false; el.currentTime = start.current < el.duration - 1 ? start.current : 0; play() } }}
+          onTimeUpdate={(e) => { if (!deaf && !e.currentTarget.paused && !measuring.current && ++played.current > 2 && silent(e.currentTarget)) setDeaf(true); if (!dragging.current && !measuring.current && e.currentTarget.readyState) { setTime(e.currentTarget.currentTime); start.current = e.currentTarget.currentTime; if (Number.isFinite(e.currentTarget.duration)) st.current?.moved(e.currentTarget.currentTime, e.currentTarget.duration) } }} onDurationChange={(e) => { const el = e.currentTarget; if (!Number.isFinite(el.duration)) return; setLength(el.duration); if (measuring.current) { measuring.current = false; el.currentTime = start.current < el.duration - 1 ? start.current : 0; play() } }}
           onProgress={(e) => { const b = e.currentTarget.buffered, t = e.currentTarget.currentTime; for (let i = 0; i < b.length; i++) if (b.start(i) <= t + 0.1 && b.end(i) >= t) setAhead(b.end(i)) }}
-          onEnded={() => { save(file, true); start.current = 0; if (next) onGo(next); else tell('paused') }} onError={failed} />
+          onEnded={(e) => { if (measuring.current || !e.currentTarget.ended) return;      /* only its length was being measured */ save(file, true); start.current = 0; if (next && !stream) onGo(next); else { tell('paused'); if (stream && next) { setOver(true); setBars(true) } } }} onError={failed} />
         {!allowed && <ParkedGate sound={soundGoesOn} className="absolute inset-0 z-[1] rounded-none" />}
         <div data-testid="video-surface" className="absolute inset-0 touch-manipulation" onPointerUp={press} />
         {waiting && state !== 'error' && <span role="status" aria-label="Loading video" className="pointer-events-none absolute inset-0 grid place-items-center"><Loader size={52} /></span>}
-        {!waiting && state === 'paused' && <button type="button" aria-label="Play" onClick={toggle} className="absolute left-1/2 top-1/2 -ml-8 -mt-8 grid h-16 w-16 place-items-center rounded-full bg-black/55 transition hover:scale-105"><Play size={28} fill="currentColor" className="ml-1" /></button>}
+        {over && next && <div data-testid="up-next" className="absolute inset-0 z-[1] grid place-items-center bg-black/70 p-6"><div className="w-full max-w-sm text-center"><Thumb f={next} plain className="mx-auto aspect-video w-64 rounded-xl !bg-white/10" /><p className="mt-4 text-[17px] font-medium">{next.name}</p><div className="mt-4 flex justify-center gap-2"><button onClick={() => onGo(next)} className="inline-flex h-11 items-center gap-2 rounded-md bg-white px-5 text-[15px] font-medium text-black"><Play size={17} fill="currentColor" />{stream?.nextWord}</button><button onClick={play} className="inline-flex h-11 items-center gap-2 rounded-md bg-white/15 px-5 text-[15px] font-medium"><RotateCcw size={16} />Watch again</button></div></div></div>}
+        {!waiting && !over && state === 'paused' && <button type="button" aria-label="Play" onClick={toggle} className="absolute left-1/2 top-1/2 -ml-8 -mt-8 grid h-16 w-16 place-items-center rounded-full bg-black/55 transition hover:scale-105"><Play size={28} fill="currentColor" className="ml-1" /></button>}
         {flash && <span className="pointer-events-none absolute left-1/2 top-[22%] -translate-x-1/2 rounded-full bg-black/60 px-4 py-2 text-sm font-medium tabular-nums">{flash}</span>}
-        {state === 'error' && <div role="alert" className="absolute inset-0 grid place-items-center p-6"><div className="max-w-md text-center"><p className="text-[14.5px] leading-relaxed text-white/85">{error}</p><div className="mt-5 flex justify-center gap-2"><button onClick={() => setTries((n) => n + 1)} className="inline-flex h-10 items-center gap-2 rounded-full bg-white px-5 text-sm font-medium text-black"><RotateCw size={15} />Try again</button>{!local && <button onClick={() => void act.download([file])} className="inline-flex h-10 items-center gap-2 rounded-full bg-white/15 px-5 text-sm font-medium"><Download size={15} />Download</button>}</div></div></div>}
+        {state === 'error' && <div role="alert" className="absolute inset-0 grid place-items-center p-6"><div className="max-w-md text-center"><p className="text-[14.5px] leading-relaxed text-white/85">{error}</p><div className="mt-5 flex justify-center gap-2"><button onClick={() => setTries((n) => n + 1)} className="inline-flex h-10 items-center gap-2 rounded-full bg-white px-5 text-sm font-medium text-black"><RotateCw size={15} />Try again</button>{!plain && <button onClick={() => void act.download([file])} className="inline-flex h-10 items-center gap-2 rounded-full bg-white/15 px-5 text-sm font-medium"><Download size={15} />Download</button>}</div></div></div>}
 
         <div data-bars className={cx('absolute inset-x-0 top-0 flex items-center gap-1 bg-gradient-to-b from-black/70 to-transparent px-2 pb-10 pt-[max(8px,env(safe-area-inset-top))] sm:px-4', fade)}>
           <Dark label="Close" onClick={onClose}><X size={20} /></Dark>
-          <div className="min-w-0 flex-1 px-1"><div className="truncate text-[14.5px] font-medium">{file.name}</div><div className="truncate text-[12px] text-white/60">{[local ? 'On this device' : 'In My Cloud', formatOf(file), file.width && file.height ? `${file.width} × ${file.height}` : '', bytes(file.size), queue.length > 1 ? `${at + 1} of ${queue.length}` : ''].filter(Boolean).join(' · ')}</div></div>
-          {local ? <LocalBar f={file} acts={local} /> : <Dark label={file.favourite ? 'Remove from favourites' : 'Add to favourites'} on={file.favourite} onClick={() => void act.favourite([file])}><Star size={19} fill={file.favourite ? 'currentColor' : 'none'} /></Dark>}
-          <Dark label="Video details" on={side === 'info'} onClick={() => setSide(side === 'info' ? '' : 'info')}><Info size={19} /></Dark>
-          {!local && <><Dark label="Download" onClick={() => void act.download([file])}><Download size={19} /></Dark>
+          <div className="min-w-0 flex-1 px-1"><div className="truncate text-[14.5px] font-medium">{file.name}</div><div className="truncate text-[12px] text-white/60">{[stream ? stream.where : local ? 'On this device' : 'In My Cloud', formatOf(file), file.width && file.height ? `${file.width} × ${file.height}` : '', file.size ? bytes(file.size) : '', queue.length > 1 ? `${at + 1} of ${queue.length}` : ''].filter(Boolean).join(' · ')}</div></div>
+          {stream ? <Dark label={stream.save.label} disabled={stream.save.done} onClick={() => { if (document.fullscreenElement) void document.exitFullscreen(); stream.save.open() }}>{stream.save.done ? <HardDriveDownload size={19} /> : <Download size={19} />}</Dark> : local ? <LocalBar f={file} acts={local} /> : <Dark label={file.favourite ? 'Remove from favourites' : 'Add to favourites'} on={file.favourite} onClick={() => void act.favourite([file])}><Star size={19} fill={file.favourite ? 'currentColor' : 'none'} /></Dark>}
+          {!stream && <Dark label="Video details" on={side === 'info'} onClick={() => setSide(side === 'info' ? '' : 'info')}><Info size={19} /></Dark>}
+          {!plain && <><Dark label="Download" onClick={() => void act.download([file])}><Download size={19} /></Dark>
             <Dark label="Delete" onClick={() => void act.trash([file])}><Trash2 size={18} /></Dark></>}
         </div>
 
         <div data-bars className={cx('absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-3 pb-[max(10px,env(safe-area-inset-bottom))] pt-12 sm:px-5', fade)}>
+          {note && state !== 'error' && <div role="status" data-testid="video-sound-note" className="mb-3 flex items-center gap-2 text-[13px]"><VolumeX size={16} className="shrink-0" /><span>{note}</span></div>}
+          {(sound.m || !sound.v) && !note && state !== 'error' && <div className="mb-3 flex items-center gap-3 text-[13px]"><span>The sound is off.</span><button onClick={() => setSound((s) => ({ v: s.v || 0.8, m: false }))} className="font-medium text-[#e9bd74] hover:underline">Turn it on</button></div>}
           {resumed > 0 && state !== 'error' && <div className="mb-3 flex items-center gap-3 text-[13px]"><span>Carrying on from {clock(resumed)}</span><button onClick={() => seek(0)} className="font-medium text-[#e9bd74] hover:underline">Start from the beginning</button></div>}
           <div ref={line} role="slider" tabIndex={0} aria-label="Position in the video" aria-valuemin={0} aria-valuemax={Math.round(length)} aria-valuenow={Math.round(time)} aria-valuetext={`${clock(time)} of ${clock(length)}`} onKeyDown={lineKey} className="group relative h-6 cursor-pointer touch-none"
             onPointerDown={(e) => { if (!length) return; e.currentTarget.setPointerCapture?.(e.pointerId); dragging.current = true; setTime(where(e.clientX)) }} onPointerMove={(e) => { setHover(where(e.clientX)); if (dragging.current) setTime(where(e.clientX)) }} onPointerUp={(e) => { if (dragging.current) { dragging.current = false; seek(where(e.clientX)); wake() } }} onPointerCancel={() => { dragging.current = false }} onPointerLeave={() => setHover(null)}>

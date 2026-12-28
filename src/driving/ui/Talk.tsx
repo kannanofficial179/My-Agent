@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useApp } from '@/store/app'
 import { usePlayer } from '@/music/player'
 import { speak, startListening, stopListening, stopSpeaking, sttSupported } from '@/agent/voice'
-import { BoboOrb } from '@/agent/ui/BoboOrb'
+import { Mic } from 'lucide-react'
+import { SongRing } from '@/components/Loader'
 import { listenNow, tellBobo, useBobo } from '@/voice/bobo'
 
 /** One request to Bobo per press. The microphone opens on the press and closes after the sentence; it is never open otherwise. */
@@ -32,7 +33,7 @@ export function Talk() {
     })
   }
   return <>
-    <button className="dash-round dash-bobo" onClick={press} aria-pressed={phase === 'listening' || hands} aria-label={phase === 'listening' ? 'Stop listening' : 'Talk to Bobo'}><BoboOrb state={phase === 'listening' ? 'listening' : phase === 'working' ? 'executing' : 'idle'} size={36} /></button>
+    <button className="dash-round dash-bobo" onClick={press} aria-pressed={phase === 'listening' || hands} aria-label={phase === 'listening' ? 'Stop listening' : 'Talk to Bobo'}>{phase === 'working' ? <SongRing size={24} /> : <Mic size={22} />}</button>
     {phase !== 'idle' && <p role="status" className="dash-said" data-testid="dash-said">{phase === 'listening' ? text || 'Listening…' : phase === 'working' ? `“${text}”` : text}</p>}
   </>
 }

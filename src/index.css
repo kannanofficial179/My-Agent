@@ -383,9 +383,16 @@ input:disabled + .set-switch { opacity: .5; }
 
 /* The loading sign (components/Loader.tsx). It keeps moving when animations are reduced: standing still, it would read as frozen.
    The canvas is larger than the box so the light around the shape has room; the drops are only seen when the canvas can't be drawn. */
+/* The colour of Bobo's energy and of every loading sign: the frame colour picked for Bobo Control, else the app's accent colour, else blue. */
+:root { --app-energy: #3b9cff; --energy: var(--ctl-user-c, var(--app-energy)); }
+:root[data-accent] { --app-energy: var(--accent); }
+/* A song that is loading: a ring that turns. Like the loading sign, it goes on when animations are reduced. */
+.song-ring { display: inline-block; flex-shrink: 0; border-radius: 9999px; color: var(--energy); background: conic-gradient(from 0deg, transparent 8%, currentColor 92%); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - var(--ring, 3px)), #000 calc(100% - var(--ring, 3px) + .5px)); mask: radial-gradient(farthest-side, transparent calc(100% - var(--ring, 3px)), #000 calc(100% - var(--ring, 3px) + .5px)); animation: song-ring .9s linear infinite !important; animation-duration: .9s !important; }
+.song-ring[data-plain] { color: inherit; }
+@keyframes song-ring { to { transform: rotate(360deg) } }
 .loader { position: relative; display: inline-block; flex-shrink: 0; pointer-events: none; }
 .loader canvas { position: absolute; left: -95%; top: -95%; width: 290%; height: 290%; max-width: none; }
-.loader i { position: absolute; left: 24%; top: 24%; width: 52%; height: 52%; border-radius: 9999px; background: radial-gradient(circle at 35% 30%, #a9d2ff, #3b9cff 45%, #1f6fd0); box-shadow: 0 0 .35em rgb(59 156 255 / .55); animation: loader-drop 1.3s ease-in-out infinite !important; animation-duration: 1.3s !important; }
+.loader i { position: absolute; left: 24%; top: 24%; width: 52%; height: 52%; border-radius: 9999px; background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--energy) 45%, #fff), var(--energy) 45%, color-mix(in srgb, var(--energy) 78%, #000)); box-shadow: 0 0 .35em color-mix(in srgb, var(--energy) 55%, transparent); animation: loader-drop 1.3s ease-in-out infinite !important; animation-duration: 1.3s !important; }
 .loader i + i { animation-name: loader-drop-2 !important; }
 @keyframes loader-drop { 0%, 100% { transform: translate(-30%, -42%) } 50% { transform: translate(-6%, -4%) scale(1.1) } }
 @keyframes loader-drop-2 { 0%, 100% { transform: translate(30%, 42%) } 50% { transform: translate(6%, 4%) scale(1.1) } }

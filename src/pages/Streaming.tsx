@@ -1,21 +1,34 @@
-import { askConfirm } from '../components/Dialogs'
+import { askConfirm, askText } from '../components/Dialogs'
 import { Loader } from '@/components/Loader'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useShallow } from 'zustand/react/shallow'
 import { AboveVideo, useStage } from '@/streaming/stage'
-import { ArrowDown, ArrowLeft, ArrowUp, Captions, Check, ChevronDown, Maximize, MoreVertical, Minimize, Search, MoreHorizontal, Play, Pause, Plus, Repeat, RotateCcw, RotateCw, SkipBack, SkipForward, Volume2, VolumeX, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowUp, Captions, Check, ChevronDown, Cloud, Download, FolderPlus, HardDriveDownload, Info, Maximize, MoreVertical, Minimize, Search, MoreHorizontal, Play, Pause, Plus, Repeat, RotateCcw, RotateCw, SkipBack, SkipForward, Trash2, Volume2, VolumeX, X } from 'lucide-react'
 import type { CollectionType, Video, VideoCategory, VideoCollection, WatchEntry } from '@/db/types'
-import { Button, Empty, Modal, cx } from '@/components/ui'
+import { Button, Empty, Modal, Segmented, cx } from '@/components/ui'
 import { useApp } from '@/store/app'
 import * as lib from '@/streaming/library'
 import * as p from '@/streaming/player'
+import { useChat } from '@/agent/ui/chatStore'
+import { filmOf } from '@/films/ask'
 import { SearchPanel } from '@/streaming/SearchPanel'
 import { Related } from '@/streaming/Related'
 import { clearRecent, recentSearches } from '@/streaming/search'
 import { usePagePublish } from '@/agent/page/context'
+import { bytes } from '@/cloud/logic'
+import { useCloud, useCloudLibrary } from '@/cloud/store'
+import { busy, copyOf, loadOffline, useOffline } from '@/streaming/downloads'
+import { FILTERS, filtered, type Filter } from '@/streaming/shelves'
+import { canDownload, cannotPlay, canUpload, isYouTube, mine, NOT_SUPPORTED } from '@/streaming/source'
+import { closeSheets, leaveSheets, openSheet, useSheets } from '@/streaming/sheets'
+import { PlayButton, useCinema, useCopy, useInCloud, VideoCard, Where } from '@/streaming/ui/bits'
+import { Details } from '@/streaming/ui/Details'
+import { askDeleteCopy, Downloads, share, STATE } from '@/streaming/ui/Downloads'
+import { Home } from '@/streaming/ui/Home'
+import { SaveTo, startSave } from '@/streaming/ui/SaveTo'
 
-type Tab = 'home' | 'later' | 'favourites' | 'serials' | 'movies' | 'playlists' | 'history'
+type Tab = 'home' | 'library' | 'downloads' | 'mylist' | 'later' | 'favourites' | 'serials' | 'movies' | 'playlists' | 'history'
 export interface Data { videos: Video[]; collections: VideoCollection[]; history: WatchEntry[] }
 const field = 'w-full rounded-xl border border-line bg-bg px-3 py-2 text-sm'
 export const clock = (s: number) => { const t = Math.floor(s); const h = Math.floor(t / 3600); const m = Math.floor((t % 3600) / 60); return `${h ? `${h}:${String(m).padStart(2, '0')}` : m}:${String(t % 60).padStart(2, '0')}` }
@@ -25,7 +38,12 @@ const STATUS: Record<p.VideoStatus, string> = { idle: '', loading: 'Loading…',
 export function useData() {
   const [d, setD] = useState<Data | null>(null)
   const load = useCallback(() => void Promise.all([lib.listVideos(), lib.listCollections(), lib.listHistory()]).then(([videos, collections, history]) => setD({ videos, collections, history })), [])
-  useEffect(() => { load(); window.addEventListener(lib.CHANGED, load); return () => window.removeEventListener(lib.CHANGED, load) }, [load])
+  useEffect(() => {
+    load(); void loadOffline().catch(() => undefined); window.addEventListener(lib.CHANGED, load)
+    // the account's cloud library and the copies on this device are part of it, but not every step of a download
+    const a = useCloud.subscribe((s, was) => { if (s.files !== was.files || s.status !== was.status) load() }), key = (s: ReturnType<typeof useOffline.getState>) => s.list.map((r) => `${r.id}${r.status === 'completed'}`).join(), b = useOffline.subscribe((s, was) => { if (s.list !== was.list && (key(s) !== key(was) || s.ready !== was.ready)) load() })
+    return () => { window.removeEventListener(lib.CHANGED, load); a(); b() }
+  }, [load])
   return d
 }
 
@@ -46,7 +64,7 @@ function Timeline() {
  */
 export function ScreenControls({ more, hasPrevious, onFull, full = false, turned = false }: { more: boolean; hasPrevious: boolean; onFull: () => void; full?: boolean; turned?: boolean }) {
   // not the position: that changes every second, and redrawing all of this over the picture each time drops a frame
-  const s = p.useVideo(useShallow((v) => ({ status: v.status, muted: v.muted, volume: v.volume, rate: v.rate, rates: v.rates, captions: v.captions, repeat: v.repeat, title: v.video?.title, id: v.video?.id })))
+  const s = p.useVideo(useShallow((v) => ({ status: v.status, muted: v.muted, volume: v.volume, rate: v.rate, rates: v.rates, captions: v.captions, repeat: v.repeat, title: v.video?.title, id: v.video?.id, asked: !!v.notice })))
   const playing = s.status === 'playing' || s.status === 'buffering'
   const jump = (by: number) => p.seek(p.useVideo.getState().position + by)
   const [awake, setAwake] = useState(true); const timer = useRef<number | undefined>(undefined)
@@ -98,7 +116,8 @@ export function ScreenControls({ more, hasPrevious, onFull, full = false, turned
         <div className={cx('pointer-events-none absolute inset-x-0 top-1/2 flex -translate-y-1/2 items-center justify-center [&>button]:pointer-events-auto', full ? 'gap-5 sm:gap-10' : 'gap-3 sm:gap-6', !shown && '[&>button]:!pointer-events-none')}>
           <button className={btn} aria-label="Previous video" disabled={!hasPrevious} onClick={() => void p.step(-1)}><SkipBack size={icon} fill="currentColor" /></button>
           <button className={side} aria-label="Back 10 seconds" onClick={() => jump(-10)}><RotateCcw size={icon + 2} /></button>
-          <button className={cx(round, full ? 'h-20 w-20' : 'h-14 w-14')} aria-label={playing ? 'Pause video' : 'Play video'} onClick={() => (playing ? p.pause() : p.play())}>{s.status === 'buffering' || s.status === 'loading' ? <Loader size={full ? 36 : 24} /> : playing ? <Pause size={full ? 36 : 24} fill="currentColor" /> : <Play size={full ? 36 : 24} fill="currentColor" className="ml-1" />}</button>
+          {/* solid, unlike the others: YouTube draws its own play button and spinner in this very spot, and both would show. Its first one is bigger. */}
+          <button className={cx(round, '!bg-black', full ? 'h-20 w-20' : s.asked ? 'h-[76px] w-[76px]' : 'h-14 w-14')} aria-label={playing ? 'Pause video' : 'Play video'} onClick={() => (playing ? p.pause() : p.play())}>{s.status === 'buffering' || s.status === 'loading' ? <Loader size={full ? 36 : 24} /> : playing ? <Pause size={full ? 36 : 24} fill="currentColor" /> : <Play size={full ? 36 : 24} fill="currentColor" className="ml-1" />}</button>
           <button className={side} aria-label="Forward 10 seconds" onClick={() => jump(10)}><RotateCw size={icon + 2} /></button>
           <button className={btn} aria-label="Next video" disabled={!more} onClick={() => void p.step(1)}><SkipForward size={icon} fill="currentColor" /></button>
         </div>
@@ -175,7 +194,8 @@ export function Watch({ data, related = false }: { data: Data; related?: boolean
                 player costs more to draw. YouTube's terms don't allow this; use `top-0 h-full` always to undo it.
                 Captions are drawn at the player's bottom edge, so turning them on shows the whole player again. */}
             <div ref={host} className={cx('absolute inset-x-0', s.captions ? 'top-0 h-full' : '-top-[max(50%,72px)] h-[calc(100%_+_2_*_max(50%,72px))]')} />
-            {s.video && s.status === 'ready' && !s.notice && (
+            {/* small, the still picture also hides YouTube's own play button: the mini player has one beside it */}
+            {s.video && ((s.status === 'ready' && !s.notice) || (mini && s.status === 'paused')) && (
               <img src={lib.thumb(s.video).replace('mqdefault', 'hq720')} onError={(e) => { const small = lib.thumb(s.video!); if (e.currentTarget.src !== small) e.currentTarget.src = small }} onClick={(e) => { if (!mini) { e.stopPropagation(); p.play() } }} alt="" className="absolute inset-0 h-full w-full cursor-pointer object-cover" />
             )}
             {s.error && s.video && !mini && (
@@ -207,7 +227,9 @@ export function Watch({ data, related = false }: { data: Data; related?: boolean
                 <h2 className="line-clamp-2 break-words text-[15px] font-semibold leading-snug">{s.video?.title}</h2>
                 {s.video?.channel && <p className="truncate text-[13px] text-muted">{s.video.channel}</p>}
                 <p className="truncate text-[12px] text-muted">{col ? `${col.name} · ${at + 1} of ${s.queue.length} · ` : ''}<span role="status">{status}</span></p>
+                <p className="mt-0.5 text-[12px] text-muted">YouTube video · watch online only, it can’t be downloaded</p>
               </div>
+              {s.video && pathname === '/streaming' && <button onClick={() => openSheet('menu', s.video!.id)} aria-label="Video options" className={small}><MoreHorizontal size={18} /></button>}
               <button onClick={() => setMini(true)} aria-label="Collapse player" className={small}><ChevronDown size={18} /></button>
               <button onClick={p.stop} aria-label="Close video" className={small}><X size={17} /></button>
             </div>
@@ -229,67 +251,102 @@ export function Watch({ data, related = false }: { data: Data; related?: boolean
   )
 }
 
-function VideoCard({ v, entry, onOpen, onMenu }: { v: Video; entry?: WatchEntry; onOpen: () => void; onMenu: () => void }) {
-  const pc = lib.percent(entry)
-  return (
-    <div className="min-w-0">
-      <button onClick={onOpen} aria-label={`Open ${v.title}`} className="relative block aspect-video w-full overflow-hidden rounded-2xl bg-surface-2 transition active:scale-[0.98]">
-        <img src={lib.thumb(v)} alt="" loading="lazy" className="h-full w-full object-cover" />
-        {pc !== null && <span className="absolute inset-x-0 bottom-0 h-1 bg-black/40"><span className="block h-full bg-accent" style={{ width: `${pc}%` }} /></span>}
-      </button>
-      <div className="mt-1.5 flex items-start gap-1">
-        <div className="min-w-0 flex-1"><div className="line-clamp-2 break-words text-[13.5px] font-medium leading-snug">{v.title}</div><div className="truncate text-[12px] text-muted">{pc === 100 ? 'Watched' : entry?.positionSec ? `At ${clock(entry.positionSec)}` : v.channel ?? ''}</div></div>
-        <button onClick={onMenu} aria-label={`Options for ${v.title}`} className="-mr-1.5 -mt-1.5 shrink-0 rounded-full p-2.5 text-muted hover:bg-surface-2"><MoreHorizontal size={16} /></button>
-      </div>
-    </div>
-  )
-}
-const Grid = ({ children }: { children: ReactNode }) => <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">{children}</div>
+const Grid = ({ children }: { children: ReactNode }) => <div className="grid grid-cols-2 gap-x-2.5 gap-y-5 sm:grid-cols-3 lg:grid-cols-4 lg:gap-x-3">{children}</div>
 const Section = ({ title, children }: { title: string; children: ReactNode }) => <section className="mb-7"><h2 className="mb-3 text-lg font-semibold">{title}</h2>{children}</section>
 
+const HOW = [['youtube', 'YouTube link'], ['file', 'From this device'], ['link', 'Direct link']] as const
 function AddVideo({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const [how, setHow] = useState<(typeof HOW)[number][0]>('youtube'); const [allowed, setAllowed] = useState(false); const pick = useRef<HTMLInputElement>(null)
   const [url, setUrl] = useState(''); const [title, setTitle] = useState(''); const [category, setCategory] = useState<VideoCategory>('other'); const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false)
   const submit = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setMsg('')
+    if (how === 'link') {
+      const r = await lib.addLink(url, { allowed, title, category }); setBusy(false)
+      if (!r.ok) { setMsg(r.error); return }
+      setUrl(''); setTitle(''); setAllowed(false); setMsg(r.duplicate ? `“${r.video.title}” is already saved.` : `Saved “${r.video.title}”. Choose Download from its menu to keep it on this device.`); return
+    }
     const r = await lib.addFromUrl(url, { category, title })
     setBusy(false)
     if (!r.ok) { setMsg(r.error); return }
     setUrl(''); setTitle('')
     setMsg(r.kind === 'playlist' ? `Imported ${r.added}, already saved ${r.existing}, without a title (possibly unavailable) ${r.untitled}.` : r.duplicate ? `“${r.video.title}” is already saved.` : r.titled ? `Saved “${r.video.title}”.` : 'Saved, but the title couldn’t be fetched. Rename it from its menu.')
   }
+  const files = async (l: File[]) => {
+    if (!l.length) return; setBusy(true); setMsg('')
+    const { videos, skipped } = await lib.addFiles(l, category); setBusy(false)
+    if (!videos.length) { setMsg('That isn’t a video Hobbay knows. Choose a video file, such as MP4, WebM or MKV.'); return }
+    if (videos.length === 1 && !skipped) { onClose(); openSheet('save', videos[0].id); return }
+    setMsg(`Added ${videos.length} video${videos.length === 1 ? '' : 's'}${skipped ? `, left out ${skipped} that ${skipped === 1 ? 'isn’t a video' : 'aren’t videos'}` : ''}. Choose Download from a video’s menu to keep it.`)
+  }
+  const kind = <label className="block text-sm">Category<select value={category} onChange={(e) => setCategory(e.target.value as VideoCategory)} className={field}><option value="other">Other</option><option value="movie">Movie</option><option value="serial">Serial</option></select></label>
   return (
     <Modal open={open} onClose={() => { setMsg(''); onClose() }} title="Add video">
-      <form onSubmit={submit} className="space-y-3">
-        <label className="block text-sm">Video or playlist link<input value={url} onChange={(e) => setUrl(e.target.value)} className={field} placeholder="https://youtu.be/…" required /></label>
+      <div className="mb-4"><Segmented label="Where the video comes from" value={how} onChange={(v) => { setHow(v); setMsg('') }} options={HOW.map(([value, label]) => ({ value, label }))} /></div>
+      {how === 'file' ? <div className="space-y-3">
+        {kind}
+        <Button variant="primary" disabled={busy} onClick={() => pick.current?.click()}>{busy ? 'Reading…' : 'Choose videos'}</Button>
+        <input ref={pick} type="file" multiple accept="video/*,.mkv" aria-label="Videos from this device" className="hidden" onChange={(e) => { const l = [...(e.target.files ?? [])]; e.target.value = ''; void files(l) }} />
+        <p className="text-sm text-muted">Choosing a video doesn’t copy or send it. You decide next where to keep it.</p>
+        {msg && <p role="status" className="text-sm text-muted">{msg}</p>}
+      </div> : <form onSubmit={submit} className="space-y-3">
+        <label className="block text-sm">{how === 'link' ? 'Link to the video file' : 'Video or playlist link'}<input value={url} onChange={(e) => setUrl(e.target.value)} className={field} placeholder={how === 'link' ? 'https://…/my-video.mp4' : 'https://youtu.be/…'} required /></label>
+        {how !== 'link' && <p className="text-[13px] text-muted">YouTube videos are watch online only. To download a video, <button type="button" onClick={() => setHow('file')} className="text-ink underline underline-offset-2">choose a file from this device</button>.</p>}
         <label className="block text-sm">Title (optional)<input value={title} onChange={(e) => setTitle(e.target.value)} className={field} /></label>
-        <label className="block text-sm">Category<select value={category} onChange={(e) => setCategory(e.target.value as VideoCategory)} className={field}><option value="other">Other</option><option value="movie">Movie</option><option value="serial">Serial</option></select></label>
+        {kind}
+        {how === 'link' && <label className="flex items-start gap-2.5 text-sm"><input type="checkbox" checked={allowed} onChange={(e) => setAllowed(e.target.checked)} className="mt-0.5" required /><span>I own this video, or its owner or licence allows me to download it.</span></label>}
         <Button variant="primary" type="submit" disabled={busy}>{busy ? 'Adding…' : 'Add'}</Button>
         {msg && <p role="status" className="text-sm text-muted">{msg}</p>}
-      </form>
+      </form>}
     </Modal>
   )
 }
 
-function VideoMenu({ v, data, onClose }: { v: Video; data: Data; onClose: () => void }) {
-  const entry = data.history.find((h) => h.videoId === v.id)
+const Item = ({ icon, children, onClick, disabled, note, danger }: { icon: ReactNode; children: ReactNode; onClick: () => void; disabled?: boolean; note?: string; danger?: boolean }) => <button disabled={disabled} onClick={onClick} className={cx('flex min-h-[46px] w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-[15px] transition hover:bg-surface-2 disabled:hover:bg-transparent', disabled && 'text-muted', danger && 'text-bad')}><span className="shrink-0">{icon}</span><span className="min-w-0">{children}{note && <span className="block text-[12.5px] text-muted">{note}</span>}</span></button>
+function VideoMenu({ v, data, onClose, onPlay }: { v: Video; data: Data; onClose: () => void; onPlay: (id: string) => void }) {
+  const entry = data.history.find((h) => h.videoId === v.id), copy = useCopy(v.id), cloud = useInCloud(v), [edit, setEdit] = useState(false), [cols, setCols] = useState(false), dest = useApp((s) => s.settings.streamDest)
+  const yt = isYouTube(v), stop = cannotPlay(v, copy), listed = lib.inMyList(data.collections, v.id), done = copy?.status === 'completed', going = !!copy && busy(copy), can = canDownload(v), up = canUpload(v, copy), others = data.collections.filter((c) => c.name !== lib.MY_LIST), inside = others.filter((c) => c.items.some((i) => i.videoId === v.id)), left = !!entry?.positionSec && !entry.completed
+  const save = () => { if (done) { openSheet('save', v.id); return } if (dest === 'device' && can.ok) onClose(); startSave(v, () => openSheet('save', v.id)) }
+  const cloudOwn = v.source === 'cloud'
   return (
     <Modal open onClose={onClose} title="Video options">
-      <div className="space-y-3">
+      <p className="-mt-3 mb-2 line-clamp-2 text-sm text-muted">{v.title}</p>
+      <div>
+        <Item icon={<Play size={18} />} disabled={!!stop} note={stop ?? undefined} onClick={() => { onClose(); onPlay(v.id) }}>{left ? 'Resume' : 'Play'}</Item>
+        {yt ? <><Item icon={<Download size={18} />} disabled note={NOT_SUPPORTED} onClick={() => {}}>Can’t be downloaded</Item>
+          <Item icon={<Search size={18} />} note="Bobo searches the web and downloads one only if its owner allows it" onClick={() => { onClose(); p.pause(); void useChat.getState().send(`Download ${filmOf(v.title)} movie`); useChat.getState().setView('panel') }}>Find a copy I may download</Item></>
+          : done ? <><Item icon={<HardDriveDownload size={18} />} disabled note={`${bytes(copy.size)} on this device`} onClick={() => {}}>Downloaded</Item>{!cloud && !cloudOwn && <Item icon={<Cloud size={18} />} disabled={!up.ok} note={up.why} onClick={() => openSheet('save', v.id)}>Save to My Cloud</Item>}<Item icon={<Trash2 size={18} />} onClick={() => { void askDeleteCopy(copy).then((ok) => { if (ok) onClose() }) }}>Delete downloaded copy</Item></>
+            : going ? <Item icon={<Download size={18} />} note={`${STATE[copy.status]}${copy.size ? ` · ${share(copy.got, copy.size)}%` : ''}`} onClick={() => { onClose(); location.hash = '#/streaming?tab=downloads' }}>See the download</Item>
+              : <Item icon={<Download size={18} />} disabled={!can.ok && !up.ok && v.source !== 'file'} note={!can.ok && !up.ok && v.source !== 'file' ? can.why : undefined} onClick={save}>Download</Item>}
+        <Item icon={listed ? <Check size={18} /> : <Plus size={18} />} onClick={() => void lib.setMyList(v.id, !listed)}>{listed ? 'Remove from My List' : 'Add to My List'}</Item>
+        <Item icon={<Info size={18} />} onClick={() => openSheet('details', v.id)}>View details</Item>
+        <Item icon={<FolderPlus size={18} />} onClick={() => setCols(!cols)}>Add to collection</Item>
+        {cols && <fieldset className="mb-1 pl-11 text-sm"><legend className="sr-only">Collections</legend>{others.map((c) => <label key={c.id} className="flex items-center gap-2 py-1.5"><input type="checkbox" checked={c.items.some((i) => i.videoId === v.id)} onChange={(e) => void (e.target.checked ? lib.addToCollection(c.id, v.id) : lib.removeFromCollection(c.id, v.id))} />{c.name}</label>)}
+          <div className="flex flex-wrap gap-2 py-1">{lib.DEFAULT_COLLECTIONS.slice(1).filter((n) => !data.collections.some((c) => c.name === n)).map((n) => <Button key={n} onClick={() => void lib.createCollection(n, 'custom').then((c) => lib.addToCollection(c.id, v.id))}>Add to {n}</Button>)}<Button icon={<Plus size={14} />} onClick={() => void askText('New collection', { yes: 'Create', placeholder: 'Name' }).then((n) => { if (n?.trim()) void lib.createCollection(n, 'custom').then((c) => lib.addToCollection(c.id, v.id)) })}>New collection</Button></div></fieldset>}
+        {inside.map((c) => <Item key={c.id} icon={<X size={18} />} onClick={() => void lib.removeFromCollection(c.id, v.id)}>Remove from “{c.name}”</Item>)}
+        <Item icon={<MoreHorizontal size={18} />} onClick={() => setEdit(!edit)}>More</Item>
+      </div>
+      {edit && <div className="mt-2 space-y-3 border-t border-line pt-3">
         <label className="block text-sm">Title<input defaultValue={v.title} onBlur={(e) => void lib.updateVideo(v.id, { title: e.target.value })} className={field} /></label>
         <label className="block text-sm">Category<select defaultValue={v.category} onChange={(e) => void lib.updateVideo(v.id, { category: e.target.value as VideoCategory })} className={field}><option value="other">Other</option><option value="movie">Movie</option><option value="serial">Serial</option></select></label>
-        <fieldset className="text-sm"><legend className="mb-1">Collections</legend>{data.collections.length ? data.collections.map((c) => <label key={c.id} className="flex items-center gap-2 py-1"><input type="checkbox" checked={c.items.some((i) => i.videoId === v.id)} onChange={(e) => void (e.target.checked ? lib.addToCollection(c.id, v.id) : lib.removeFromCollection(c.id, v.id))} />{c.name}</label>) : <span className="text-muted">No collections yet.</span>}</fieldset>
         <div className="flex flex-wrap gap-2">
           <Button onClick={() => void lib.setWatched(v.id, !entry?.completed)} icon={<Check size={14} />}>{entry?.completed ? 'Mark unwatched' : 'Mark watched'}</Button>
           <Button onClick={() => { void p.enqueue(v.id, true); onClose() }}>Play next</Button>
           <Button onClick={() => { void p.enqueue(v.id); onClose() }}>Add to queue</Button>
-          {lib.DEFAULT_COLLECTIONS.filter((n) => !data.collections.some((c) => c.name === n)).map((n) => <Button key={n} onClick={() => void lib.createCollection(n, 'custom').then((c) => lib.addToCollection(c.id, v.id))}>Add to {n}</Button>)}
           {entry && <Button onClick={() => void lib.removeEntry(v.id)}>Remove from history</Button>}
           {entry && !entry.completed && !entry.hidden && <Button onClick={() => void lib.hideFromContinue(v.id)}>Remove from Continue Watching</Button>}
-          <Button variant="danger" onClick={() => { void askConfirm(`Delete “${v.title}”?`, { body: 'It is removed from your library.', yes: 'Delete', danger: true }).then((ok) => { if (ok) { if (p.useVideo.getState().video?.id === v.id) p.stop(); void lib.deleteVideo(v.id); onClose() } }) }}>Delete video</Button>
+          {!cloudOwn && <Button variant="danger" onClick={() => { void askConfirm(`Delete “${v.title}”?`, { body: `It is removed from your library.${copy?.got ? ` Its copy on this device (${bytes(copy.got)}) is deleted too.` : ''}${cloud ? ' The copy in My Cloud stays.' : ''}${v.source === 'file' ? ' Your original file is not touched.' : ''}`, yes: 'Delete', danger: true }).then((ok) => { if (ok) { if (p.useVideo.getState().video?.id === v.id) p.stop(); void lib.deleteVideo(v.id); onClose() } }) }}>Delete video</Button>}
         </div>
-      </div>
+        {cloudOwn && <p className="text-[13px] text-muted">This video is kept in <Link to="/cloud?v=videos" className="text-accent underline">My Cloud</Link>, where it can be deleted.</p>}
+      </div>}
     </Modal>
   )
+}
+
+/** One card with the save sheet, the details and the ⋯ menu for whichever video was chosen. */
+function Sheets({ data, onPlay }: { data: Data; onPlay: (id: string, fromCollection?: string) => void }) {
+  const { menu, details, save } = useSheets(), of = (id: string | null) => data.videos.find((v) => v.id === id), m = of(menu), d = of(details), s = of(save)
+  useEffect(() => leaveSheets, [])
+  return <>{m && <VideoMenu key={m.id} v={m} data={data} onClose={closeSheets} onPlay={onPlay} />}{d && <Details key={d.id} v={d} data={data} onClose={closeSheets} onPlay={(id, c) => { closeSheets(); onPlay(id, c) }} />}{s && <SaveTo key={s.id} v={s} onClose={closeSheets} />}</>
 }
 
 function Collection({ c, data, onBack, onOpen }: { c: VideoCollection; data: Data; onBack: () => void; onOpen: (id: string, autoplay: boolean, c: VideoCollection) => void }) {
@@ -319,7 +376,7 @@ function Collection({ c, data, onBack, onOpen }: { c: VideoCollection; data: Dat
           const e = data.history.find((h) => h.videoId === v.id)
           return (
             <li key={v.id} className="card flex flex-wrap items-center gap-2 !p-2">
-              <button onClick={() => onOpen(v.id, false, c)} className="flex min-w-0 flex-1 basis-52 items-center gap-3 text-left"><img src={lib.thumb(v)} alt="" className="h-12 w-20 shrink-0 rounded-lg object-cover" /><span className="min-w-0"><span className="line-clamp-2 break-words text-sm font-medium">{v.title}</span><span className="text-xs text-muted">{e?.completed ? 'Watched' : e?.positionSec ? `At ${clock(e.positionSec)}` : 'Unwatched'}{c.lastVideoId === v.id ? ' · last watched' : ''}</span></span></button>
+              <button onClick={() => onOpen(v.id, false, c)} className="flex min-w-0 flex-1 basis-52 items-center gap-3 text-left"><img src={lib.thumb(v)} alt="" className="h-12 w-20 shrink-0 rounded-lg object-cover" /><span className="min-w-0"><span className="line-clamp-2 break-words text-sm font-medium">{v.title}</span><span className="text-xs text-muted">{e?.completed ? 'Watched' : e?.positionSec ? `At ${clock(e.positionSec)}` : 'Unwatched'}{c.lastVideoId === v.id ? ' · last watched' : ''}</span></span><Where v={v} className="ml-auto shrink-0" /></button>
               {c.type === 'serial' && <span className="flex items-center gap-3 text-xs text-muted max-sm:basis-full"><label className="flex items-center gap-1.5">Season<input aria-label={`Season of ${v.title}`} type="number" min={1} placeholder="S" key={`s${it.season}`} defaultValue={it.season} onBlur={(ev) => num(v.id, 'season', ev.target.value)} className={cx(small, 'w-14 text-ink')} /></label><label className="flex items-center gap-1.5">Episode<input aria-label={`Episode number of ${v.title}`} type="number" min={1} placeholder="Ep" key={`e${it.episode}`} defaultValue={it.episode} onBlur={(ev) => num(v.id, 'episode', ev.target.value)} className={cx(small, 'w-16 text-ink')} /></label></span>}
               <button aria-label={`Mark ${v.title} ${e?.completed ? 'unwatched' : 'watched'}`} aria-pressed={!!e?.completed} onClick={() => void lib.setWatched(v.id, !e?.completed)} className={cx('rounded-full p-1.5', e?.completed ? 'text-accent' : 'text-muted')}><Check size={16} /></button>
               <button aria-label={`Move ${v.title} up`} disabled={i === 0} onClick={() => void lib.moveItem(c.id, i, i - 1)} className="rounded-full p-1.5 text-muted disabled:opacity-30"><ArrowUp size={16} /></button>
@@ -341,14 +398,29 @@ function WantsRelated({ on }: { on: boolean }) {
   return null
 }
 
-const SECTIONS: [Tab, string][] = [['home', 'Home'], ['later', 'Watch Later'], ['favourites', 'Favourite Videos'], ['serials', 'My Serials'], ['movies', 'My Movies'], ['playlists', 'My Playlists'], ['history', 'History']]
+const SECTIONS: [Tab, string][] = [['home', 'Home'], ['library', 'Library'], ['downloads', 'Downloads'], ['mylist', 'My List'], ['later', 'Watch Later'], ['favourites', 'Favourite Videos'], ['serials', 'My Serials'], ['movies', 'My Movies'], ['playlists', 'My Playlists'], ['history', 'History']]
+/** The words along the top; the rest is under More options. */
+const TOP: [Tab, string][] = [['home', 'Home'], ['movies', 'Movies'], ['serials', 'Serials'], ['mylist', 'My List'], ['downloads', 'Downloads'], ['library', 'Library']]
 const TYPES: Record<'serials' | 'movies' | 'playlists', CollectionType[]> = { serials: ['serial'], movies: ['movie'], playlists: ['playlist', 'custom'] }
+const LISTS: Partial<Record<Tab, [string, string]>> = { mylist: [lib.MY_LIST, 'Choose “Add to My List” from a video’s ⋯ menu.'], later: ['Watch Later', 'Open a video’s menu, then “Add to collection”, and choose Watch Later.'], favourites: ['Favourite Videos', 'Open a video’s menu, then “Add to collection”, and choose Favourite Videos.'] }
+
+function LibraryTab({ data, cards, filter, setFilter, q, setQ }: { data: Data; cards: (v: Video[]) => ReactNode; filter: Filter; setFilter: (f: Filter) => void; q: string; setQ: (q: string) => void }) {
+  const copies = useOffline((s) => s.list).filter(mine), files = useCloud((s) => s.files), ids = new Set(files.filter((f) => !f.trashedAt).map((f) => f.id)), l = filtered(filter, { ...data, copies }, (v) => !!v.cloudId && ids.has(v.cloudId)), found = q.trim() ? lib.searchLibrary(l, data.collections, q) : l
+  return (
+    <>
+      <input type="search" aria-label="Search your library" placeholder="Title, collection, season 1 episode 2, genre…" value={q} onChange={(e) => setQ(e.target.value)} className={cx(field, 'mb-3 !rounded-md !py-2.5')} />
+      <div role="radiogroup" aria-label="Show" className="hide-scrollbar -mx-3.5 mb-5 flex gap-1.5 overflow-x-auto px-3.5 sm:mx-0 sm:flex-wrap sm:px-0">{FILTERS.map(([id, label]) => <button key={id} role="radio" aria-checked={filter === id} onClick={() => setFilter(id)} className={cx('h-9 shrink-0 whitespace-nowrap !rounded-md px-3 text-[13.5px] font-medium', filter === id ? '!bg-white !text-black' : 'text-muted hover:text-ink')}>{label}</button>)}</div>
+      {found.length ? cards(found) : <Empty title={q.trim() ? 'No saved video matches' : 'Nothing here yet'}>{q.trim() ? 'Try another word, or another filter.' : filter === 'offline' ? 'Videos you download to this device appear here.' : filter === 'cloud' ? 'Videos in My Cloud appear here when you’re signed in.' : filter === 'local' ? 'Add a video from this device to see it here.' : 'Videos appear here as soon as there are any.'}</Empty>}
+    </>
+  )
+}
 
 export default function Streaming() {
-  const settings = useApp((s) => s.settings); const data = useData(); const watching = p.useVideo((s) => !!s.video)
+  useCinema(); useCloudLibrary()
+  const settings = useApp((s) => s.settings); const data = useData(); const watching = p.useVideo((s) => !!s.video && isYouTube(s.video))
   const navigate = useNavigate(); const { state: navState } = useLocation()
-  const [params, setParams] = useSearchParams(); const tab = (params.get('tab') ?? 'home') as Tab
-  const [q, setQ] = useState(''); const [searching, setSearching] = useState(false); const [more, setMore] = useState(false); const muted = p.useVideo((s) => s.muted); const volume = p.useVideo((s) => s.volume); const [adding, setAdding] = useState(false); const [menu, setMenu] = useState<string | null>(null); const openId = params.get('c'); const [name, setName] = useState('')
+  const [params, setParams] = useSearchParams(); const tab = (params.get('tab') ?? 'home') as Tab; const filter = (FILTERS.some(([f]) => f === params.get('f')) ? params.get('f') : 'all') as Filter
+  const [q, setQ] = useState(''); const [searching, setSearching] = useState(false); const [more, setMore] = useState(false); const muted = p.useVideo((s) => s.muted); const volume = p.useVideo((s) => s.volume); const [adding, setAdding] = useState(false); const openId = params.get('c'); const [name, setName] = useState('')
   const openCollection = (id: string) => navigate({ search: `?tab=${tab}&c=${encodeURIComponent(id)}` }, { state: { fromList: true } })
   const closeCollection = () => { if ((navState as { fromList?: boolean } | null)?.fromList) navigate(-1); else setParams({ tab }, { replace: true }) }
   const viewing = data?.collections.find((c) => c.id === openId)
@@ -357,42 +429,46 @@ export default function Streaming() {
   if (!data) return null
   const byId = new Map(data.videos.map((v) => [v.id, v])); const entry = (id: string) => data.history.find((h) => h.videoId === id)
   const openVideo = (id: string, autoplay = false, c?: VideoCollection) => {
-    void p.openVideo(id, { autoplay, queue: c?.items.map((i) => i.videoId), collectionId: c?.id }); window.scrollTo({ top: 0, behavior: 'smooth' })
+    const v = byId.get(id)
+    if (v && cannotPlay(v, copyOf(id))) { openSheet('details', id); return }                       // its details say why, and what helps
+    const file = !!v && !isYouTube(v)
+    void p.openVideo(id, { autoplay: autoplay || file, queue: c?.items.map((i) => i.videoId), collectionId: c?.id }); if (file) return
+    window.scrollTo({ top: 0, behavior: 'smooth' })
     // As on a watch page, what follows the player is related videos: leave History, a list or the search results.
     if (!c) { setSearching(false); setQ(''); if (tab !== 'home' || params.get('q')) setParams({}, { replace: true }) }
   }
   // Choosing a new video plays it; one that was left part-way waits at that point for you to press play.
-  const cards = (videos: Video[]) => <Grid>{videos.map((v) => { const e = entry(v.id); return <VideoCard key={v.id} v={v} entry={e} onOpen={() => openVideo(v.id, !e || e.completed || !e.positionSec)} onMenu={() => setMenu(v.id)} /> })}</Grid>
+  const choose = (id: string) => { const e = entry(id); openVideo(id, !e || e.completed || !e.positionSec) }
+  const cards = (videos: Video[]) => <Grid>{videos.map((v) => <VideoCard key={v.id} v={v} entry={entry(v.id)} onOpen={() => choose(v.id)} />)}</Grid>
   const pickVideos = (ids: string[]) => ids.map((id) => byId.get(id)).filter(Boolean) as Video[]
   const watched = pickVideos(data.history.map((h) => h.videoId))
-  const continuing = pickVideos(lib.unfinished(data.history).map((h) => h.videoId))
   const section = tab === 'serials' || tab === 'movies' || tab === 'playlists' ? tab : null
   const opened = data.collections.find((c) => c.id === openId)
-  const menuVideo = menu ? byId.get(menu) : undefined
-  const found = q.trim() ? lib.searchVideos(data.videos, q) : null
+  const found = q.trim() && tab !== 'library' ? lib.searchLibrary(data.videos, data.collections, q) : null
   const categoryVideos = section && section !== 'playlists' ? data.videos.filter((v) => v.category === (section === 'serials' ? 'serial' : 'movie')) : []
   const showSearch = searching || !!params.get('q')
   const row = 'flex min-h-[44px] w-full items-center justify-between rounded-xl px-3 text-left text-sm'
   const go = (t: Tab) => { setQ(''); setParams(t === 'home' ? {} : { tab: t }, { replace: true }); setMore(false) }
+  const list = LISTS[tab], listed = list && data.collections.find((c) => c.name === list[0]), inList = pickVideos(listed?.items.map((i) => i.videoId) ?? [])
+  const showCollection = (c: VideoCollection) => navigate(c.type === 'playlist' || c.type === 'custom' ? `/streaming/playlist/${c.id}` : `/streaming?tab=${c.type === 'serial' ? 'serials' : 'movies'}&c=${encodeURIComponent(c.id)}`, { state: { fromList: true } })
   return (
     <div>
       <WantsRelated on={tab === 'home' && !showSearch && !q.trim()} />
-      <AboveVideo><header className="mb-4 flex items-center gap-2">
+      <AboveVideo><header className="relative z-10 mb-1 flex items-center gap-2">
         <Link to="/music" aria-label="Back to Music" className={cx(round, '!h-10 !w-10')}><ArrowLeft size={18} /></Link>
-        <h1 className="min-w-0 flex-1 truncate text-[24px] font-semibold tracking-tight sm:text-[30px]">Streaming</h1>
+        <h1 className="min-w-0 flex-1 truncate text-[24px] font-bold tracking-tight sm:text-[28px]">Streaming</h1>
         <button aria-label="Go to search" aria-pressed={showSearch} onClick={() => { if (showSearch) { setSearching(false); if (params.get('q')) setParams({}, { replace: true }) } else { setSearching(true); setTimeout(() => document.querySelector<HTMLInputElement>('input[aria-label="Search YouTube videos"]')?.focus(), 60) } }} className={cx(round, '!h-10 !w-10', showSearch && 'ring-2 ring-accent')}><Search size={17} /></button>
         <button aria-label="More options" onClick={() => setMore(true)} className={cx(round, '!h-10 !w-10')}><MoreVertical size={18} /></button>
         <Button variant="primary" aria-label="Add video" onClick={() => setAdding(true)} icon={<Plus size={15} />}><span className="max-sm:hidden">Add</span></Button>
-      </header></AboveVideo>
+      </header>
+      <nav aria-label="Streaming" className="hide-scrollbar relative z-10 -mx-3.5 mb-4 flex gap-5 overflow-x-auto px-3.5 sm:mx-0 sm:px-0">{TOP.map(([t, label]) => <Link key={t} to={t === 'home' ? '/streaming' : `/streaming?tab=${t}`} replace onClick={() => { setQ(''); setSearching(false) }} aria-current={tab === t && !showSearch ? 'page' : undefined} className="flex h-10 shrink-0 items-center whitespace-nowrap text-[15px] text-muted transition hover:text-ink aria-[current=page]:font-semibold aria-[current=page]:text-ink">{label}</Link>)}</nav></AboveVideo>
       <div className={showSearch ? 'bobo-in' : 'hidden'}><SearchPanel collections={data.collections} initial={params.get('q') ?? undefined} onPlay={(id) => openVideo(id, true)} /></div>
-      {(q.trim() || tab !== 'home') && <div className="mb-3 flex items-center gap-2"><h2 className="min-w-0 flex-1 truncate text-lg font-semibold">{q.trim() ? `Saved videos matching “${q.trim()}”` : SECTIONS.find(([t]) => t === tab)?.[1]}</h2><button onClick={() => go('home')} className="text-sm font-medium text-accent">Back to Home</button></div>}
+      {(found || tab !== 'home') && <div className="mb-3 flex items-center gap-2"><h2 className="min-w-0 flex-1 truncate text-lg font-semibold">{found ? `Saved videos matching “${q.trim()}”` : SECTIONS.find(([t]) => t === tab)?.[1]}</h2><button onClick={() => go('home')} className="text-sm font-medium text-accent">Back to Home</button></div>}
       {found ? (found.length ? cards(found) : <Empty title="No saved video matches">Try another word.</Empty>) : <>
-        {tab === 'home' && (data.videos.length === 0 ? <Empty title="No videos yet">Tap the search icon, or “Add” to paste a link.</Empty> : <>
-          {settings.continueWatchingOn && continuing.length > 0 && <Section title="Continue Watching">{cards(continuing)}</Section>}
-          {watched.length > 0 && <Section title="Recently watched">{cards(watched.slice(0, 4))}</Section>}
-          <Section title="All videos">{cards(data.videos)}</Section>
-        </>)}
-        {(tab === 'later' || tab === 'favourites') && (() => { const n = tab === 'later' ? 'Watch Later' : 'Favourite Videos'; const saved = pickVideos(data.collections.find((c) => c.name === n)?.items.map((i) => i.videoId) ?? []); return saved.length ? cards(saved) : <Empty title={`Nothing in ${n} yet`}>Open a video’s menu and choose “Add to {n}”.</Empty> })()}
+        {tab === 'home' && !showSearch && (data.videos.length === 0 ? <Empty title="No videos yet">Add a video from this device, or paste a link. Tap the search icon to look on YouTube.</Empty> : <Home data={data} watching={watching} onOpen={choose} onCollection={showCollection} />)}
+        {tab === 'library' && <LibraryTab data={data} cards={cards} filter={filter} setFilter={(f) => setParams(f === 'all' ? { tab } : { tab, f }, { replace: true })} q={q} setQ={setQ} />}
+        {tab === 'downloads' && <Downloads data={data} onPlay={(id) => openVideo(id, true)} />}
+        {list && (inList.length ? <><div className="mb-4"><PlayButton onClick={() => openVideo(lib.nextInCollection(listed!, data.history) ?? inList[0].id, true, listed)}>Play</PlayButton></div>{cards(inList)}</> : <Empty title={`Nothing in ${list[0]} yet`}>{list[1]}</Empty>)}
         {section && (opened ? <Collection c={opened} data={data} onBack={closeCollection} onOpen={openVideo} /> : <>
           {section === 'playlists' ? <div className="mb-4"><Link to="/streaming/playlist/new"><Button variant="primary" icon={<Plus size={15} />}>New playlist</Button></Link></div> : <form onSubmit={(e) => { e.preventDefault(); if (name.trim()) void lib.createCollection(name, section === 'serials' ? 'serial' : section === 'movies' ? 'movie' : 'custom').then((c) => { setName(''); openCollection(c.id) }) }} className="mb-4 flex gap-2"><input aria-label="New collection name" value={name} onChange={(e) => setName(e.target.value)} placeholder="New collection name" className={field} /><Button type="submit">Create</Button></form>}
           <Grid>{data.collections.filter((c) => TYPES[section].includes(c.type)).map((c) => {
@@ -419,7 +495,7 @@ export default function Streaming() {
         </div>}
       </Modal>
       <AddVideo open={adding} onClose={() => setAdding(false)} />
-      {menuVideo && <VideoMenu v={menuVideo} data={data} onClose={() => setMenu(null)} />}
+      <Sheets data={data} onPlay={(id, c) => openVideo(id, true, data.collections.find((x) => x.id === c))} />
     </div>
   )
 }

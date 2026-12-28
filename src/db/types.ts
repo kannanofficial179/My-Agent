@@ -81,6 +81,11 @@ export interface Settings {
   watchHistoryOn: boolean
   continueWatchingOn: boolean
   savePositionOn: boolean
+  streamDest: 'ask' | 'device' | 'cloud'
+  streamWifiOnly: boolean
+  streamKeepDone: boolean        // finished videos stay in Continue Watching
+  streamSync: boolean            // where a cloud video was left is kept with the account
+  streamTidy: boolean            // clear leftovers of cancelled and failed downloads (never a finished one)
   // ---- transformation effects (Bobo's orb) ----
   fxEnabled: boolean
   fxIntensity: 'subtle' | 'normal' | 'cinematic'
@@ -98,7 +103,7 @@ export const DEFAULT_SETTINGS: Settings = {
   agentHistory: true, chatRecall: true, agentWebSearch: false, agentAutoFetch: false, musicAutoCurate: true, musicAutoRefresh: false, musicAutoAdd: false, musicArtwork: true, musicWifiOnly: false, musicLanguage: 'tamil', agentOnlineEnabled: false, agentOnlineUrl: 'https://api.openai.com/v1', agentOnlineModel: 'gpt-4o-mini', agentShareData: false, agentShareFiles: false, agentSpeak: false, agentLang: 'en-US',
   displayMode: 'fullscreen', homeGame: 'chess', alarmSound: true, systemNotifications: false, focusMinutes: 25,
   replyLang: 'auto', replyStyle: 'friendly', learnPrefs: true, timezone: 'Asia/Kolkata', nightModeTime: '19:00', automationsPaused: false, savedTemplates: [], morningModeTime: '07:00', morningReminderTime: '', afternoonReminderTime: '', eveningReminderTime: '',
-  streamingEnabled: false, watchHistoryOn: true, continueWatchingOn: true, savePositionOn: true,
+  streamingEnabled: false, watchHistoryOn: true, continueWatchingOn: true, savePositionOn: true, streamDest: 'ask', streamWifiOnly: false, streamKeepDone: false, streamSync: true, streamTidy: true,
   fxEnabled: true, fxIntensity: 'normal', fxReduceMotion: false, drive: {},
 }
 
@@ -299,14 +304,36 @@ export interface Playlist {
 export interface PlayEvent { id: string; trackId: string; at: number; title: string; kind: 'youtube' | 'local' }
 export interface MusicFile { id: string; blob: Blob; name: string; addedAt: number }
 
-// ---------- streaming (videos are only ever embedded; nothing is downloaded) ----------
+// ---------- streaming (YouTube videos are only ever embedded; only a person's own or authorised files can be downloaded) ----------
 export type VideoCategory = 'movie' | 'serial' | 'other'
-export interface Video { id: string; youtubeVideoId: string; title: string; channel?: string; sourceUrl: string; durationSec?: number; category: VideoCategory; createdAt: number; updatedAt: number; /** The owner refuses playback inside other apps, or it was removed. */ blocked?: boolean }
+/** Where a video that isn't on YouTube comes from: a file of this device, the person's own cloud, or a direct link they may download. */
+export type VideoSource = 'file' | 'cloud' | 'link'
+export interface Video { id: string; /** Empty when it isn't a YouTube video. */ youtubeVideoId: string; /** Absent for YouTube. */ source?: VideoSource
+  /** The file itself, as measured. `size` 0: not known yet. */ file?: { name: string; mime: string; size: number; modifiedAt?: number; width?: number; height?: number }
+  /** Its copy in the person's cloud. Only true while the cloud library lists that id. */ cloudId?: string; /** The account a cloud video belongs to. */ owner?: string
+  /** A small picture taken from the file itself. */ art?: string
+  /** Typed by the person, never guessed. */ description?: string; year?: number; genre?: string; language?: string
+  /** For a film Bobo found: the page it came from, and why it may be kept. */ origin?: { page: string; licence: string; licenceUrl?: string; film?: string; at: number }
+  /** Its site lets no web page read the file, so it comes through the live browser on this computer. */ via?: 'live'
+  title: string; channel?: string; sourceUrl: string; durationSec?: number; category: VideoCategory; createdAt: number; updatedAt: number; /** The owner refuses playback inside other apps, or it was removed. */ blocked?: boolean }
 export type CollectionType = 'serial' | 'movie' | 'playlist' | 'custom'
 export interface CollectionItem { videoId: string; season?: number; episode?: number }
 export interface VideoCollection { id: string; name: string; description?: string; type: CollectionType; coverVideoId?: string; sourceListId?: string; items: CollectionItem[]; lastVideoId?: string; createdAt: number; updatedAt: number }
 /** One row per video, so history never holds duplicates. */
-export interface WatchEntry { videoId: string; positionSec: number; durationSec: number; lastWatchedAt: number; completed: boolean; hidden?: boolean }
+export interface WatchEntry { videoId: string; positionSec: number; durationSec: number; lastWatchedAt: number; completed: boolean; hidden?: boolean; /** The kind of device it was last watched on. */ device?: string }
+
+export type OfflineStatus = 'waiting' | 'preparing' | 'downloading' | 'paused' | 'resuming' | 'checking' | 'completed' | 'failed' | 'cancelled' | 'nospace'
+/** A copy of one video kept on this device. Its bytes are in `offlineParts`; `got` always equals what is really stored there. */
+export interface OfflineVideo {
+  /** The video's id, so a video can never be stored twice. */ id: string
+  /** The account it belongs to; empty for a file of this device. */ owner: string
+  title: string; name: string; mime: string; size: number; got: number; parts: number; status: OfflineStatus; from: VideoSource; cloudId?: string; url?: string
+  /** What the source said about its version, to notice a changed file when carrying on. */ version?: string
+  modifiedAt: number; at: number; doneAt?: number; error?: string
+  /** Why it is paused. */ why?: 'you' | 'network' | 'wifi' | 'closed' | 'file' | 'browser'
+  via?: 'live'
+  /** Whether this browser could open it once stored. */ opens?: boolean; art?: string; duration?: number; width?: number; height?: number; category: VideoCategory
+}
 
 export type ActivityKind = 'music' | 'movie' | 'serial' | 'other'
 /** Milliseconds actually played on one day, by kind and by item. */

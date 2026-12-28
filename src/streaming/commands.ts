@@ -1,9 +1,18 @@
 import { useVideo } from './player'
 import { hasList } from './listed'
 import { usePlayer } from '@/music/player'
+import { sheetVideo } from './sheets'
 
 export interface StreamCommand { action: string; params: Record<string, unknown> }
 const cmd = (action: string, params: Record<string, unknown> = {}): StreamCommand => ({ action, params })
+/** Whether "this video" can only mean one in Streaming: it is open, or its menu or details are on screen. */
+export const aboutVideo = () => !!(useVideo.getState().video || sheetVideo())
+const THIS = '(?:this|that|the current|the)', FILM = '(?:video|movie|film|episode|padam)'
+/** "Save this video to my cloud", while a video of Streaming is meant. Without one it stays a question for Cloud. */
+export function parseVideoToCloud(raw: string): StreamCommand | null {
+  const t = raw.toLowerCase().replace(/[.!?,]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/^(?:hey |ok |okay )?(?:bobo )?(?:can you |could you |please |pls )?/, '')
+  return aboutVideo() && new RegExp(`^(?:save|upload|send|put|add|back ?up|store) ${THIS} ${FILM}(?: file)? (?:to|in|into|on) (?:my |the )?(?:hobbay )?cloud(?: storage)?$`).test(t) ? cmd('saveStreamingVideoToCloud') : null
+}
 const NUM: Record<string, number> = { first: 1, second: 2, third: 3, fourth: 4, fifth: 5 }
 
 /** English, Thanglish and Tamil requests about videos. Anything that could mean music is left alone. */
@@ -15,6 +24,15 @@ export function parseStreaming(textIn: string): StreamCommand | null {
   const type = /\bserials?\b|சீரியல்/.test(t) ? 'serial' : /\bmovies?\b|\bfilm\b|\bpadam\b|படம்/.test(t) ? 'movie' : undefined
   if (url) return /\b(video|streaming|movies?|serials?|padam)\b/.test(t) ? cmd('addYouTubeVideo', { url, category: type }) : null
 
+  // copies on this device
+  if (new RegExp(`^download ${THIS} ${FILM}(?: to (?:my |this |the )?(?:device|phone|computer|laptop))?$|^(?:save|keep) ${THIS} ${FILM} (?:offline|for offline|(?:to|on) (?:my |this )?(?:device|phone|computer|laptop))$|^(?:indha|intha) ${FILM} (?:ah |a )?download (?:pannu|panu)$`).test(t)) return cmd('downloadStreamingVideo')
+  const fetchOne = /^download (?:the |my )?(?:video|movie|film|episode) (?:called |named )?(.+)$/.exec(t); if (fetchOne) return cmd('downloadStreamingVideo', { query: fetchOne[1] })
+  if (/^(?:show|open|see|list|go to)(?: me)? (?:my |the |all )*(?:downloaded|offline) (?:videos?|movies?|films?|serials?)$|^(?:show|open)(?: me)? (?:my |the )?video downloads$|^(?:which|what) (?:videos?|movies?) (?:are|have i) downloaded$/.test(t)) return cmd('showDownloadedVideos', { category: type })
+  if (/^(?:play|watch) (?:my |the |all )*(?:downloaded|offline) (?:videos?|movies?|films?|serials?)$/.test(t)) return cmd('playDownloadedVideos')
+  if (/^(?:delete|remove) (?:this|the|that|my) (?:downloaded|offline) (?:copy|video|movie)$|^(?:delete|remove) (?:the |this )?download(?:ed copy)?(?: of this (?:video|movie))?$/.test(t)) return cmd('deleteDownloadedCopy')
+  const drop = /^(?:delete|remove) (?:the )?(?:downloaded|offline) copy of (.+)$/.exec(t); if (drop) return cmd('deleteDownloadedCopy', { query: drop[1] })
+  if (/^how much (?:storage|space)(?: space)? (?:is |do i have |have i )?(?:still )?(?:remaining|left|free|available)(?: for (?:videos|downloads|movies))?$|^(?:storage|space) (?:left|remaining)$/.test(t)) return cmd('getStreamingStorage')
+  if (/^(?:open|show|go to)(?: me)? my list$/.test(t)) return cmd('openStreaming', { tab: 'mylist' })
   if (open) {
     const watching = video.status === 'playing' || video.status === 'buffering'
     if (/^(pause|stop|nirutthu|niruthu)$/.test(t) && watching) return cmd('pauseStreamingVideo')

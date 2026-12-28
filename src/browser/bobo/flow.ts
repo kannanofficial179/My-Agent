@@ -14,6 +14,7 @@ import { provider } from '../provider'
 import { look } from '../live/provider'
 import { hostOf } from '../url'
 import type { TaskRow } from '../types'
+import type { FilmAsk } from '@/films/ask'
 import { lastReport } from './skill'
 
 export interface BrowserReply { text: string; ok: boolean; chips?: string[] }
@@ -23,7 +24,7 @@ export const resetBrowserMemory = () => { usedAt = 0; extra = '' }
 const LOCKED = 'The browser is locked. Unlock it first.'
 const NOCHROME = 'I can’t control Chrome itself, so I used Hobbay’s own browser.'
 
-export async function runBrowser(goal: string, o: { steps?: Step[]; done?: string[]; extra?: string; resume?: TaskRow } = {}): Promise<BrowserReply> {
+export async function runBrowser(goal: string, o: { steps?: Step[]; done?: string[]; extra?: string; resume?: TaskRow; film?: FilmAsk } = {}): Promise<BrowserReply> {
   if (isRunning()) return { text: 'I am in the middle of something. Say “stop” to cancel it, or wait for it to finish.', ok: false, chips: ['Stop'] }
   await loadSafety(); const no = mayAct(); if (no) return { text: no, ok: false }
   await loadBrowser(); if (currentPath() !== '/browser') await go('/browser')

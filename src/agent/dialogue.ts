@@ -49,7 +49,7 @@ import { parseDj } from './nlp/musicDj'
 import { parsePlayName } from './nlp/playName'
 import { asksStreaming } from '@/music/streaming'
 import { settingsCommand } from './settingsCommand'
-import { parseStreaming } from '@/streaming/commands'
+import { parseStreaming, parseVideoToCloud } from '@/streaming/commands'
 import { T, replyLang } from './i18n'
 import { chatFlow } from './chatFlow'
 import { docFlow } from '@/files/flow'
@@ -384,6 +384,7 @@ async function understand(textIn: string, opts: HandleOptions): Promise<Reply> {
     if (rec.intent === 'no') return say(o.action === 'enableWebSearch' ? 'No problem — I will stay offline.' : 'Okay — I did not do that.')
   }
   { const c = !ctx.frame && !ctx.pickSong && !opts.files?.length ? parseDrive(text, useDrive.getState().active) : null; if (c) return exec(c.action, c.params, { source }) }
+  { const c = !ctx.frame && !ctx.pickSong && !opts.files?.length ? parseVideoToCloud(text) : null; if (c) return exec(c.action, c.params, { source }) }
   { const c = !ctx.frame && !ctx.pickSong ? parseCloud(text, opts.files) : null; if (c) return exec(c.action, c.params, { source }) }
   // files sent with this message always decide what it is about
   if (opts.files?.length) { const r = await docFlow(text, ctx, (a, p) => exec(a, p, { source }), opts.files); if (r) return r }

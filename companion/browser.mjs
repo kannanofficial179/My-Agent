@@ -7,6 +7,7 @@ import net from 'node:net'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import { observe, pulse } from './inpage.mjs'
+import { Files } from './file.mjs'
 
 /** `code` is stable, `message` is safe to show. */
 export class Fault extends Error { constructor(code, message) { super(message); this.code = code } }
@@ -20,7 +21,7 @@ const NET = [[/ERR_NAME_NOT_RESOLVED|ERR_ADDRESS_INVALID/, 'dns', 'That address 
 export const faultOf = (e) => { if (e instanceof Fault) return e; const m = String(e?.message ?? e), n = NET.find(([re]) => re.test(m)); return new Fault(n?.[1] ?? 'failed', n?.[2] ?? 'That did not work in the browser.') }
 
 export class LiveBrowser {
-  constructor({ dir = path.join(homedir(), '.hobbay-browser'), window = false, hosts = {}, emit = () => {} } = {}) { Object.assign(this, { dir, window, hosts, emit }); this.tabs = new Map(); this.active = null; this.size = { w: 1100, h: 760, dpr: 1 }; this.downloads = new Map(); this.watching = 0; this.name = '' }
+  constructor({ dir = path.join(homedir(), '.hobbay-browser'), window = false, hosts = {}, emit = () => {} } = {}) { Object.assign(this, { dir, window, hosts, emit }); this.tabs = new Map(); this.active = null; this.size = { w: 1100, h: 760, dpr: 1 }; this.downloads = new Map(); this.watching = 0; this.name = ''; this.files = new Files({ safe: (u) => this.safe(u), privateIp, hosts, Fault }) }
 
   async start() { return (this.starting ??= this.launch().catch((e) => { this.starting = null; throw e })) }
   async launch() {
@@ -49,7 +50,7 @@ export class LiveBrowser {
     page.on('domcontentloaded', () => { void page.title().catch(() => '').then((t) => { tab.title = t; tab.loading = false; say() }) }); page.on('load', () => { tab.loading = false; say() })
     // a page's own question is never answered “yes” on the person's behalf
     page.on('dialog', (d) => { tab.events.push({ kind: 'dialog', type: d.type(), text: d.message().slice(0, 300) }); void (d.type() === 'beforeunload' || d.type() === 'alert' ? d.accept() : d.dismiss()).catch(() => {}) })
-    page.on('download', (d) => { const did = crypto.randomUUID(), name = path.basename(d.suggestedFilename()).replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').slice(0, 120) || 'download'; this.downloads.set(did, { d, name }); tab.events.push({ kind: 'download', id: did, name }); this.emit({ t: 'download', id: did, tab: id, name, from: new URL(d.url(), 'https://x').hostname }) })
+    page.on('download', (d) => { const did = crypto.randomUUID(), name = path.basename(d.suggestedFilename()).replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').slice(0, 120) || 'download'; this.downloads.set(did, { d, name }); tab.events.push({ kind: 'download', id: did, name, url: d.url().slice(0, 4000) }); this.emit({ t: 'download', id: did, tab: id, name, from: new URL(d.url(), 'https://x').hostname }) })
     page.on('crash', () => { tab.events.push({ kind: 'crash' }); this.emit({ t: 'closed', id }) })
     page.on('close', () => { this.tabs.delete(id); if (this.active === id) this.active = null; this.emit({ t: 'closed', id }) })
     if (popup) { this.tabs.get(from)?.events.push({ kind: 'tab', id }); this.emit({ t: 'opened', id, from, url: page.url() }); if (this.tabs.size > MAX_TABS) void page.close().catch(() => {}); else void this.show(id).catch(() => {}) }
@@ -106,7 +107,7 @@ export class LiveBrowser {
   async wall(page, info) {
     for (const f of page.frames()) if (/(?:recaptcha\/(?:api2|enterprise)\/(?:anchor|bframe)|hcaptcha\.com|challenges\.cloudflare\.com|arkoselabs|funcaptcha)/i.test(f.url()) && !/size=invisible/.test(f.url())) try { const b = await (await f.frameElement()).boundingBox(); if (b && b.width > 100 && b.height > 40 && b.x > -50 && b.y > -50) return 'captcha' } catch { /* gone */ }
     const text = info.blocks.slice(0, 25).map((b) => b.text).join(' ')
-    if (info.blocks.length < 25 && /verify (?:that )?you(?:'| a|’)?re (?:a )?human|i'?m not a robot|unusual traffic from your|complete the (?:security check|captcha)|checking (?:if|your browser)/i.test(text)) return 'captcha'
+    if (/challenge to confirm this search was made by a human/i.test(info.blocks.map((b) => b.text).join(' ')) || info.blocks.length < 25 && /verify (?:that )?you(?:'| a|’)?re (?:a )?human|i'?m not a robot|unusual traffic from your|complete the (?:security check|captcha)|checking (?:if|your browser)/i.test(text)) return 'captcha'
     return info.elements.some((e) => e.secret && /pass/i.test(`${e.name} ${e.type ?? ''}`)) ? 'login' : undefined
   }
   async element(tab, ref, snap) {
@@ -154,6 +155,7 @@ export class LiveBrowser {
       await this.start(); const id = `read-${crypto.randomUUID()}`; this.opening = true; let t; try { t = this.adopt(await this.context.newPage(), id) } finally { this.opening = false }
       try { return await this.open(t, m.url) } finally { await t.page.close().catch(() => {}) }
     }
+    if (m.cmd === 'probe') return this.files.probe(m.url)
     if (m.cmd === 'robots') return { ok: await this.robots(m.url) }
     const tab = await this.tab(m.tab, m.cmd === 'open')
     if (m.cmd === 'input') return this.input(tab, m)
@@ -171,6 +173,8 @@ export class LiveBrowser {
         case 'type': { const { h, info } = await this.element(tab, m.ref, m.snap); if (info?.secret) throw new Fault('secret', 'Passwords, codes and card details are only ever typed by you.'); return this.act(tab, gone, async () => { const text = String(m.text).slice(0, 4000); await h.scrollIntoViewIfNeeded().catch(() => {}); try { await h.fill(text) } catch { await h.click(); await page.keyboard.press('ControlOrMeta+A'); await page.keyboard.type(text) } const value = await h.evaluate((e) => e.value ?? e.innerText ?? ''); return { value: String(value).slice(0, 400), ok: String(value).trim() === text.trim() } }, 2500) }
         case 'select': { const { h, info } = await this.element(tab, m.ref, m.snap); return this.act(tab, gone, async () => { if (info?.role !== 'select' || !info.options) throw new Fault('kind', 'That is not a list to choose from. Press it instead.'); const want = String(m.option).toLowerCase().trim(), at = info.options.findIndex((o) => o.toLowerCase() === want), k = at >= 0 ? at : info.options.findIndex((o) => o.toLowerCase().includes(want)); if (k < 0) throw new Fault('option', `“${m.option}” is not one of the choices: ${info.options.slice(0, 12).join(', ')}.`); const set = await h.selectOption({ index: k }); return { value: info.options[k], ok: set.length === 1 } }) }
         case 'check': { const { h } = await this.element(tab, m.ref, m.snap); return this.act(tab, gone, async () => { await h.setChecked(m.on !== false).catch(() => h.click()); const on = await h.evaluate((e) => e.checked ?? e.getAttribute('aria-checked') === 'true'); return { value: on ? 'on' : 'off', ok: on === (m.on !== false) } }) }
+        // every link to a video file and to a licence, also those folded away: a long page has more links than are read out
+        case 'files': return page.evaluate(() => { const out = [], seen = new Set(); for (const a of document.querySelectorAll('a[href]')) { let u; try { u = new URL(a.href) } catch { continue } if (!/^https?:$/.test(u.protocol) || seen.has(u.href) || !(/\.(?:mp4|m4v|webm|mkv|ogv|avi|mov|mpe?g)$/i.test(decodeURI(u.pathname)) || /creativecommons\.org\/(?:licenses|publicdomain)\//.test(u.href))) continue; seen.add(u.href); const row = a.closest('tr,li'); out.push({ text: (a.innerText || a.textContent || a.title || '').replace(/\s+/g, ' ').trim().slice(0, 140), url: u.href, by: (row?.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 200) }); if (out.length >= 300) break } return { links: out } })
         case 'section': return { ok: await page.evaluate((id) => { const e = document.getElementById(id); e?.scrollIntoView(); return !!e }, String(m.id)) }
         case 'key': { const k = String(m.key); if (!/^(?:Enter|Escape|Tab|Backspace|Delete|Space|Home|End|PageUp|PageDown|Arrow(?:Up|Down|Left|Right))$/.test(k)) throw new Fault('key', `“${k.slice(0, 20)}” is not a key Bobo may press.`); return this.act(tab, gone, async () => { if (m.ref !== undefined) await (await this.element(tab, m.ref, m.snap)).h.focus(); await page.keyboard.press(k) }) }
         case 'scroll': return this.act(tab, gone, async () => { const at = await page.evaluate((d) => { const s = document.scrollingElement || document.documentElement, y = s.scrollTop; let el = s; if (s.scrollHeight - s.clientHeight < 20) for (const e of document.querySelectorAll('main,[role=main],div,section')) if (e.scrollHeight - e.clientHeight > 200 && e.clientHeight > innerHeight * .5 && /auto|scroll/.test(getComputedStyle(e).overflowY)) { el = e; break } const from = el === s ? y : el.scrollTop, to = d === 'top' ? 0 : d === 'bottom' ? el.scrollHeight : from + (d === 'up' ? -.85 : .85) * innerHeight; el.scrollTo({ top: to, behavior: 'instant' }); return [from, el.scrollTop] }, m.dir); return { moved: Math.abs(at[1] - at[0]) > 2 } }, 3000)

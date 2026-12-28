@@ -14,7 +14,7 @@ import './control.css'
 
 /** The frame, the shield and the always-reachable Stop. Everything here reflects real executor state. */
 export function ControlOverlay() {
-  const { session, border, activity, plan, confirm, chess, notice, prefs } = useControl()
+  const { session, border, activity, plan, confirm, chess, notice, prefs, loaded } = useControl()
   const running = session === 'running' || session === 'paused'
   const anim = useAnimation(), fxOrb = useFx()
   // the orb stays for the finishing pulse, then gives way to the result icon
@@ -31,13 +31,14 @@ export function ControlOverlay() {
   const drag = useRef<{ y0: number; moved: boolean } | null>(null)
   useEffect(() => { if (confirm) setFolded(false) }, [confirm])   // a question for you always comes up
   useEffect(() => { if (!running && !notice) setFolded(false) }, [running, notice])
-  // the same Claude animation Bobo shows in chat while it thinks, moving to match what is really happening
+  // the same animation Bobo shows in chat while it thinks, moving to match what is really happening
   const orb: OrbState = border === 'verifying' ? 'verifying' : border === 'navigating' ? 'searching' : border === 'typing' || border === 'saving' ? 'executing' : 'analysing'
   // the person's chosen colour for the frame, pointer and highlight
   useEffect(() => {
-    const c = prefs.color, r = document.documentElement.style
+    const c = prefs.color, r = document.documentElement.style; if (!loaded) return
     if (c) { r.setProperty('--ctl-user-c', c); r.setProperty('--ctl-user-c2', 'color-mix(in srgb, ' + c + ' 60%, #7c5cff)') } else { r.removeProperty('--ctl-user-c'); r.removeProperty('--ctl-user-c2') }
-  }, [prefs.color])
+    if (loaded) try { if (c) localStorage.setItem('gm-energy', c); else localStorage.removeItem('gm-energy') } catch { /* storage unavailable */ }   // so the next visit starts in it (store/app.ts)
+  }, [prefs.color, loaded])
 
   // the chat panel would cover the page being operated: tuck it away during a run and bring it back after, with Bobo's answer in it
   const chatWas = useRef<string | null>(null)

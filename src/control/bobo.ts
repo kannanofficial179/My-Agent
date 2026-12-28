@@ -8,6 +8,7 @@ import { hasMarker, parseControl, stripMarker, type ControlIntent } from './inte
 import { planFromText } from './planner'
 import { useControl } from './store'
 import { browserFlow } from '@/browser/bobo/flow'
+import { filmFlow } from '@/films/flow'
 import { adaptiveFlow } from '@/adaptive/flow'
 import './chess'
 
@@ -59,6 +60,8 @@ export async function controlFlow(text: string, now: Date): Promise<ControlReply
   const learn = await adaptiveFlow(text, (side) => (useControl.getState().prefs.enabled ? startChess(side, undefined, true, true) : { text: OFF, ok: false }))
   if (learn) return learn
   // websites, in Hobbay's own browser
+  const film = await filmFlow(hasMarker(text) ? stripMarker(text) : text)
+  if (film) return film
   const web = await browserFlow(hasMarker(text) ? stripMarker(text) : text)
   if (web) return web
   const { prefs } = useControl.getState()

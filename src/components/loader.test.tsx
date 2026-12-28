@@ -4,7 +4,7 @@ import { render } from '@testing-library/react'
 import { Loader } from './Loader'
 import { Spinner } from './ui'
 
-it('every screen shows the same loading sign: no spinning wheels and no three dots anywhere', () => {
+it('every screen shows the same loading sign: no other spinning wheels and no three dots anywhere (a song has its own ring)', () => {
   const files = (readdirSync('src', { recursive: true }) as string[]).filter((f) => /\.(tsx|css)$/.test(f) && !/\.test\.tsx$/.test(f))
   expect(files.length).toBeGreaterThan(100)
   expect(files.filter((f) => /animate-spin|animate-bounce|Loader2|LoaderCircle|LoaderPinwheel|thinking-dot|buffer-spin/.test(readFileSync(`src/${f}`, 'utf8')))).toEqual([])

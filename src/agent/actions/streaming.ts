@@ -7,6 +7,8 @@ import { usePlayer } from '@/music/player'
 import { claim } from '@/music/discover'
 import { getSearchKey, search } from '@/streaming/search'
 import { listedAt, setListed } from '@/streaming/listed'
+import { isYouTube } from '@/streaming/source'
+import { libraryReady, playFile, thisVideo } from './streamingFiles'
 import { currentPath, go } from '../nav'
 import { defineAction, fail, ok, type ActionResult } from './types'
 
@@ -32,10 +34,11 @@ async function findVideos(query: string): Promise<ActionResult> {
 const category = z.enum(['movie', 'serial', 'other'])
 const none = z.object({})
 function action<S extends z.ZodType>(name: string, description: string, schema: S, run: (p: z.infer<S>) => Promise<ActionResult>) {
-  return defineAction({ name, group: 'application', risk: 'low', description, schema, async run(p) { return useApp.getState().settings.streamingEnabled ? run(p) : fail(OFF) } })
+  return defineAction({ name, group: 'application', risk: 'low', description, schema, async run(p) { if (!useApp.getState().settings.streamingEnabled) return fail(OFF); await libraryReady().catch(() => undefined); return run(p) } })
 }
 
 async function open(id: string, o: Parameters<typeof player.openVideo>[1] = {}): Promise<ActionResult> {
+  const file = await lib.getVideo(id); if (file && !isYouTube(file)) return playFile(file, o)
   quietMusic()
   const r = await player.openVideo(id, o)
   if (!r) return fail('That video is no longer in your library.')
@@ -55,8 +58,7 @@ async function pickCollection(name: string | undefined, type?: VideoCollection['
 }
 
 async function current(): Promise<Video | undefined> {
-  const v = player.useVideo.getState().video; if (v) return v
-  const [last] = await lib.listHistory(); return last ? lib.getVideo(last.videoId) : undefined
+  return thisVideo()
 }
 
 async function lastWatched(want?: VideoCategory) {
@@ -65,8 +67,8 @@ async function lastWatched(want?: VideoCategory) {
 }
 
 export const STREAMING_ACTIONS = [
-  action('openStreaming', 'Open the Streaming page, optionally on serials, movies, playlists or history.', z.object({ tab: z.enum(['home', 'serials', 'movies', 'playlists', 'history']).optional() }),
-    async (p) => ((await go(`/streaming${p.tab && p.tab !== 'home' ? `?tab=${p.tab}` : ''}`)) ? ok(`Opening ${p.tab && p.tab !== 'home' ? `your ${p.tab}` : 'Streaming'}.`) : fail('I couldn’t open Streaming.'))),
+  action('openStreaming', 'Open the Streaming page, optionally on serials, movies, playlists or history.', z.object({ tab: z.enum(['home', 'serials', 'movies', 'playlists', 'history', 'mylist', 'downloads', 'library']).optional() }),
+    async (p) => ((await go(`/streaming${p.tab && p.tab !== 'home' ? `?tab=${p.tab}` : ''}`)) ? ok(`Opening ${p.tab && p.tab !== 'home' ? p.tab === 'mylist' ? 'My List' : `your ${p.tab}` : 'Streaming'}.`) : fail('I couldn’t open Streaming.'))),
   action('addYouTubeVideo', 'Save a YouTube video or playlist link to the Streaming library.', z.object({ url: z.string(), category: category.optional() }), async (p) => {
     const r = await lib.addFromUrl(p.url, { category: p.category })
     if (!r.ok) return fail(r.error)

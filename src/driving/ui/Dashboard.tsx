@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { createPortal } from 'react-dom'
 import { Link, useNavigate } from 'react-router-dom'
 import { ChevronUp, Clock, Heart, ListMusic, Moon, Pause, Play, Settings2, SkipBack, SkipForward, Sun, Volume2, WifiOff, X, Satellite } from 'lucide-react'
-import { Loader } from '@/components/Loader'
+import { SongRing } from '@/components/Loader'
 import { getTrack, listPlaylists, toggleFavourite } from '@/music/library'
 import { classifyMood, modeLabel } from '@/music/mood'
 import { usePlayer } from '@/music/player'
@@ -119,7 +119,7 @@ export function Media({ open, p: d, wide = false }: { open: () => void; p: Drive
       <div className="wide-line" data-empty={!t || undefined}><span>{t ? clock(p.position) : ''}</span><div role="progressbar" aria-label="Song" aria-valuenow={Math.round(done * 100)}><i style={{ width: `${done * 100}%` }} /></div><span>{t && p.duration > 0 ? clock(p.duration) : ''}</span></div>
       <div className="wide-keys">
         <button className="dash-round" aria-label="Previous song" disabled={!t} onClick={() => void p.prev()}><SkipBack size={21} fill="currentColor" /></button>
-        <button className="dash-round" aria-label={playing ? 'Pause' : 'Play'} disabled={!t} onClick={() => void p.toggle()}>{p.status === 'loading' ? <Loader size={20} /> : playing ? <Pause size={25} fill="currentColor" /> : <Play size={25} fill="currentColor" />}</button>
+        <button className="dash-round" aria-label={playing ? 'Pause' : 'Play'} disabled={!t} onClick={() => void p.toggle()}>{p.status === 'loading' ? <SongRing size={25} /> : playing ? <Pause size={25} fill="currentColor" /> : <Play size={25} fill="currentColor" />}</button>
         <button className="dash-round" aria-label="Next song" disabled={!t} onClick={() => void p.next()}><SkipForward size={21} fill="currentColor" /></button>
       </div>
     </section>
@@ -131,7 +131,7 @@ export function Media({ open, p: d, wide = false }: { open: () => void; p: Drive
           {!d.art ? null : t ? <Artwork track={t} className="h-11 w-11 shrink-0" rounded="rounded-xl" /> : <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[var(--d-card)]"><ListMusic size={19} /></span>}
           <span className="min-w-0 flex-1"><span className="block truncate text-[14px] font-medium">{t?.title ?? 'No music chosen'}</span><span className="block truncate text-[12px] text-[var(--d-dim)]">{t ? t.artist || 'Unknown artist' : 'Pick a mood'}</span></span><ChevronUp size={16} className="shrink-0 text-[var(--d-dim)] max-sm:hidden" /></button>
         {!d.simple && <button className="dash-round" aria-label="Previous song" disabled={!t} onClick={() => void p.prev()}><SkipBack size={20} fill="currentColor" /></button>}
-        <button className="dash-round" aria-label={playing ? 'Pause' : 'Play'} disabled={!t} onClick={() => void p.toggle()}>{p.status === 'loading' ? <Loader size={18} /> : playing ? <Pause size={23} fill="currentColor" /> : <Play size={23} fill="currentColor" />}</button>
+        <button className="dash-round" aria-label={playing ? 'Pause' : 'Play'} disabled={!t} onClick={() => void p.toggle()}>{p.status === 'loading' ? <SongRing size={23} /> : playing ? <Pause size={23} fill="currentColor" /> : <Play size={23} fill="currentColor" />}</button>
         <button className="dash-round" aria-label="Next song" disabled={!t} onClick={() => void p.next()}><SkipForward size={20} fill="currentColor" /></button>
       </div>
       <div className="mx-2 mb-0.5 mt-1 h-[3px] overflow-hidden rounded-full bg-[var(--d-faint)]" role="progressbar" aria-label="Song" aria-valuenow={Math.round(done * 100)}><div className="h-full rounded-full bg-[var(--d-hue)]" style={{ width: `${done * 100}%` }} /></div>
@@ -147,7 +147,7 @@ function MusicSheet({ close, p: d }: { close: () => void; p: DrivePrefs }) {
   return (
     <div className="dash-sheet" role="dialog" aria-label="Music panel">
       <SheetHead title="Music" close={close} />
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Play a mood">{mine && <button disabled={!!busy} onClick={() => void play('mine')} className="flex h-12 items-center gap-2 rounded-full bg-[var(--d-hue)] px-5 text-[15px] font-medium text-white">{busy === 'mine' && <Loader size={15} />}My choice: {mine}</button>}{([['mass', 'Mass'], ['melody', 'Melody'], ['relax', 'Relax'], ['focus', 'Focus']] as const).map(([id, label]) => <button key={id} disabled={!!busy} onClick={() => void play(id)} className="flex h-12 items-center gap-2 rounded-full bg-[var(--d-card)] px-5 text-[15px] font-medium">{busy === id && <Loader size={15} />}{label}</button>)}</div>
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Play a mood">{mine && <button disabled={!!busy} onClick={() => void play('mine')} className="flex h-12 items-center gap-2 rounded-full bg-[var(--d-hue)] px-5 text-[15px] font-medium text-white">{busy === 'mine' && <SongRing size={16} plain />}My choice: {mine}</button>}{([['mass', 'Mass'], ['melody', 'Melody'], ['relax', 'Relax'], ['focus', 'Focus']] as const).map(([id, label]) => <button key={id} disabled={!!busy} onClick={() => void play(id)} className="flex h-12 items-center gap-2 rounded-full bg-[var(--d-card)] px-5 text-[15px] font-medium">{busy === id && <SongRing size={15} />}{label}</button>)}</div>
       {error && <p role="alert" className="mt-2 text-[13.5px] text-[var(--d-warn)]">{error}</p>}
       <div className="mt-4 flex items-center gap-3"><Volume2 size={20} className="shrink-0" /><input type="range" min={0} max={100} value={Math.round(p.volume * 100)} onChange={(e) => p.setVolume(+e.target.value / 100)} aria-label="Volume" className="h-11 flex-1 accent-[var(--d-hue)]" /><button className="dash-round" aria-label={loved ? 'Remove from favourites' : 'Add to favourites'} aria-pressed={loved} disabled={!t} onClick={() => { if (t) void toggleFavourite(t.id, !loved).then((x) => { if (x) { setLoved(!!x.favourite); usePlayer.getState().patchTrack(x) } }) }}><Heart size={21} fill={loved ? 'currentColor' : 'none'} /></button></div>
       <h3 className="mb-1 mt-3 text-[13px] text-[var(--d-dim)]">Queue</h3>

@@ -41,6 +41,16 @@ export async function call<T>(m: Record<string, unknown>, signal?: AbortSignal):
   if (j.fault) throw new BrowserError(j.fault.code, j.fault.message)
   return j
 }
+export interface Probe { status: number; url: string; name: string; type: string; size: number; resumes: boolean; /** From the file's own first bytes; empty: not a video. */ kind: string }
+export const probeFile = (url: string, signal?: AbortSignal) => call<Probe>({ cmd: 'probe', url }, signal)
+/** The bytes of a public video file, from `from` onwards, as an ordinary response. */
+export async function liveFile(url: string, from: number, signal: AbortSignal): Promise<Response> {
+  if (!link || useLive.getState().state !== 'on') throw new BrowserError('lost', LOST)
+  const r = await raw('/file', { url, from }, signal)
+  if (r.status === 409) { const f = (await r.json() as { fault: { code: string; message: string } }).fault; throw new BrowserError(f.code, f.message) }
+  if (r.status === 401) throw new BrowserError('lost', LOST)
+  return r
+}
 /** The way to the program for AI requests only. While developing, the development server gives one without switching the live browser on. */
 let aiLink: { port: number; token: string } | null = null
 /** Sends a request to the person's own AI provider from this computer instead of from the page. Null when the program is not there. */
@@ -83,7 +93,7 @@ export function connect(): Promise<boolean> {
       if (h.app !== 'hobbay-browser') throw new Error('other')
       if (!h.paired) { keep(null); set({ state: 'off', error: 'The live browser no longer knows this copy of Hobbay. Turn it on again.' }); return false }
     } catch { set({ state: was === 'lost' ? 'lost' : 'off' }); return false }
-    link = v; await b.loadBrowser().catch(() => undefined); b.rest(); setProvider(liveProvider); set({ state: 'on', error: null }); void listen()
+    link = v; await b.loadBrowser().catch(() => undefined); b.rest(); setProvider(liveProvider); set({ state: 'on', error: null }); void listen(); if (typeof window !== 'undefined') window.dispatchEvent(new Event('hobbay-live'))
     if (typeof location !== 'undefined' && location.hash.startsWith('#/browser')) b.wake()
     void call<{ name: string; tabs: { id: string }[] }>({ cmd: 'status' }).then((s) => { set({ name: s.name }); const mine = new Set(b.useBrowser.getState().tabs.map((t) => t.id)); for (const t of s.tabs) if (!mine.has(t.id)) void call({ cmd: 'close', tab: t.id }).catch(() => undefined) }).catch(() => undefined)
     return true

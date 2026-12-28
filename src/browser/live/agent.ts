@@ -229,7 +229,7 @@ const pageWords = (p: Look) => squash([p.title, ...p.blocks.map((x) => x.text), 
 const MONEY = /(?:₹|Rs\.?|INR|\$|€|£)\s?(\d[\d,]*(?:\.\d+)?)/gi
 export const MAX = 40
 /** Waits for the live browser to come back. The pages are still open in it unless it was closed. */
-async function back(d: AgentDeps) { recovering(d, 'Reconnect to the live browser'); for (let i = 0; i < 12; i++) { stop(d.signal); if (isLive() || await connect()) { b.wake(); return true } await wait(1000, d.signal) } return false }
+export async function back(d: AgentDeps) { recovering(d, 'Reconnect to the live browser'); for (let i = 0; i < 12; i++) { stop(d.signal); if (isLive() || await connect()) { b.wake(); return true } await wait(1000, d.signal) } return false }
 
 export async function runLive(goal: string, d: AgentDeps, from?: TaskRow | null, about = ''): Promise<Report> {
   const task = begin(goal, from), history = task.steps.slice(-12).map((x) => `(earlier) ${x.label}: ${x.ok ? 'ok' : 'failed'}`), seen = new Set<string>([...task.items.map((x) => x.url), ...task.pages.map((x) => x.url)]), words: string[] = [], done = task.steps.filter((x) => x.ok).map((x) => x.label)

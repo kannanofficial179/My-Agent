@@ -1,10 +1,12 @@
 import { useEffect } from 'react'
+import { useLocation } from 'react-router-dom'
 import { Mic, MicOff, X } from 'lucide-react'
 import { cx } from '@/components/ui'
 import { ErrorState, Section, Select, Status, Toggle } from '@/settings/kit'
 import { sttSupported } from '@/agent/voice'
 import { micLevel, setPrefs, startBobo, stopBobo, useBobo, type Phase } from './bobo'
 import { useActivity } from '@/agent/activity'
+import { SongRing } from '@/components/Loader'
 import { BoboOrb, orbStateFor, type OrbState } from '@/agent/ui/BoboOrb'
 
 const LABEL: Record<Phase, string> = { off: 'Off', loading: 'Getting Bobo ready…', waiting: 'Say “Bobo”', listening: 'Listening…', working: 'On it…', speaking: 'Replying — say “Bobo” to interrupt', hidden: 'Paused', error: 'Bobo stopped' }
@@ -13,10 +15,11 @@ const orbFor = (phase: Phase, status: string | null): OrbState => (phase === 'li
 
 /** While only waiting for the wake word this is a tiny dot; the panel appears once Bobo is spoken to (or something is wrong). */
 export function BoboIndicator() {
-  const { phase, heard, reply, error, prefs } = useBobo()
+  const { phase, heard, reply, error, prefs } = useBobo(), { pathname } = useLocation()
   const status = useActivity((s) => s.text)
   useEffect(() => { if (useBobo.getState().prefs.enabled) void startBobo() }, [])
   if (!prefs.enabled || phase === 'off' || phase === 'hidden') return null
+  const driving = pathname === '/drive'                                        // on the road: a plain sign, nothing playful to look at
   const active = phase === 'listening' || phase === 'working' || phase === 'speaking'
   if (!active && !error) return (
     <div role="status" aria-label="Bobo voice" className="pointer-events-none fixed left-1/2 top-[max(4px,env(safe-area-inset-top))] z-[70] -translate-x-1/2">
@@ -28,7 +31,7 @@ export function BoboIndicator() {
     <div role="status" aria-label="Bobo voice" className="glass bobo-in fixed bottom-[calc(88px+env(safe-area-inset-bottom))] inset-x-0 z-[70] mx-auto w-[min(360px,calc(100vw-24px))] rounded-[28px] p-4 text-center">
       <button onClick={() => (error ? setPrefs({ enabled: false }) : (stopBobo(), void startBobo()))} aria-label={error ? 'Turn Bobo off' : 'Cancel'} className="absolute right-3 top-3 rounded-full p-1.5 text-muted hover:bg-surface-2 hover:text-ink"><X size={16} /></button>
       <div className="flex flex-col items-center gap-2">
-        {error ? <span className="flex items-center gap-3"><BoboOrb state="error" size={44} /><MicOff size={20} className="text-muted" /></span> : <BoboOrb state={orbFor(phase, status)} size={56} level={micLevel} />}
+        {driving && !error ? phase === 'working' ? <SongRing size={40} /> : <Mic size={36} className="text-accent" /> : error ? <span className="flex items-center gap-3">{!driving && <BoboOrb state="error" size={44} />}<MicOff size={20} className="text-muted" /></span> : <BoboOrb state={orbFor(phase, status)} size={56} level={micLevel} />}
         <p className="text-[13px] font-semibold tracking-wide text-accent">{phase === 'working' && status ? status : LABEL[phase]}</p>
         {error && <p className="text-[12.5px] text-muted">{error}</p>}
         {active && heard && <p className="text-[15px] font-medium">“{heard}”</p>}

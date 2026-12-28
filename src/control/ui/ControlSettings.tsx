@@ -10,7 +10,7 @@ import { useControl } from '../store'
 import { EffectsSettings } from '@/transform/EffectsSettings'
 import type { ModuleId } from '../allowlist'
 
-const SWATCHES: [string, string][] = [['Blue', ''], ['Cyan', '#06b6d4'], ['Violet', '#8b5cf6'], ['Pink', '#ec4899'], ['Coral', '#f97316'], ['Gold', '#eab308'], ['Green', '#22c55e'], ['White', '#e5e7eb']]
+const SWATCHES: [string, string][] = [['Same as the app', ''], ['Blue', '#3b9cff'], ['Cyan', '#06b6d4'], ['Violet', '#8b5cf6'], ['Pink', '#ec4899'], ['Coral', '#f97316'], ['Gold', '#eab308'], ['Green', '#22c55e'], ['White', '#e5e7eb']]
 const SESSION: Record<string, string> = { off: 'Off', ready: 'Ready', running: 'Running', paused: 'Paused' }
 const OUTCOME: Record<string, string> = { completed: 'Completed', failed: 'Failed', stopped: 'Stopped', interrupted: 'Interrupted', rejected: 'Refused', running: 'Running' }
 
@@ -48,18 +48,18 @@ export function ControlSettings() {
       </Section>
 
       <Section title="Appearance" description="The glowing frame and pointer shown while Bobo works. Pick any colour — green and red are still used for done and failed.">
-        <Row label="Frame colour" desc={prefs.color ? prefs.color.toUpperCase() : 'Default blue'}>
+        <Row label="Frame colour" desc={prefs.color ? prefs.color.toUpperCase() : 'Same as the app’s accent colour'}>
           <span className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Frame colour">
             {SWATCHES.map(([name, hex]) => (
               <button key={name} role="radio" aria-checked={prefs.color === hex} aria-label={name} title={name} onClick={() => void s.setPrefs({ color: hex })}
-                className={'h-8 w-8 rounded-full ring-offset-2 ring-offset-bg transition ' + (prefs.color === hex ? 'ring-2 ring-ink' : 'ring-1 ring-line hover:scale-105')} style={{ background: hex || '#3b9cff' }} />
+                className={'h-8 w-8 rounded-full ring-offset-2 ring-offset-bg transition ' + (prefs.color === hex ? 'ring-2 ring-ink' : 'ring-1 ring-line hover:scale-105')} style={{ background: hex || 'var(--app-energy)' }} />
             ))}
             <label className="relative grid h-8 w-8 cursor-pointer place-items-center overflow-hidden rounded-full ring-1 ring-line" title="Choose your own colour" style={{ background: 'conic-gradient(#f43f5e, #eab308, #22c55e, #06b6d4, #6366f1, #f43f5e)' }}>
               <input type="color" aria-label="Custom colour" value={/^#[0-9a-f]{6}$/i.test(prefs.color) ? prefs.color : '#3b9cff'} onChange={(e) => void s.setPrefs({ color: e.target.value })} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
             </label>
           </span>
         </Row>
-        <div className="py-3"><div className="relative h-16 overflow-hidden rounded-2xl bg-surface-2" aria-hidden><div className="absolute inset-1 rounded-[14px]" style={{ boxShadow: 'inset 0 0 0 2px ' + (prefs.color || '#3b9cff') + ', inset 0 0 18px 2px color-mix(in srgb, ' + (prefs.color || '#3b9cff') + ' 45%, transparent)' }} /><span className="absolute inset-0 grid place-items-center text-[12px] text-muted">Preview</span></div></div>
+        <div className="py-3"><div className="relative h-16 overflow-hidden rounded-2xl bg-surface-2" aria-hidden><div className="absolute inset-1 rounded-[14px]" style={{ boxShadow: 'inset 0 0 0 2px ' + 'var(--energy)' + ', inset 0 0 18px 2px color-mix(in srgb, ' + 'var(--energy)' + ' 45%, transparent)' }} /><span className="absolute inset-0 grid place-items-center text-[12px] text-muted">Preview</span></div></div>
       </Section>
 
       <EffectsSettings />

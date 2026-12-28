@@ -14,6 +14,7 @@ export interface Usage {
 const GROUPS: [string, string[]][] = [
   ['Music files you added', ['musicFiles']],
   ['Music library & playlists', ['tracks', 'playlists', 'playHistory']],
+  ['Videos kept for offline', ['offlineVideos', 'offlineParts']],
   ['Videos & watch history', ['videos', 'videoCollections', 'watchHistory']],
   ['Chess & games', ['games', 'analyses', 'puzzleProgress', 'puzzleAttempts', 'training', 'achievements', 'openingProgress', 'lessonProgress', 'coach', 'daily', 'gameSaves', 'gameRuns', 'gameStats', 'dailyChallenges']],
   ['Notes, tasks & calendar', ['notes', 'tasks', 'reminders', 'alarms', 'focusSessions', 'events', 'budgets', 'budgetMembers', 'budgetPayments', 'budgetExpenses', 'budgetCategories', 'budgetItems', 'budgetAllocations', 'budgetSettlements', 'budgetReceipts']],

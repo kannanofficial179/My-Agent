@@ -128,8 +128,10 @@ export default defineConfig({
         importScripts: ['sw-extra.js'],
         // The speech engine and its model are large and only needed if Bobo is switched on: cache them on first use, not on install.
         // version.json must always come from the website, so it is never saved on the device.
-        globIgnores: ['**/vosk-*.js', 'version.json', 'ocr/**'],
+        globIgnores: ['**/vosk-*.js', '**/mediabunny-ac3*.js', 'version.json', 'ocr/**'],
         runtimeCaching: [{ urlPattern: /\/(voice\/model-[\w-]+\.tar\.gz|assets\/vosk-[\w-]+\.js)$/, handler: 'CacheFirst', options: { cacheName: 'bobo-voice' } },
+          // decodes Dolby sound in videos; most people never need it
+          { urlPattern: /\/assets\/mediabunny-ac3[\w.-]*\.js$/, handler: 'CacheFirst', options: { cacheName: 'hobbay-sound' } },
           { urlPattern: /\/ocr\/[\w.-]+$/, handler: 'CacheFirst', options: { cacheName: 'hobbay-ocr' } },
           // a vehicle's picture is kept on the device once it has been shown; the short life lets improved pictures arrive
           { urlPattern: /\/vehicles\/[\w-]+\.webp$/, handler: 'StaleWhileRevalidate', options: { cacheName: 'hobbay-vehicles', cacheableResponse: { statuses: [200] } } },

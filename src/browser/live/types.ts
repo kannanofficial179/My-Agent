@@ -11,4 +11,4 @@ export interface Look {
   elements: El[]; blocks: { h?: number; text: string; id?: string; /** Its number in a numbered list. */ n?: number }[]; links: { text: string; url: string; ref: number; head?: boolean }[]
   forms: LiveForm[]; tables: { caption: string; rows: string[][] }[]; images: { /** The block it stands after. */ after?: number; url: string; alt: string; w: number; h: number }[]; contacts: string[]; scroll: { y: number; height: number; view: number }
 }
-export interface Act { page: Look; effect: 'navigated' | 'changed' | 'new-tab' | 'download' | 'dialog' | 'none'; added: string[]; events: { kind: string; id?: string; name?: string; text?: string; type?: string }[]; value?: string; ok?: boolean; moved?: boolean }
+export interface Act { page: Look; effect: 'navigated' | 'changed' | 'new-tab' | 'download' | 'dialog' | 'none'; added: string[]; events: { kind: string; id?: string; name?: string; text?: string; type?: string; url?: string }[]; value?: string; ok?: boolean; moved?: boolean }

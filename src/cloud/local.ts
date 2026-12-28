@@ -57,6 +57,8 @@ export async function localUrl(path: string): Promise<string> {
   const had = open.get(id); if (had) return had
   const url = URL.createObjectURL(get(id)!.file); open.set(id, url); return url
 }
+/** The file itself, for work that reads it directly. Undefined for a cloud file. */
+export const fileOf = (id: string): File | undefined => get(id)?.file
 /** Lets go of the opened file once its viewer is closed. */
 export function release(id: string) { const u = open.get(id); if (u) { URL.revokeObjectURL(u); open.delete(id) } }
 export function removeLocal(ids: string[]) {
