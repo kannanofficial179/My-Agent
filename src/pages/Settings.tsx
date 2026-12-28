@@ -32,6 +32,7 @@ import { NotificationsPage } from '@/settings/NotificationsPage'
 import { PlayPage } from '@/settings/PlayPage'
 import { DataPage } from '@/settings/DataPage'
 import { DrivingSettings } from '@/driving/ui/DrivingSettings'
+import { NutritionSettings } from '@/nutrition/ui/NutritionSettings'
 import { SettingsHome } from '@/settings/SettingsHome'
 import { SaveIndicator } from '@/settings/kit'
 import { ShareSettings } from '@/share/ui/ShareSettings'
@@ -51,6 +52,7 @@ const PAGES: Record<SectionId, () => ReactNode> = {
   modules: () => <StreamingSettings />,
   share: () => <ShareSettings />,
   driving: () => <DrivingSettings />,
+  nutrition: () => <NutritionSettings />,
   images: () => <ImageApiPanel />,
   plugins: () => <PluginCenter />,
   games: () => <GameSettings />,

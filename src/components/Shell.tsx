@@ -11,13 +11,15 @@ import { lazy, Suspense, useEffect, useState, type CSSProperties, type ReactNode
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { updater } from '@/update/updater'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Gauge, Cloud,
+import { Gauge, Salad, Cloud,
   LayoutDashboard, StickyNote, Swords, Users, Puzzle, Library, GraduationCap, Bot, History, ListTodo, Timer, Activity, Dices,
   Globe, Settings as Cog, Music as MusicIcon, WifiOff, X, Crown, Flame, Zap,
   Share2,
 } from 'lucide-react'
 import { Notifications } from '@/components/Notifications'
 import { DriveNudge, RoadSafeVideo } from '@/driving/ui/Nudge'
+import { useNutritionPrefs } from '@/nutrition/prefs'
+import { NutritionBackground } from '@/nutrition/ui/Background'
 import { useDrive, useDrivePrefs } from '@/driving/store'
 import { useApp } from '@/store/app'
 import { levelFromXp, skillTitle } from '@/lib/progress'
@@ -107,7 +109,7 @@ function Logo({ compact }: { compact?: boolean }) {
 }
 
 function Sidebar() {
-  const tab = useTabNav(), drive = useDrivePrefs().enabled
+  const tab = useTabNav(), drive = useDrivePrefs().enabled, food = useNutritionPrefs().enabled
   const link = (to: string, label: string, Icon: typeof Cog, small = false) => (
     <NavLink key={to} to={to} {...tab(to)} end={to === '/'} className={({ isActive }) => cx('flex items-center gap-3 rounded-xl px-3 transition-colors duration-200', small ? 'py-1.5 text-[13px]' : 'py-2 text-[14px]', isActive ? 'nav-active bg-surface-2 font-medium text-ink' : 'text-muted hover:bg-surface-2/70 hover:text-ink')}>
       <Icon size={small ? 16 : 18} strokeWidth={1.75} />{label}
@@ -118,7 +120,7 @@ function Sidebar() {
       {PRIMARY.map((n) => link(n.to, n.label, n.icon))}
       <div className="mb-1 mt-4 px-3 text-[11px] font-medium text-muted/80">Chess</div>
       {CHESS.map((n) => link(n.to, n.label, n.icon, true))}
-      <div className="mt-3">{drive && link('/drive', 'Driving Mode', Gauge)}{link('/cloud', 'Cloud', Cloud)}{link('/browser', 'Browser', Globe)}{link('/workflows', 'Automations', Zap)}{link('/notes', 'Notes', StickyNote)}{link('/share', 'Share', Share2)}{link('/settings', 'Settings', Cog)}</div>
+      <div className="mt-3">{food && link('/nutrition', 'Nutrition', Salad)}{drive && link('/drive', 'Driving Mode', Gauge)}{link('/cloud', 'Cloud', Cloud)}{link('/browser', 'Browser', Globe)}{link('/workflows', 'Automations', Zap)}{link('/notes', 'Notes', StickyNote)}{link('/share', 'Share', Share2)}{link('/settings', 'Settings', Cog)}</div>
     </nav>
   )
 }
@@ -254,6 +256,7 @@ export function Shell({ children }: { children: ReactNode }) {
       </nav>
       <Toasts />
       <DriveNudge />
+      <NutritionBackground />
       <MusicDock />
       <Assistant />
       <BoboIndicator />

@@ -1,7 +1,7 @@
 import { ChevronLeft } from 'lucide-react'
 
 export type LegalKind = 'privacy' | 'terms'
-const UPDATED = '17 December 2026'
+const UPDATED = '28 December 2026'
 
 const H = ({ children }: { children: string }) => <h2 className="mt-6 text-[15px] font-semibold text-ink">{children}</h2>
 const P = ({ children }: { children: React.ReactNode }) => <p className="mt-2">{children}</p>
@@ -12,10 +12,11 @@ function Privacy() {
     <H>What stays on your device</H>
     <P>Your tasks, notes, routines, games, music library, settings and assistant memory are stored in this browser’s storage on your device. Keys you add for plugins are stored encrypted on your device and are left out of backups and cloud sync.</P>
     <P>Driving Mode uses your device’s location, only after you allow it, to work out speed, distance and direction. Positions are used on your device while you drive and are not saved or sent. Only the length of the current journey is kept on this device. If you leave its suggestion switched on, Hobbay also looks at your movement while it is open, to offer Driving Mode.</P>
+    <P>Nutrition & Wellness keeps your food and water diary, measurements, goals and any health answers on this device. A copy goes to your account only if you switch that on, and switching it off deletes the copy. Meal photos stay on this device and are kept only if you ask for it.</P>
     <H>What is sent to our cloud</H>
     <P>If you sign in with Google, Hobbay uses Google’s cloud services to sign you in and to keep a private copy of your data so it follows you between your devices. Only your own account can read or change that copy. Photos, videos and files you upload to Hobbay Cloud are kept in the same place, in a folder only your account can open. They stay until you delete them there: signing out, removing the app or disconnecting Google does not delete them. Pairing codes for Hobbay Share hold only short-lived connection details, never your files.</P>
     <H>What is sent to other services, and when</H>
-    <P>Only when you use a feature, your request goes straight to the service that answers it: web or encyclopedia search (for example Wikipedia, Wikidata, DuckDuckGo or Brave Search), weather and currency lookups, movie posters (TMDB), YouTube for playing and embedding videos and music, and any plugin you connect yourself. Each of those services has its own privacy policy. Hobbay’s small server functions pass your request on and do not store it.</P>
+    <P>Only when you use a feature, your request goes straight to the service that answers it: web or encyclopedia search (for example Wikipedia, Wikidata, DuckDuckGo or Brave Search), weather and currency lookups, movie posters (TMDB), YouTube for playing and embedding videos and music, and any plugin you connect yourself. When you scan a packet, its barcode number goes to Open Food Facts. If you agree to food recognition, the meal pictures you choose go to the AI service you connected; your diary and health answers do not. Each of those services has its own privacy policy. Hobbay’s small server functions pass your request on and do not store it.</P>
     <H>What Hobbay does not do</H>
     <P>Hobbay includes no advertising, no analytics and no tracking code, and it does not sell your data. It does not fingerprint your device.</P>
     <H>Automated access</H>

@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { dumpAll, restoreAll } from './db'
 import { listGames } from './db'
+import { ownerNow } from '@/files/storage'
 
 export const BACKUP_APP = 'grandmaster-ai'
 export const BACKUP_VERSION = 1
@@ -70,6 +71,7 @@ const backupSchema = z.object({
     budgetAllocations: rows.default([]),
     budgetSettlements: rows.default([]),
     budgetReceipts: rows.default([]),
+    nutrition: rows.optional(),
   }),
 })
 
@@ -86,7 +88,7 @@ export interface BackupSummary {
 }
 
 export async function createBackup(): Promise<string> {
-  const data = await dumpAll()
+  const data = await dumpAll({ uid: ownerNow() })
   return JSON.stringify({ app: BACKUP_APP, version: BACKUP_VERSION, exportedAt: Date.now(), data }, null, 1)
 }
 
@@ -111,13 +113,13 @@ export function parseBackup(text: string): ParseResult {
     if (!r.success) return { ok: false, error: `The profile in this backup is damaged (${r.error.issues[0].path.join('.')}).` }
   }
   const counts: Record<string, number> = {}
-  for (const [k, v] of Object.entries(d)) counts[k] = (v as unknown[]).length
+  for (const [k, v] of Object.entries(d)) if (v) counts[k] = (v as unknown[]).length
   return { ok: true, summary: { exportedAt: parsed.data.exportedAt, counts }, data: d as Record<string, unknown[]> }
 }
 
 /** Restore a previously validated backup. `replace` wipes current data first (callers must confirm). */
 export async function applyBackup(data: Record<string, unknown[]>, mode: 'replace' | 'merge') {
-  await restoreAll(data, mode)
+  await restoreAll(data, mode, ownerNow() ?? 'device')
 }
 
 export function downloadText(filename: string, text: string, mime = 'application/json') {

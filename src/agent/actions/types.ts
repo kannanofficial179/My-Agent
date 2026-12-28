@@ -24,6 +24,8 @@ export interface ActionDef<S extends z.ZodType = z.ZodType> {
   run: (params: z.infer<S>) => Promise<ActionResult>
   /** Optional independent check that the action really did what it claims. */
   verify?: (params: z.infer<S>, result: ActionResult) => boolean | Promise<boolean>
+  /** About health or what someone ate: the activity log keeps only that it ran, never the details. */
+  private?: boolean
   /** Text shown when confirmation is required (high-risk actions). */
   confirmText?: (params: z.infer<S>) => string
 }

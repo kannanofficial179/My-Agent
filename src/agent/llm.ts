@@ -53,6 +53,10 @@ export function asMessages(system: string, history: NonNullable<ChatOptions['his
   return [{ role: 'system', content: system }, ...out]
 }
 
+type Sent = ReturnType<typeof asMessages>[number]
+/** The usual shape for pictures in an OpenAI-compatible request: the last message becomes a list of parts. */
+const withImages = (m: Sent[], images?: string[]) => (images?.length ? m.map((x, i) => (i === m.length - 1 ? { ...x, content: [{ type: 'text', text: x.content }, ...images.map((url) => ({ type: 'image_url', image_url: { url } }))] } : x)) : m)
+
 export function systemPrompt(now: Date, page: string, /** Only tools that fit this request, for a model with little room. */ fit?: string): string {
   return [
     'You are the assistant inside a personal productivity and chess app. Be friendly, accurate and concise. Never invent facts; say when you are unsure.',
@@ -70,6 +74,7 @@ export type ProviderErrorKind =
 export interface ChatFailure { error: string; kind: ProviderErrorKind; /** No reply ever arrived. */ unreachable?: boolean }
 export interface ChatOptions { signal?: AbortSignal; timeoutMs?: number; /** Extra tries, for passing faults only. */ retries?: number; backoffMs?: number; /** Longer limits for the browser agent, which sends a page at a time. */ maxInput?: number; maxTokens?: number
   /** Earlier messages of the conversation, oldest first. */ history?: { role: 'user' | 'assistant'; content: string }[]
+  /** Pictures to go with the message, as data URLs. Only ever passed after the person agreed to send them. */ images?: string[]
   /** Called with the whole text so far as the provider really sends it. Servers that don't stream answer in one piece and never call it. */ onText?: (soFar: string) => void }
 export interface Tokens { input?: number; output?: number; total?: number }
 export interface ChatAnswer { text: string; model: string; usage?: Tokens }
@@ -149,7 +154,7 @@ export async function chat(system: string, user: string, f: typeof fetch, o: Cha
         method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer', signal: ctl.signal,
         headers: { 'Content-Type': 'application/json', ...(key ? { Authorization: `Bearer ${key}` } : {}) },
         // OpenAI's newer models reject `max_tokens` and a custom temperature; other compatible servers expect the older fields.
-        body: JSON.stringify({ model, ...(o.onText ? { stream: true, stream_options: { include_usage: true } } : {}), ...(openai ? { max_completion_tokens: Math.max(2000, o.maxTokens ?? 0) } : { temperature: 0.3, max_tokens: o.maxTokens ?? 700 }), messages: fold(asMessages(system, o.history ?? [], user.slice(0, o.maxInput ?? 1500))) }),
+        body: JSON.stringify({ model, ...(o.onText ? { stream: true, stream_options: { include_usage: true } } : {}), ...(openai ? { max_completion_tokens: Math.max(2000, o.maxTokens ?? 0) } : { temperature: 0.3, max_tokens: o.maxTokens ?? 700 }), messages: withImages(fold(asMessages(system, o.history ?? [], user.slice(0, o.maxInput ?? 1500))), o.images) }),
       })
       type Usage = { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number }
       const tokens = (u?: Usage | null): Tokens | undefined => (u ? { input: u.prompt_tokens, output: u.completion_tokens, total: u.total_tokens } : undefined)

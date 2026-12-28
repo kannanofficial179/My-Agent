@@ -18,7 +18,7 @@ import type { ShareRecord } from '@/share/history'
 import type { Budget, BudgetMember, BudgetPayment, BudgetExpense, BudgetCategory, ExpenseItem, ExpenseAllocation, BudgetSettlement, BudgetReceipt } from '@/budgets/types'
 
 export const DB_NAME = 'grandmaster-ai'
-export const DB_VERSION = 19
+export const DB_VERSION = 20
 
 interface Schema extends DBSchema {
   profile: { key: string; value: Profile }
@@ -87,6 +87,10 @@ interface Schema extends DBSchema {
   shareHistory: { key: string; value: ShareRecord; indexes: { byAt: number } }
   /** Files in Bobo's conversations and what was read from them. This device only, like the files themselves. */
   chatFiles: { key: string; value: import('@/files/types').ChatFile; indexes: { byConv: string; byHash: string } }
+  /** Food diary, body notes, plans and health profile. Never in the general cloud copy. */
+  nutrition: { key: string; value: import('@/nutrition/types').NutritionRow; indexes: { byOwner: string } }
+  /** Meal photos, only when the person chose to keep them. Device-only: not in backups and not mirrored to the cloud. */
+  nutritionPhotos: { key: string; value: import('@/nutrition/types').MealPhoto }
   chatBlobs: { key: string; value: { hash: string; blob: Blob } }
   /** Videos kept for watching offline, and their bytes in pieces. This device only: not in backups or the cloud copy. */
   offlineVideos: { key: string; value: import('./types').OfflineVideo }
@@ -104,7 +108,7 @@ export type StoreName =
   | 'conversations' | 'messages' | 'agentActions' | 'agentContext' | 'workflows' | 'workflowRuns' | 'memories'
   | 'tracks' | 'playlists' | 'playHistory'
   | 'videos' | 'videoCollections' | 'watchHistory' | 'activity'
-  | 'personalRules' | 'ruleHistory' | 'dailyRoutines' | 'routineCompletions' | 'personProfiles' | 'personNotes' | 'customAssistants' | 'researchHistory' | 'learningCollections' | 'learningHistory' | 'lifePlans' | 'brainSessions' | 'budgets' | 'budgetMembers' | 'budgetPayments' | 'budgetExpenses' | 'budgetCategories' | 'budgetItems' | 'budgetAllocations' | 'budgetSettlements' | 'budgetReceipts' | 'behaviour' | 'browser'
+  | 'personalRules' | 'ruleHistory' | 'dailyRoutines' | 'routineCompletions' | 'personProfiles' | 'personNotes' | 'customAssistants' | 'researchHistory' | 'learningCollections' | 'learningHistory' | 'lifePlans' | 'brainSessions' | 'budgets' | 'budgetMembers' | 'budgetPayments' | 'budgetExpenses' | 'budgetCategories' | 'budgetItems' | 'budgetAllocations' | 'budgetSettlements' | 'budgetReceipts' | 'behaviour' | 'browser' | 'nutrition'
 /** Every persistent store, in a stable order. Used by backup/restore. */
 export const STORES: StoreName[] = [
   'profile', 'settings', 'games', 'analyses', 'puzzleProgress', 'puzzleAttempts',
@@ -114,10 +118,10 @@ export const STORES: StoreName[] = [
   'conversations', 'messages', 'agentActions', 'agentContext', 'workflows', 'workflowRuns', 'memories',
   'tracks', 'playlists', 'playHistory',
   'videos', 'videoCollections', 'watchHistory', 'activity',
-  'personalRules', 'ruleHistory', 'dailyRoutines', 'routineCompletions', 'personProfiles', 'personNotes', 'customAssistants', 'researchHistory', 'learningCollections', 'learningHistory', 'lifePlans', 'brainSessions', 'budgets', 'budgetMembers', 'budgetPayments', 'budgetExpenses', 'budgetCategories', 'budgetItems', 'budgetAllocations', 'budgetSettlements', 'budgetReceipts', 'behaviour', 'browser',
+  'personalRules', 'ruleHistory', 'dailyRoutines', 'routineCompletions', 'personProfiles', 'personNotes', 'customAssistants', 'researchHistory', 'learningCollections', 'learningHistory', 'lifePlans', 'brainSessions', 'budgets', 'budgetMembers', 'budgetPayments', 'budgetExpenses', 'budgetCategories', 'budgetItems', 'budgetAllocations', 'budgetSettlements', 'budgetReceipts', 'behaviour', 'browser', 'nutrition',
 ]
 /** Personal rules, notes about other people and assistant instructions: kept out of the cloud copy. They are in a backup file you export yourself. */
-export const PRIVATE_STORES = new Set<StoreName>(['personalRules', 'ruleHistory', 'personProfiles', 'personNotes', 'customAssistants', 'researchHistory', 'learningCollections', 'learningHistory', 'lifePlans', 'brainSessions', 'behaviour', 'browser'])
+export const PRIVATE_STORES = new Set<StoreName>(['personalRules', 'ruleHistory', 'personProfiles', 'personNotes', 'customAssistants', 'researchHistory', 'learningCollections', 'learningHistory', 'lifePlans', 'brainSessions', 'behaviour', 'browser', 'nutrition'])
 /** Stores whose rows carry no in-row key (key-value style). */
 const KV_STORES = new Set<StoreName>(['settings'])
 
@@ -206,6 +210,10 @@ export function getDb(): Promise<IDBPDatabase<Schema>> {
         db.createObjectStore('budgetCategories', { keyPath: 'id' }).createIndex('byBudget', 'budgetId')
         db.createObjectStore('budgetSettlements', { keyPath: 'id' }).createIndex('byBudget', 'budgetId')
         for (const n of ['budgetItems', 'budgetAllocations', 'budgetReceipts'] as const) { const st = db.createObjectStore(n, { keyPath: 'id' }); st.createIndex('byBudget', 'budgetId'); st.createIndex('byExpense', 'expenseId') }
+      }
+      if (oldVersion < 20) {
+        db.createObjectStore('nutrition', { keyPath: 'id' }).createIndex('byOwner', 'owner')
+        db.createObjectStore('nutritionPhotos', { keyPath: 'id' })
       }
       if (oldVersion < 19) {
         db.createObjectStore('offlineVideos', { keyPath: 'id' })
@@ -343,7 +351,8 @@ export async function dumpAll(opts: { cloud?: boolean; /** Signed-in account: ch
     if (KV_STORES.has(s)) {
       const keys = await db.getAllKeys(s)
       out[s] = await Promise.all(keys.map(async (k) => ({ key: k, value: await db.get(s, k) })))
-    } else out[s] = await db.getAll(s)
+    } else if (s === 'nutrition') out[s] = await db.getAllFromIndex(s, 'byOwner', opts.uid ?? 'device') // a shared device: only this person's own health records
+    else out[s] = await db.getAll(s)
   }
   if (opts.cloud) {
     const theirs = new Set((out.conversations as Conversation[]).filter((c) => c.owner && c.owner !== opts.uid).map((c) => c.id))
@@ -355,11 +364,18 @@ export async function dumpAll(opts: { cloud?: boolean; /** Signed-in account: ch
   return out
 }
 
-export async function restoreAll(data: Record<string, unknown[]>, mode: 'replace' | 'merge') {
+export async function restoreAll(data: Record<string, unknown[]>, mode: 'replace' | 'merge', owner?: string) {
   const db = await getDb()
   const tx = db.transaction(STORES, 'readwrite')
   for (const s of STORES) {
     const store = tx.objectStore(s) as unknown as { clear(): Promise<void>; put(v: unknown, k?: unknown): Promise<unknown> }
+    if (s === 'nutrition') {
+      // An older backup says nothing about it, so it is left alone; another person's records on this device always are.
+      if (!data[s] || !owner) continue
+      const rows = tx.objectStore('nutrition'); if (mode === 'replace') for (const k of await rows.index('byOwner').getAllKeys(owner)) await rows.delete(k)
+      for (const row of data[s]) await store.put({ ...(row as object), owner })
+      continue
+    }
     if (mode === 'replace') await store.clear()
     for (const row of data[s] ?? []) {
       if (KV_STORES.has(s)) {
@@ -376,5 +392,5 @@ export async function wipeAll() {
   const tx = db.transaction(STORES, 'readwrite')
   for (const s of STORES) await tx.objectStore(s).clear()
   await tx.done
-  await db.clear('musicFiles'); await db.clear('backgroundImages'); await db.clear('shareHistory'); await db.clear('sharedFiles'); await db.clear('chatFiles'); await db.clear('chatBlobs')
+  await db.clear('musicFiles'); await db.clear('backgroundImages'); await db.clear('shareHistory'); await db.clear('sharedFiles'); await db.clear('chatFiles'); await db.clear('chatBlobs'); await db.clear('nutritionPhotos')
 }

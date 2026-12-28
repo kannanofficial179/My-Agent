@@ -17,7 +17,7 @@
         },
         {
           "key": "Permissions-Policy",
-          "value": "camera=(), geolocation=(self), payment=(), usb=(), microphone=(self)"
+          "value": "camera=(self), geolocation=(self), payment=(), usb=(), microphone=(self)"
         },
         {
           "key": "Cross-Origin-Opener-Policy",

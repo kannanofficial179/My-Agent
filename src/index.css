@@ -429,3 +429,12 @@ input:disabled + .set-switch { opacity: .5; }
 .cloud-skeleton { background: linear-gradient(100deg, var(--surface-2) 35%, var(--surface-3) 50%, var(--surface-2) 65%) 0 0 / 220% 100%; animation: cloud-sheen 1.5s linear infinite; }
 @keyframes cloud-sheen { from { background-position: 120% 0 } to { background-position: -100% 0 } }
 .cloud-tile { content-visibility: auto; contain-intrinsic-size: auto 180px; }
+
+/* Nutrition: the tab bar steps aside while typing. It comes back a moment after, or it would slide under the finger and take the tap meant for the page. */
+html:has(.nutrition) .float-chrome { transition: visibility 0s linear .35s; }
+/* Nutrition: quick water amounts press in like a key */
+.quick-water { transition: background-color .18s ease, color .18s ease; }
+.quick-water svg { transition: transform .22s cubic-bezier(.22, 1, .36, 1); transform-origin: 50% 100%; }
+.quick-water:active { background: color-mix(in srgb, #4c94d6 16%, transparent); }
+.quick-water:active svg { transform: scale(.9); }
+@media (hover: hover) { .quick-water:hover { background: color-mix(in srgb, #4c94d6 9%, transparent); } .quick-water:hover svg { transform: translateY(-2px) rotate(-5deg); } }

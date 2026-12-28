@@ -66,6 +66,7 @@ const CURATED: CommandDef[] = [
   nav('nav.games', 'Open Games', 'open games', '/hub', (p) => path(p) === '/hub'),
   cmd({ id: 'nav.streaming', category: 'Navigation', name: 'Open Streaming', description: 'Open the Streaming page.', default: 'open streaming', needs: ['openStreaming'], blocks: [{ action: 'openStreaming' }, { action: 'navigateTo', match: (p) => path(p) === '/streaming' }], run: { kind: 'action', action: 'openStreaming', params: none }, destination: '/streaming' }),
   nav('nav.browser', 'Open Browser', 'open browser', '/browser', (p) => path(p) === '/browser'),
+  nav('nav.nutrition', 'Open Nutrition', 'open nutrition', '/nutrition', (p) => path(p) === '/nutrition'),
   nav('nav.drive', 'Open Driving Mode', 'open driving mode', '/drive', (p) => path(p) === '/drive'),
   nav('nav.cloud', 'Open Cloud', 'open cloud', '/cloud', (p) => path(p) === '/cloud'),
   nav('nav.settings', 'Open Settings', 'open settings', '/settings', (p) => path(p) === '/settings'),

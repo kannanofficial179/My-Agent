@@ -75,7 +75,7 @@ export function vercelHeaders(p: Policy): { headers: HeaderRule[] } {
     { key: 'X-Content-Type-Options', value: 'nosniff' },
     { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
     { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
-    { key: 'Permissions-Policy', value: 'camera=(), geolocation=(self), payment=(), usb=(), microphone=(self)' },
+    { key: 'Permissions-Policy', value: 'camera=(self), geolocation=(self), payment=(), usb=(), microphone=(self)' },
     { key: 'Cross-Origin-Opener-Policy', value: 'same-origin-allow-popups' },
     { key: 'Content-Security-Policy', value: BASELINE_CSP },
   ]

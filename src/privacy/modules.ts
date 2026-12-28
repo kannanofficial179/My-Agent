@@ -12,6 +12,7 @@ export const MODULES = [
   { id: 'streaming', label: 'Streaming', hint: 'Videos and watch history', path: '/streaming' },
   { id: 'browser', label: 'Browser', hint: 'Tabs, bookmarks and browsing history', path: '/browser' },
   { id: 'cloud', label: 'Cloud', hint: 'Your photos, videos and files', path: '/cloud' },
+  { id: 'nutrition', label: 'Nutrition & Wellness', hint: 'Food diary, body and health details', path: '/nutrition' },
   { id: 'games', label: 'Games & chess', hint: 'Games, puzzles and chess history', path: '/hub' },
   { id: 'profile', label: 'Profile', hint: 'Your profile page', path: '/profile' },
 ] as const
@@ -40,6 +41,7 @@ export function modulesForLink(to: string): ModuleId[] {
   if (under('/streaming')) return ['streaming']
   if (under('/browser')) return ['browser']
   if (under('/cloud')) return ['cloud']
+  if (under('/nutrition')) return ['nutrition']
   if (under('/profile')) return ['profile']
   return GAME_PAGES.test(path) ? ['games'] : []
 }
@@ -62,6 +64,8 @@ own(['browser'], 'browseWeb')
 own(['streaming'], 'downloadStreamingVideo', 'showDownloadedVideos', 'playDownloadedVideos', 'getStreamingStorage', 'deleteDownloadedCopy')
 own(['streaming', 'cloud'], 'saveStreamingVideoToCloud')
 own(['cloud'], 'findCloudFiles', 'openCloudFile', 'getCloudUsage', 'uploadToCloud', 'trashCloudFile')
+own(['nutrition'], 'logFood', 'logDrink', 'logWater', 'analyseFoodPhoto', 'updateFoodLog', 'deleteFoodLog', 'getTodayNutrition', 'getTodayFoodTimeline', 'getMealHistory', 'getHydrationSummary', 'getDailyWellnessSummary', 'getWeeklyNutritionReport', 'getPersonalizedFoodSuggestions', 'getDailyMotivation', 'getWellnessGoals', 'updateWellnessGoals', 'getNutritionProfile', 'updateNutritionProfile', 'calculateNutritionTargets', 'generateMealPlan', 'replacePlannedMeal', 'saveMealPlan', 'logBodyMeasurement', 'getBodyProgress',
+  'logMeal', 'updateMeal', 'deleteMeal', 'analyseFoodImage', 'getDailyNutrition', 'getWeeklyNutrition', 'addWaterIntake', 'getHydrationProgress', 'getNutritionRecommendations')
 own(['rules'], 'createRule', 'updateRule', 'deleteRule', 'getRules', 'getRuleHistory', 'completeRule', 'pauseRule')
 own(['routines'], 'createRoutine', 'updateRoutine', 'deleteRoutine', 'completeRoutine', 'skipRoutine', 'rescheduleRoutine', 'getDailyRoutines', 'getRoutineHistory', 'askToReschedule')
 own(['people'], 'createPersonProfile', 'updatePersonProfile', 'deletePersonProfile', 'getPersonProfiles', 'getCommunicationGuidance')

@@ -40,10 +40,12 @@ export async function runAction(name: string, rawParams: unknown, opts: RunOptio
     if (off) return { status: 'failed', message: `“${off.name}” is switched off. You can turn it back on in Settings → Action Commands.` }
   }
 
+  // health details stay in the module's own records
+  const note: typeof logAction = (r) => logAction(def.private ? { ...r, params: '', message: r.ok ? 'done' : 'not done' } : r)
   const parsed = def.schema.safeParse(rawParams ?? {})
   if (!parsed.success) {
     const msg = parsed.error.issues.map((i) => i.message).join('; ')
-    await logAction({ action: name, risk: def.risk, ok: false, params: safe(rawParams), message: `invalid: ${msg}`, source })
+    await note({ action: name, risk: def.risk, ok: false, params: safe(rawParams), message: `invalid: ${msg}`, source })
     return { status: 'invalid', message: msg || 'Some details are missing or invalid.' }
   }
   const params = parsed.data
@@ -59,15 +61,15 @@ export async function runAction(name: string, rawParams: unknown, opts: RunOptio
       const verify = def.verify
       const verified = await (source === 'workflow' ? verify(params, result) : during(verifyStatus(name, params), async () => verify(params, result), { type: `${name}:verify`, stage: 'VERIFYING', judge: (yes) => (yes ? { text: 'Confirmed the result' } : { error: 'It could not be confirmed' }) }))
       if (!verified) {
-        await logAction({ action: name, risk: def.risk, ok: false, params: safe(params), message: 'verification failed', source })
+        await note({ action: name, risk: def.risk, ok: false, params: safe(params), message: 'verification failed', source })
         return { status: 'failed', message: `I tried to ${def.description.toLowerCase().replace(/\.$/, '')}, but I couldn't confirm it worked.`, result }
       }
     }
-    await logAction({ action: name, risk: def.risk, ok: result.ok, params: safe(params), message: result.message, source })
+    await note({ action: name, risk: def.risk, ok: result.ok, params: safe(params), message: result.message, source })
     return result.ok ? { status: 'ok', result } : { status: 'failed', message: result.message, result }
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e)
-    await logAction({ action: name, risk: def.risk, ok: false, params: safe(params), message: `error: ${message}`, source })
+    await note({ action: name, risk: def.risk, ok: false, params: safe(params), message: `error: ${message}`, source })
     return { status: 'failed', message: `That didn't work: ${message}` }
   }
 }

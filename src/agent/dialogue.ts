@@ -56,6 +56,7 @@ import { docFlow } from '@/files/flow'
 import { parseCloud } from './cloudFlow'
 import { useDrive } from '@/driving/store'
 import { parseDrive } from '@/driving/voice'
+import { nutritionAsk } from '@/nutrition/voice'
 import { patchDocs } from '@/files/work'
 import { keywords } from '@/files/facts'
 import { talkFlow } from './talk/flow'
@@ -384,6 +385,9 @@ async function understand(textIn: string, opts: HandleOptions): Promise<Reply> {
     if (rec.intent === 'no') return say(o.action === 'enableWebSearch' ? 'No problem — I will stay offline.' : 'Okay — I did not do that.')
   }
   { const c = !ctx.frame && !ctx.pickSong && !opts.files?.length ? parseDrive(text, useDrive.getState().active) : null; if (c) return exec(c.action, c.params, { source }) }
+  { const c = !ctx.frame && !ctx.pickSong && !opts.files?.length ? await nutritionAsk(text) : null; if (c) return exec(c.action, c.params, { source }) }
+  // a photo sent with words about eating goes to the meal check, where nothing is saved or sent before the person agrees
+  if (opts.files?.length === 1 && useFiles.getState().files.find((f) => f.id === opts.files![0])?.mime.startsWith('image/') && /\b(?:log|track|calories?|nutrition|protein|(?:my|this) (?:meal|food|plate|breakfast|lunch|dinner|snack)|i (?:ate|had)|saap+t+en|sapten)\b|சாப்பிட்டேன்|உணவு/i.test(text)) return exec('analyseFoodPhoto', { file: opts.files[0] }, { source })
   { const c = !ctx.frame && !ctx.pickSong && !opts.files?.length ? parseVideoToCloud(text) : null; if (c) return exec(c.action, c.params, { source }) }
   { const c = !ctx.frame && !ctx.pickSong ? parseCloud(text, opts.files) : null; if (c) return exec(c.action, c.params, { source }) }
   // files sent with this message always decide what it is about

@@ -92,6 +92,8 @@ export interface Settings {
   fxReduceMotion: boolean
   // ---- Driving Mode: read through cleanPrefs in src/driving/prefs.ts ----
   drive: Partial<import('@/driving/prefs').DrivePrefs>
+  /** Switches and reminder times only; health records are never kept in settings. */
+  nutrition: Partial<import('@/nutrition/prefs').NutritionPrefs>
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -104,7 +106,7 @@ export const DEFAULT_SETTINGS: Settings = {
   displayMode: 'fullscreen', homeGame: 'chess', alarmSound: true, systemNotifications: false, focusMinutes: 25,
   replyLang: 'auto', replyStyle: 'friendly', learnPrefs: true, timezone: 'Asia/Kolkata', nightModeTime: '19:00', automationsPaused: false, savedTemplates: [], morningModeTime: '07:00', morningReminderTime: '', afternoonReminderTime: '', eveningReminderTime: '',
   streamingEnabled: false, watchHistoryOn: true, continueWatchingOn: true, savePositionOn: true, streamDest: 'ask', streamWifiOnly: false, streamKeepDone: false, streamSync: true, streamTidy: true,
-  fxEnabled: true, fxIntensity: 'normal', fxReduceMotion: false, drive: {},
+  fxEnabled: true, fxIntensity: 'normal', fxReduceMotion: false, drive: {}, nutrition: {},
 }
 
 export interface PlayerInfo { name: string; kind: 'human' | 'ai'; levelId?: number; personality?: string }
