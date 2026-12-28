@@ -69,7 +69,8 @@ describe('Bobo works from the stored records', () => {
     expect((await say('add a Gifts category')).ok).toBe(false)   // duplicate
     const q1 = await say('add a hotel expense'); expect(q1.text).toMatch(/How much was the hotel expense/); expect(S().expenses).toHaveLength(0)
     const q2 = await say('3000'); expect(q2.text).toMatch(/Who paid for Hotel/); expect(S().expenses).toHaveLength(0)   // still missing the payer: nothing invented
-    const done = await say('Ann'); expect(done.ok).toBe(true); expect(done.text).toMatch(/Hotel/); expect(done.text).toMatch(/paid by Ann/); expect(S().expenses).toHaveLength(1)
+    expect((await say('Ann')).text).toMatch(/Who shared Hotel/); expect(S().expenses).toHaveLength(0)   // it never assumes everyone
+    const done = await say('everyone'); expect(done.ok).toBe(true); expect(done.text).toMatch(/Hotel/); expect(done.text).toMatch(/paid by Ann/); expect(S().expenses).toHaveLength(1)
     expect(S().expenses[0]).toMatchObject({ amount: 300000, payers: [{ memberId: S().budgets[0].selfId, amount: 300000 }] }); expect(S().allocations).toHaveLength(3)
     expect((await say('who owes me money?')).text).toMatch(/You are owed ₹2,000/); expect((await say('how much does each person owe?')).text).toMatch(/Ben: owes ₹1,000/)
     expect((await say('Show all expenses paid by Ann')).text).toMatch(/Ann paid ₹3,000/); expect((await say('Show my total expenses')).text).toMatch(/₹3,000 spent/)

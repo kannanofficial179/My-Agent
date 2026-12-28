@@ -1,10 +1,12 @@
 /** Budgets live inside Notes. All money is stored as whole minor units (paise, cents) so nothing ever drifts by a fraction. */
 export interface Budget {
   id: string; schema: number
+  /** The one built-in place for the person's own money. Its expenses are ordinary budget expenses. */
+  kind?: 'personal'
   title: string
   /** What the budget is for. Free text: the suggestions below are only suggestions. */
   purpose: string
-  /** Planned total, minor units. */
+  /** Planned total, minor units. 0: no amount was set, so nothing is over or under it. For “My money” it is the limit for one month. */
   total: number
   currency: string
   /** Optional date (YYYY-MM-DD) and description. */
@@ -20,6 +22,8 @@ export interface Budget {
 }
 export interface BudgetMember {
   id: string; budgetId: string; name: string
+  /** Other names Bobo should recognise. */
+  aliases?: string[]
   /** Position in the list; decides who takes the odd minor unit when a total does not divide evenly. */
   order: number
   /** Custom split only. */
@@ -55,6 +59,10 @@ export interface BudgetExpense {
   method?: string
   description?: string
   receiptId?: string
+  /** Time of day (HH:MM), when known. */ time?: string
+  /** The sum it was worked out from, as typed: “3 × 250 + 100”. */ calc?: string
+  /** Looks like another expense, and the person said both are real. */ keep?: true
+  via?: 'bobo'
   createdAt: number; updatedAt: number
   /** Older rows only: replaced by categoryId and payers the first time they are loaded. */
   category?: string; paidBy?: string | null
@@ -63,7 +71,9 @@ export interface ExpenseItem { id: string; expenseId: string; budgetId: string; 
 /** What one participant owes for one expense. The amounts of an expense always add up to its total exactly. */
 export interface ExpenseAllocation { id: string; expenseId: string; budgetId: string; memberId: string; amount: number }
 /** Money handed from one participant to another to settle a balance. Voided, never deleted. */
-export interface BudgetSettlement { id: string; budgetId: string; fromId: string; toId: string; amount: number; date: string; at: number; note?: string; reference?: string; voidedAt?: number; voidReason?: string; createdAt: number }
+export interface BudgetSettlement { id: string; budgetId: string; fromId: string; toId: string; amount: number; date: string; at: number; note?: string; reference?: string; voidedAt?: number; voidReason?: string; createdAt: number
+  /** The debt was let go for the reason in `note`: it stops being owed, but no money moved. */ waived?: true
+  via?: 'bobo' }
 export interface BudgetReceipt { id: string; budgetId: string; expenseId: string; image: string; createdAt: number }
 export const DEFAULT_CATEGORIES = ['Stay', 'Food', 'Transport', 'Shopping', 'Activities', 'Tickets', 'Medical', 'Other'] as const
 /** Suggestions only. Anything typed is accepted, and values already used are offered again. */
@@ -73,3 +83,42 @@ export const CURRENCIES: Record<string, { symbol: string; decimals: number; labe
   INR: { symbol: '₹', decimals: 2, label: 'Indian rupee' }, USD: { symbol: '$', decimals: 2, label: 'US dollar' }, EUR: { symbol: '€', decimals: 2, label: 'Euro' },
   GBP: { symbol: '£', decimals: 2, label: 'Pound' }, AED: { symbol: 'AED ', decimals: 2, label: 'Dirham' }, JPY: { symbol: '¥', decimals: 0, label: 'Yen' },
 }
+
+/** An expense exactly as it was, kept when it is edited, moved or removed, so the original can always be seen or brought back. */
+export interface ExpenseSnapshot { expense: BudgetExpense; category: string; items: ExpenseItem[]; allocations: ExpenseAllocation[]; receipt?: BudgetReceipt }
+export interface BudgetEvent {
+  id: string; budgetId: string
+  /** The expense it is about. */ refId: string
+  action: 'edited' | 'deleted' | 'restored' | 'moved'
+  at: number; by: 'you' | 'bobo'
+  before?: ExpenseSnapshot
+  /** What changed, in words. */ note?: string
+  /** A removed expense that was brought back. */ undone?: true
+}
+/**
+ * The person's own money that is not spending: spending is always a BudgetExpense. A transfer between their own accounts is neither income
+ * nor an expense. got-back and paid-back name the loan they belong to, so a repayment is never counted as income or spending.
+ */
+export type EntryKind = 'income' | 'opening' | 'transfer' | 'lent' | 'borrowed' | 'got-back' | 'paid-back' | 'saved' | 'unsaved'
+export interface MoneyEntry {
+  id: string; budgetId: string; kind: EntryKind; amount: number; name: string
+  date: string; time?: string
+  person?: string; /** got-back and paid-back. */ loanId?: string; /** saved and unsaved. */ goalId?: string; /** Income from a repeating entry. */ planId?: string
+  from?: string; to?: string
+  /** Loans: when it should be repaid. */ due?: string
+  /** Loans: let go with a reason. The money that moved still counts; the rest is no longer owed. */ closedAt?: number; closedReason?: string
+  note?: string
+  voidedAt?: number; voidReason?: string
+  via?: 'bobo'
+  createdAt: number; updatedAt: number
+}
+/** Something planned: a repeating payment or income, or a savings goal. A plan never records anything by itself. */
+export interface MoneyPlan {
+  id: string; budgetId: string; kind: 'recurring' | 'goal'; name: string; amount: number
+  /** recurring */ flow?: 'income' | 'expense'; category?: string; subscription?: boolean; every?: 'week' | 'month' | 'year'; next?: string; /** Day of the month it started on, so the 31st comes back after February. */ anchor?: number
+  /** goal: reach it by. */ by?: string
+  endedAt?: number
+  createdAt: number; updatedAt: number
+}
+export const PERSONAL_ID = 'my-money'
+export const PERSONAL_CATEGORIES = ['Food', 'Groceries', 'Home', 'Transport', 'Shopping', 'Bills', 'Health', 'Fun', 'Other'] as const

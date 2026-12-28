@@ -438,3 +438,37 @@ html:has(.nutrition) .float-chrome { transition: visibility 0s linear .35s; }
 .quick-water:active { background: color-mix(in srgb, #4c94d6 16%, transparent); }
 .quick-water:active svg { transform: scale(.9); }
 @media (hover: hover) { .quick-water:hover { background: color-mix(in srgb, #4c94d6 9%, transparent); } .quick-water:hover svg { transform: translateY(-2px) rotate(-5deg); } }
+
+/* ---------- Budget: warm glass over ivory, peach and amber ---------- */
+.budget {
+  --b1: #c46a1c; --b2: #4a7fc4; --b3: #3f8a5f; --b4: #8a5fb8; --b5: #b8455f; --b6: #8c7a12; --b0: #a29d92;
+  --hero-a: #fae6d2; --hero-b: #f4cfa2; --hero-c: #e9b479; --hero-ink: #38260f; --hero-soft: #6b4d28; --hero-line: #9a5a1b;
+  position: relative;
+}
+[data-theme="dark"] .budget {
+  --b1: #d07a2e; --b2: #4f86cc; --b3: #46966a; --b4: #966cc6; --b5: #c8566e; --b6: #96841f; --b0: #77756f;
+  --hero-a: #33291f; --hero-b: #4a3521; --hero-c: #684521; --hero-ink: #fbeedb; --hero-soft: #dcc09b; --hero-line: #e8ae6c;
+}
+.budget::before { content: ""; position: absolute; inset: -40px 0 auto; height: 560px; z-index: -1; pointer-events: none; background: radial-gradient(420px 300px at 12% 18%, color-mix(in srgb, var(--hero-b) 42%, transparent), transparent 72%), radial-gradient(460px 320px at 92% 46%, color-mix(in srgb, var(--hero-a) 62%, transparent), transparent 72%); -webkit-mask-image: radial-gradient(closest-side, #000 35%, transparent); mask-image: radial-gradient(closest-side, #000 35%, transparent); }
+.b-glass { min-width: 0; border-radius: calc(26px * var(--corner, 1)); background: linear-gradient(160deg, color-mix(in srgb, var(--glass-strong) 82%, transparent), color-mix(in srgb, var(--glass) 88%, transparent)); box-shadow: 0 1px 1px rgba(80, 50, 15, .04), 0 18px 40px -26px rgba(110, 66, 18, .34), inset 0 1px 0 var(--glass-edge); backdrop-filter: blur(18px) saturate(150%); -webkit-backdrop-filter: blur(18px) saturate(150%); }
+.b-pill { background: color-mix(in srgb, var(--glass-strong) 70%, transparent); box-shadow: inset 0 0 0 1px var(--line); }
+.b-pill:hover { background: var(--glass-strong); }
+.b-hero { position: relative; overflow: hidden; isolation: isolate; border-radius: calc(30px * var(--corner, 1)); color: var(--hero-ink); background: radial-gradient(90% 130% at 100% 0%, color-mix(in srgb, var(--hero-c) 92%, transparent), transparent 62%), linear-gradient(118deg, var(--hero-a), var(--hero-b) 68%, var(--hero-c)); box-shadow: 0 30px 60px -36px rgba(140, 82, 20, .6), inset 0 1px 0 rgba(255, 255, 255, .45), inset 0 0 0 1px rgba(255, 255, 255, .16); }
+/* A budget's own colour, washed into clean paper rather than over the peach, where cool hues turn grey. */
+.b-hero.b-tinted { --hero-a: color-mix(in oklab, var(--tint) 9%, #fffdfa); --hero-b: color-mix(in oklab, var(--tint) 20%, #fffaf3); --hero-c: color-mix(in oklab, var(--tint) 36%, #fff6ec); --hero-ink: color-mix(in oklab, var(--tint) 26%, #1c1510); --hero-soft: color-mix(in oklab, var(--tint) 34%, #4a4038); --hero-line: color-mix(in oklab, var(--tint) 85%, #1c1510); }
+[data-theme="dark"] .b-hero.b-tinted { --hero-a: color-mix(in oklab, var(--tint) 13%, #1d1a18); --hero-b: color-mix(in oklab, var(--tint) 24%, #1f1b18); --hero-c: color-mix(in oklab, var(--tint) 42%, #221d19); --hero-ink: color-mix(in oklab, var(--tint) 12%, #fffaf3); --hero-soft: color-mix(in oklab, var(--tint) 30%, #ddd3c6); --hero-line: color-mix(in oklab, var(--tint) 75%, #fff); }
+[data-theme="dark"] .b-hero { box-shadow: 0 30px 60px -36px #000, inset 0 1px 0 rgba(255, 255, 255, .1); }
+.b-hero .b-soft { color: var(--hero-soft); }
+.b-hero-btn { background: var(--hero-ink); color: var(--hero-a); }
+.b-hero-btn:hover { opacity: .92; }
+.b-hero-alt { background: color-mix(in srgb, var(--glass-strong) 46%, transparent); color: var(--hero-ink); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hero-ink) 14%, transparent); }
+.b-hero-alt:hover { background: color-mix(in srgb, var(--glass-strong) 66%, transparent); }
+.b-card { position: relative; overflow: hidden; transition: transform .25s cubic-bezier(.22, 1, .36, 1), box-shadow .25s; }
+.b-card::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(135deg, transparent 45%, color-mix(in srgb, var(--tint) 17%, transparent)); }
+@media (hover: hover) { .b-card:hover { transform: translateY(-2px); box-shadow: 0 1px 1px rgba(80, 50, 15, .04), 0 26px 46px -26px rgba(110, 66, 18, .46), inset 0 1px 0 var(--glass-edge); } }
+.b-tip { position: absolute; top: 0; transform: translateX(-50%); pointer-events: none; border-radius: 12px; padding: 6px 10px; font-size: 12px; background: var(--bg); box-shadow: 0 8px 24px -10px rgba(0, 0, 0, .35), inset 0 0 0 1px var(--line); z-index: 2; }
+.b-scroll { scrollbar-width: none; } .b-scroll::-webkit-scrollbar { display: none; }
+.b-wait { background: linear-gradient(100deg, var(--surface-2) 40%, var(--surface-3) 50%, var(--surface-2) 60%); background-size: 220% 100%; animation: b-wait 1.4s linear infinite; }
+@keyframes b-wait { to { background-position: -120% 0; } }
+@media (prefers-reduced-motion: reduce) { .b-wait { animation: none; } .b-card { transition: none; } }
+html:has(.budget) .float-chrome { transition: visibility 0s linear .35s; }

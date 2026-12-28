@@ -41,7 +41,9 @@ import { imageFlow } from '@/imageStudio/flow'
 import { aboutElsewhere, visualFlow } from '@/visual/flow'
 import { parseNeuro } from '@/games/neuroquest/chat'
 import { parseBudget, parseExpenseReply } from '@/budgets/chat'
-import { clearPendingExpense, getPendingExpense } from './actions/budgets'
+import { clearPendingExpense, duplicateIds, getPendingExpense, heldRepeat, lastExpense, resolveExpense } from './actions/budgets'
+import { parseMoney, plain, readWho, type Ctx as MoneyCtx } from '@/budgets/talk'
+import { loans as moneyLoans } from '@/budgets/insight'
 import { useBudgets } from '@/budgets/store'
 import { getSave } from '@/db/games'
 import { parseSchedule } from './schedule'
@@ -341,8 +343,13 @@ export async function handleMessage(textIn: string, opts: HandleOptions = {}): P
   const docs = (await loadContext()).docs; if ((need && docs?.need?.at === need) || (choose && docs?.choose?.at === choose)) await patchDocs({ need: undefined, choose: undefined })
   return reply
 }
+/** The names, budgets and expenses a sentence about money may refer to. */
+function moneyContext(): MoneyCtx {
+  const bs = useBudgets.getState(), open = bs.budgets.filter((b) => !b.archivedAt && b.kind !== 'personal')
+  return { budgets: open.map((b) => { const ms = bs.members.filter((m) => m.budgetId === b.id && !m.removedAt); return { title: b.title, people: ms.map((m) => m.name), aliases: Object.fromEntries(ms.flatMap((m) => (m.aliases ?? []).map((x) => [x, m.name]))) } }), expenses: [...bs.expenses].reverse().map((e) => e.name), loans: [...new Set(moneyLoans(bs).filter((l) => l.left > 0).map((l) => l.entry.person!))], recent: !!lastExpense() }
+}
 /** Doing something with music makes music the subject. */
-const domainOf = (action: string): Topic | undefined => { const id = /budget/i.test(action) ? 'budget' : /chess/i.test(action) ? 'chess' : /focus/i.test(action) ? 'focus' : /workflow/i.test(action) ? 'automations' : /Music|Track|Playlist|Queue|Song/.test(action) ? 'music' : undefined; const f = featureById(id); return f && { title: f.title, id: f.id, by: 'action' } }
+const domainOf = (action: string): Topic | undefined => { const id = /budget|Money|Spending/.test(action) || /budget/i.test(action) ? 'budget' : /chess/i.test(action) ? 'chess' : /focus/i.test(action) ? 'focus' : /workflow/i.test(action) ? 'automations' : /Music|Track|Playlist|Queue|Song/.test(action) ? 'music' : undefined; const f = featureById(id); return f && { title: f.title, id: f.id, by: 'action' } }
 async function understand(textIn: string, opts: HandleOptions): Promise<Reply> {
   const now = opts.now ?? new Date()
   const source = opts.source ?? 'chat'
@@ -401,7 +408,7 @@ async function understand(textIn: string, opts: HandleOptions): Promise<Reply> {
   if (!opts.files?.length && !opts.single && !ctx.frame && !ctx.pickSong && !ctx.pageAsk && !ctx.guidanceAsk && !ctx.docs?.need && !ctx.docs?.choose) { const v = await visualFlow(text, await loadContext()); if (v) return v; if (aboutElsewhere(text)) return (await tryLlm(text, now, source, 'The question is about another program or device, not about Hobbay.')) ?? doSearch(text) }
   // messages that lean on what was said: "is it free?", "explain the second one", "make it simpler"
   if (!opts.files?.length && !opts.single && !ctx.frame && !ctx.pickSong && !ctx.pageAsk && !ctx.guidanceAsk && !ctx.docs?.need && !ctx.docs?.choose) {
-    const r = await talkFlow(text, await loadContext(), { llm: (t, hint) => tryLlm(t, now, source, hint), search: doSearch, messages: conversationMessages, again: (t, files) => understand(t, { ...opts, files }), command: (t) => !!parseApp(t) || !['unknown', 'explain', 'web_search', 'smalltalk'].includes(recognize(t, now, {}).intent) })
+    const r = await talkFlow(text, await loadContext(), { llm: (t, hint) => tryLlm(t, now, source, hint), search: doSearch, messages: conversationMessages, again: (t, files) => understand(t, { ...opts, files }), command: (t) => !!parseApp(t) || !!parseMoney(t, moneyContext()) || !['unknown', 'explain', 'web_search', 'smalltalk'].includes(recognize(t, now, {}).intent) })
     if (r) return r
   } else if (!opts.files?.length && ctx.docs?.need && RETRY.test(text) && ctx.talk?.question) return understand(ctx.talk.question, { ...opts, files: ctx.talk.sent })
   // files in this chat, documents made from them, and files of earlier chats
@@ -415,9 +422,35 @@ async function understand(textIn: string, opts: HandleOptions): Promise<Reply> {
     if (!useBudgets.getState().loaded) await useBudgets.getState().load().catch(() => undefined)
     const bs = useBudgets.getState(), people = (title?: string) => bs.members.filter((m) => !m.removedAt && bs.budgets.find((b) => b.id === m.budgetId && !b.archivedAt && (!title || b.title === title))).map((m) => m.name)
     // a question Bobo asked while recording an expense ("How much was it?", "Who paid?") is answered here
-    const pend = getPendingExpense()
-    if (pend) { const r = parseExpenseReply(text, pend.ask, people(pend.budget)); if (r) { clearPendingExpense(); return exec('addBudgetExpense', { name: pend.name, amount: r.amount ?? pend.amount, items: pend.items, category: pend.category, method: pend.method, paidBy: r.paidBy ?? pend.paidBy, split: pend.split, budget: pend.budget }, { source }) } else if (/^(?:no|cancel|never ?mind|stop|forget it)\b/i.test(text)) { clearPendingExpense(); return say('Okay, I did not add that expense.') } }
-    const n = parseBudget(text, { budgets: bs.budgets.filter((b) => !b.archivedAt).map((b) => ({ title: b.title, people: bs.members.filter((m) => m.budgetId === b.id && !m.removedAt).map((m) => m.name) })) })
+    const open = bs.budgets.filter((b) => !b.archivedAt && b.kind !== 'personal')
+    const money = moneyContext()
+    const pend = getPendingExpense(), said = parseMoney(text, money)
+    if (pend) {
+      const { ask, at: _at, ...known } = pend, go = (more: object) => { clearPendingExpense(); return exec('addBudgetExpense', { ...known, ...more }, { source }) }
+      if (/^(?:no|cancel|never ?mind|stop|forget it)\b/i.test(text)) { clearPendingExpense(); return say('Okay, I did not add that expense.') }
+      if (ask === 'amount') { const v = parseExpenseReply(text, 'amount', people(pend.budget)); if (v) return go({ amount: v.amount }) }
+      else if (ask === 'name') { const v = /^(?:it was |for |on |the )*([\p{L}][\p{L}\d &'-]{1,40})$/iu.exec(text.trim()); if (v && !said) return go({ name: v[1].replace(/^./, (c) => c.toUpperCase()) }) }
+      else { const v = readWho(text, money, { payer: ask !== 'share', share: ask !== 'payer' }, pend.budget) ?? (ask !== 'share' ? parseExpenseReply(text, 'payer', people(pend.budget)) : null); if (v && (!said || said.kind !== 'expense')) return go(v) }
+    }
+    if (said) {
+      clearPendingExpense(); const which = (t: Parameters<typeof resolveExpense>[0], budget?: string) => resolveExpense(t, budget)
+      switch (said.kind) {
+        case 'create': return exec('createBudget', { title: said.title, total: said.total, currency: said.currency, purpose: said.purpose, members: said.members }, { source })
+        case 'expense': { const { kind: _k, ...e } = said; return exec('addBudgetExpense', e, { source }) }
+        case 'again': { const held = heldRepeat(); return held && !said.amount ? exec('addBudgetExpense', { ...held, again: true }, { source }) : exec('repeatBudgetExpense', { amount: said.amount, name: said.name }, { source }) }
+        case 'edit': { const w = which(said.target); return 'error' in w ? say(w.error.message) : exec('updateBudgetExpense', { expense: w.row.id, amount: said.amount, category: said.category }, { source }) }
+        case 'move': { const w = which(said.target); return 'error' in w ? say(w.error.message) : exec('moveBudgetExpense', { expense: w.row.id, to: said.to }, { source }) }
+        case 'remove': { if (said.duplicate) { const ids = duplicateIds(said.budget); return ids.length ? exec('deleteBudgetExpense', { expenses: ids.slice(0, 20) }, { source }) : say('I don’t see any duplicates. Two expenses count as copies when the day, name, amount, payer and people are all the same.') } const w = which(said.target, said.budget); return 'error' in w ? say(w.error.message) : exec('deleteBudgetExpense', { expenses: [w.row.id] }, { source }) }
+        case 'settle': return exec('recordBudgetSettlement', { from: said.from, to: said.to, amount: said.amount, budget: said.budget }, { source })
+        case 'ask': return exec(open.length ? 'getBudgetStatus' : 'getMoneySummary', open.length ? { what: said.what, person: said.person, range: said.range, budget: said.budget } : { what: 'spent', range: said.range }, { source })
+        case 'entry': return exec('addMoneyEntry', { kind: said.entry, amount: said.amount, name: said.name, person: said.person }, { source })
+        case 'loanBack': return exec('addMoneyEntry', { kind: said.toMe ? 'got-back' : 'paid-back', amount: said.amount, person: said.person }, { source })
+        case 'limit': return exec('setSpendingLimit', { amount: said.amount, category: said.category }, { source })
+        case 'mine': return exec('getMoneySummary', { what: said.what, range: said.range, category: said.category }, { source })
+        case 'stranger': return say(`I don’t know ${said.name} yet, so I didn’t record anything. ${open.length ? `Say “add ${said.name} to the ${open[0].title}”` : `Say “create a group for ${said.name} and me”`}, then tell me again.`)
+      }
+    }
+    const n = parseBudget(plain(text, money) ?? text, { budgets: open.map((b) => ({ title: b.title, people: bs.members.filter((m) => m.budgetId === b.id && !m.removedAt).map((m) => m.name) })) })
     if (n) { clearPendingExpense(); switch (n.kind) {
       case 'create': return exec('createBudget', { title: n.title, total: n.total, currency: n.currency, purpose: n.purpose, members: n.members }, { source })
       case 'addPerson': return exec('addBudgetParticipant', { name: n.name, budget: n.budget }, { source })

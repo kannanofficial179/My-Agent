@@ -70,7 +70,7 @@ export function summarize(budget: Budget, d: BudgetData): BudgetSummary {
   const equal = splitEvenly(budget.total, act.length)
   const row = (m: BudgetMember, expected: number): MemberRow => {
     const mine = live.filter((p) => p.memberId === m.id), paid = mine.reduce((s, p) => s + p.amount, 0)
-    return { member: m, expected, paid, remaining: Math.max(0, expected - paid), extra: Math.max(0, paid - expected), status: paid <= 0 ? 'pending' : paid >= expected ? 'paid' : 'partial', payments: mine }
+    return { member: m, expected, paid, remaining: Math.max(0, expected - paid), extra: Math.max(0, paid - expected), status: !expected && !budget.total ? 'paid' : paid <= 0 ? 'pending' : paid >= expected ? 'paid' : 'partial', payments: mine }
   }
   const rows = act.map((m, i) => row(m, budget.split === 'equal' ? equal[i] : m.share ?? 0))
   const removed = members.filter((m) => m.removedAt && live.some((p) => p.memberId === m.id)).map((m) => row(m, 0))
@@ -87,18 +87,19 @@ export function summarize(budget: Budget, d: BudgetData): BudgetSummary {
   const planned = cats.reduce((s, c) => s + c.allocated, 0)
   return {
     total: budget.total, perPerson: budget.split === 'equal' && act.length ? Math.floor(budget.total / act.length) : null,
-    expected, unallocated: budget.total - expected, collected, pending: rows.reduce((s, r) => s + r.remaining, 0), spent, remainingBudget: budget.total - spent,
-    fundSpent, memberSpent: spent - fundSpent, cashOnHand: collected - fundSpent, reimbursed: settlements.filter((s) => !s.voidedAt).reduce((a, s) => a + s.amount, 0),
+    expected, unallocated: budget.total - expected, collected, pending: rows.reduce((s, r) => s + r.remaining, 0), spent, remainingBudget: budget.total ? budget.total - spent : 0,
+    fundSpent, memberSpent: spent - fundSpent, cashOnHand: collected - fundSpent, reimbursed: settlements.filter((s) => !s.voidedAt && !s.waived).reduce((a, s) => a + s.amount, 0),
     paidCount: rows.filter((r) => r.status === 'paid').length, partialCount: rows.filter((r) => r.status === 'partial').length, pendingCount: rows.filter((r) => r.status === 'pending').length,
     rows, removed, byCategory: stats.filter((s) => s.spent).map((s) => ({ category: s.category.name, amount: s.spent })).sort((a, b) => b.amount - a.amount),
     categories: stats, categoryPlanned: planned, categoryUnplanned: budget.total - planned,
-    balances: bal, transfers: suggestTransfers(bal.map((b) => ({ id: b.member.id, net: b.net }))), overBudget: spent > budget.total,
+    balances: bal, transfers: suggestTransfers(bal.map((b) => ({ id: b.member.id, net: b.net }))), overBudget: budget.total > 0 && spent > budget.total,
   }
 }
 
 /** Why a set of custom shares cannot be saved, or null when they are fine. */
 export function validateShares(total: number, shares: number[], allowUnallocated: boolean, currency = 'INR'): string | null {
   if (shares.some((s) => !Number.isSafeInteger(s) || s < 0)) return 'Every share must be zero or more.'
+  if (!total) return null   // no amount was set, so there is nothing the targets must add up to
   const sum = shares.reduce((a, b) => a + b, 0)
   if (sum > total) return `The shares add up to ${fmt(sum, currency)}, which is ${fmt(sum - total, currency)} over the total.`
   if (sum < total && !allowUnallocated) return `The shares add up to ${fmt(sum, currency)}; ${fmt(total - sum, currency)} is not assigned. Assign it, or allow an unallocated total.`
@@ -112,5 +113,9 @@ export function recalcPreview(budget: Budget, count: number, after: number) {
   return { before: a[0] ?? 0, after: b[0] ?? 0, beforeMax: a[0] ?? 0, afterMax: b[0] ?? 0, uneven: b.length > 0 && b[0] !== b[b.length - 1] }
 }
 
+/** Today where the person is, not in Greenwich: at 2 am in India it is already the new day. */
+export const dayOf = (d: Date | number = Date.now()) => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}` }
+export const timeNow = (d: Date | number = Date.now()) => { const x = new Date(d); return `${String(x.getHours()).padStart(2, '0')}:${String(x.getMinutes()).padStart(2, '0')}` }
+export const realDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && dayOf(new Date(`${s}T12:00:00`)) === s
 export const norm = (s: string) => s.trim().replace(/\s+/g, ' ')
 export const sameName = (a: string, b: string) => norm(a).toLowerCase() === norm(b).toLowerCase()

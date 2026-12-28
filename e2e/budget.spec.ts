@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const BASE = `http://localhost:${process.env.E2E_PORT ?? 4173}`
-const open = async (ctx: BrowserContext) => { const p = await ctx.newPage(); await p.goto(`${BASE}/#/notes?tab=budget`); const name = p.getByLabel('Your name'); if (await name.waitFor({ timeout: 10_000 }).then(() => true, () => false)) { await name.fill('Tester'); await p.getByRole('button', { name: 'Start learning' }).click(); await p.getByRole('heading', { name: /^Good (morning|afternoon|evening)/ }).waitFor({ timeout: 30_000 }); await p.goto(`${BASE}/#/notes?tab=budget`) }; await expect(p.getByRole('radio', { name: 'Budget' })).toBeVisible({ timeout: 30_000 }); return p }
+const open = async (ctx: BrowserContext) => { const p = await ctx.newPage(); p.setDefaultTimeout(15_000); await p.goto(`${BASE}/#/notes?tab=budget`); const name = p.getByLabel('Your name'); if (await name.waitFor({ timeout: 10_000 }).then(() => true, () => false)) { await name.fill('Tester'); await p.getByRole('button', { name: 'Start learning' }).click(); await p.getByRole('heading', { name: /^Good (morning|afternoon|evening)/ }).waitFor({ timeout: 30_000 }); await p.goto(`${BASE}/#/notes?tab=budget`) }; await expect(p.getByRole('radio', { name: 'Budget' })).toBeVisible({ timeout: 30_000 }); return p }
 const fill = (p: Page, label: string, v: string) => p.getByLabel(label, { exact: true }).fill(v)
 const dialog = (p: Page) => p.getByRole('dialog')
 
@@ -34,12 +34,12 @@ test('budget manager: full flow, persistence, offline', async () => {
   await page.getByRole('radio', { name: 'Expenses' }).click(); await page.getByRole('button', { name: 'Add expense' }).click()
   await fill(page, 'Expense name', 'Bad'); await fill(page, 'Expense amount', '-5'); await dialog(page).getByRole('button', { name: 'Add expense' }).click()
   await expect(page.getByText('Enter the amount, or add the items.')).toBeVisible(); await fill(page, 'Expense amount', '750'); await fill(page, 'Expense name', 'Venue'); await fill(page, 'Category', 'Hall'); await fill(page, 'Payment method', 'UPI')
-  await dialog(page).getByRole('button', { name: 'Add expense' }).click(); await expect(page.getByText('Venue')).toBeVisible()
+  await dialog(page).getByRole('button', { name: 'Add expense' }).click(); await expect(page.getByText('Venue', { exact: true })).toBeVisible()
   await page.screenshot({ path: 'e2e/shots/budget-desktop.png' })
 
   // reload: everything is still there
-  await page.reload(); await page.getByText('Team fund').click(); await expect(page.getByTestId('budget-detail')).toBeVisible(); await page.getByRole('radio', { name: 'People' }).click()
-  await expect(row('Ann').getByText('Paid', { exact: true })).toBeVisible(); await page.getByRole('radio', { name: 'Expenses' }).click(); await expect(page.getByText('Venue')).toBeVisible()
+  await page.reload(); await expect(page.getByTestId('budget-detail')).toBeVisible(); await page.getByRole('radio', { name: 'People' }).click()
+  await expect(row('Ann').getByText('Paid', { exact: true })).toBeVisible(); await page.getByRole('radio', { name: 'Expenses' }).click(); await expect(page.getByText('Venue', { exact: true })).toBeVisible()
   await page.getByRole('radio', { name: 'History' }).click(); await expect(page.getByRole('list', { name: 'Transaction history' }).getByRole('listitem')).toHaveCount(3)
 
   // offline, then restart the browser: a payment made offline survives
@@ -48,7 +48,7 @@ test('budget manager: full flow, persistence, offline', async () => {
   await expect(row('Ben').getByText('Paid', { exact: true })).toBeVisible()
   await ctx.close()
   ctx = await chromium.launchPersistentContext(dir, { headless: true, viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true }); await ctx.addInitScript(() => localStorage.setItem('gm-auth-skipped', '1'))
-  page = await open(ctx); await page.getByText('Team fund').click(); await page.getByRole('radio', { name: 'People' }).click(); await expect(row('Ben').getByText('Paid', { exact: true })).toBeVisible(); await expect(row('Cy').getByText('Pending')).toBeVisible()
+  page = await open(ctx); await page.getByRole('list', { name: 'Budgets' }).getByText('Team fund').click(); await page.getByRole('radio', { name: 'People' }).click(); await expect(row('Ben').getByText('Paid', { exact: true })).toBeVisible(); await expect(row('Cy').getByText('Pending')).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)   // no sideways scrolling on a phone
   await page.screenshot({ path: 'e2e/shots/budget-mobile.png' })
 

@@ -92,7 +92,7 @@ test('Bobo Control: off by default, then Bobo operates the real UI and proves it
   await lastReply(page, /Saved task.*Saved budget/s, 40_000)
   console.log('TASKS', JSON.stringify((await store(page, 'tasks')).map((t) => t.title)))
   expect((await store(page, 'tasks')).filter((t) => t.title === 'Call Priya')).toHaveLength(1)
-  const budgets = await store(page, 'budgets'); expect(budgets).toHaveLength(1); expect(budgets[0]).toMatchObject({ title: 'Goa trip', total: 500000 })
+  const budgets = (await store(page, 'budgets')).filter((b) => b.kind !== 'personal'); expect(budgets).toHaveLength(1); expect(budgets[0]).toMatchObject({ title: 'Goa trip', total: 500000 })
 
   // a task completed by clicking its real checkbox
   await say(page, 'use bobo control to complete task Call Priya')

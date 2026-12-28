@@ -75,6 +75,8 @@ export async function buildContext(conversationId: string | null, question = '',
     let content = m.text; if (!content.trim()) continue
     if (quotes) { held++; content = '(This answer was about something the user has since left out of the conversation.)' }
     else if (m.role === 'assistant' && !own && !share) { held++; content = '(The app answered this from data on the device, which is not shared with you.)' }
+    // what the person typed about their money, or other people's, stays here with the answer it got
+    else if (m.role === 'user' && !share && (next?.cards?.some((x) => x.kind === 'budget') || (next?.topic?.id === 'budget' && next.topic.by === 'action'))) { held++; content = '(The user recorded or asked about money in the app. It is not shared with you.)' }
     safe.unshift(content === m.text ? m : { ...m, text: content, topic: undefined, sources: undefined, files: undefined })
     if (full) { if (content === m.text) older.unshift({ m, text: content }); continue }
     if (content.length > Math.min(L.each, room)) { content = `${content.slice(0, Math.min(L.each, room))}…`; cut = true }

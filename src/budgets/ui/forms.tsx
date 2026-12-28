@@ -3,12 +3,12 @@ import { Plus, Trash2 } from 'lucide-react'
 import { Button, Modal, cx } from '@/components/ui'
 import { Field, inputCls } from '@/pa/forms'
 import { newId } from '@/lib/game'
-import { activeMembers, fmt, parseAmount, splitEvenly, toMajor } from '../logic'
+import { activeMembers, dayOf, fmt, parseAmount, splitEvenly, toMajor } from '../logic'
 import { useBudgets } from '../store'
 import { CURRENCIES, DEFAULT_CATEGORIES, PURPOSES, type Budget } from '../types'
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : 'That did not work.')
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => dayOf()
 const amountText = (minor: number | undefined, cur: string) => (minor === undefined ? '' : String(toMajor(minor, cur)))
 const Err = ({ text }: { text: string }) => (text ? <p role="alert" className="text-[13px] text-bad">{text}</p> : null)
 const Actions = ({ onCancel, busy, children }: { onCancel: () => void; busy?: boolean; children: ReactNode }) => (
@@ -21,7 +21,7 @@ const names = (s: string) => s.split(/[\n,]/).map((x) => x.trim()).filter(Boolea
 /** Create a budget, or edit its basics. Participants are optional and, when editing, managed from the budget itself. */
 export function BudgetForm({ initial, onDone }: { initial?: Budget; onDone: (b?: Budget) => void }) {
   const st = useBudgets(); const [title, setTitle] = useState(initial?.title ?? ''); const [purpose, setPurpose] = useState(initial?.purpose ?? '')
-  const [currency, setCurrency] = useState(initial?.currency ?? 'INR'); const [total, setTotal] = useState(initial ? amountText(initial.total, initial.currency) : '')
+  const [currency, setCurrency] = useState(initial?.currency ?? 'INR'); const [total, setTotal] = useState(initial?.total ? amountText(initial.total, initial.currency) : '')
   const [date, setDate] = useState(initial?.date ?? ''); const [endDate, setEndDate] = useState(initial?.endDate ?? ''); const [startCats, setStartCats] = useState(true); const [me, setMe] = useState(-1); const [description, setDescription] = useState(initial?.description ?? '')
   const [people, setPeople] = useState(''); const [split, setSplit] = useState<'equal' | 'custom'>('equal'); const [shares, setShares] = useState<Record<string, string>>({}); const [loose, setLoose] = useState(false)
   const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [ask, setAsk] = useState(false)
@@ -29,14 +29,14 @@ export function BudgetForm({ initial, onDone }: { initial?: Budget; onDone: (b?:
   const count = initial ? activeMembers(st.members.filter((m) => m.budgetId === initial.id)).length : 0
   const used = st.budgets.map((b) => b.purpose)
   const submit = async (e: FormEvent) => {
-    e.preventDefault(); setErr(''); if (amt === null) return setErr('Enter a total above zero.')
-    if (initial && !ask && amt !== initial.total && initial.split === 'equal' && count) { setAsk(true); return }
+    e.preventDefault(); setErr(''); if (total.trim() && amt === null) return setErr('Enter a total above zero, or leave it empty.')
+    if (initial && !ask && amt !== null && amt !== initial.total && initial.split === 'equal' && count) { setAsk(true); return }
     setBusy(true)
     try {
-      if (initial) { await st.updateBudget(initial.id, { title, purpose, total: amt, currency, date, endDate, description }); onDone(initial) }
+      if (initial) { await st.updateBudget(initial.id, { title, purpose, ...(amt === initial.total || (amt === null && !initial.total) ? {} : { total: amt }), currency, date, endDate, description }); onDone(initial) }
       else {
         const parsed = split === 'custom' ? list.map((n) => parseAmount(shares[n] ?? '0', currency) ?? (shares[n]?.trim() && shares[n].trim() !== '0' ? NaN : 0)) : undefined
-        onDone(await st.createBudget({ title, purpose, total: amt, currency, date, endDate, description, members: list, split: list.length ? split : 'equal', shares: parsed, allowUnallocated: loose, categories: startCats ? [...DEFAULT_CATEGORIES] : [], selfIndex: me >= 0 ? me : undefined }))
+        onDone(await st.createBudget({ title, purpose, total: amt ?? undefined, currency, date, endDate, description, members: list, split: list.length && amt !== null ? split : 'equal', shares: amt !== null ? parsed : undefined, allowUnallocated: loose, categories: startCats ? [...DEFAULT_CATEGORIES] : [], selfIndex: me >= 0 ? me : undefined }))
       }
     } catch (x) { setErr(msg(x)); setBusy(false); setAsk(false) }
   }
@@ -53,7 +53,7 @@ export function BudgetForm({ initial, onDone }: { initial?: Budget; onDone: (b?:
       </div>
       <Suggest id="budget-purposes" values={[...PURPOSES, ...used]} />
       <div className="grid grid-cols-[1fr_auto] gap-3">
-        <Field label="Total amount"><input inputMode="decimal" value={total} onChange={(e) => setTotal(e.target.value)} placeholder="0" className={inputCls} aria-label="Total amount" /></Field>
+        <Field label="Budget amount (optional)"><input inputMode="decimal" value={total} onChange={(e) => setTotal(e.target.value)} placeholder="Leave empty to only track spending" className={inputCls} aria-label="Total amount" /></Field>
         <Field label="Currency"><select value={currency} onChange={(e) => setCurrency(e.target.value)} className={cx(inputCls, 'w-auto')} aria-label="Currency">{Object.entries(CURRENCIES).map(([k, v]) => <option key={k} value={k}>{k} {v.symbol.trim()}</option>)}</select></Field>
       </div>
       <Field label="Description (optional)"><textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={2} className={cx(inputCls, 'h-auto py-2')} aria-label="Description" /></Field>
@@ -61,7 +61,7 @@ export function BudgetForm({ initial, onDone }: { initial?: Budget; onDone: (b?:
         <Field label="Participants (optional)"><textarea value={people} onChange={(e) => setPeople(e.target.value)} rows={3} placeholder="Leave empty for a budget just for you. One name per line, or separated by commas." className={cx(inputCls, 'h-auto py-2')} aria-label="Participants" /></Field>
         {list.length > 0 && <Field label="Which one is you? (optional)"><select value={me} onChange={(e) => setMe(Number(e.target.value))} className={inputCls} aria-label="Which participant is you"><option value={-1}>Not listed</option>{list.map((n, i) => <option key={n} value={i}>{n}</option>)}</select></Field>}
         <label className="flex items-center gap-2 text-[13px] text-muted"><input type="checkbox" checked={startCats} onChange={(e) => setStartCats(e.target.checked)} /> Start with common categories ({DEFAULT_CATEGORIES.slice(0, 4).join(', ')}…). You can change them any time.</label>
-        {list.length > 0 && <>
+        {list.length > 0 && amt !== null && <>
           <div className="flex items-center justify-between gap-3 text-[13px]"><span className="text-muted">Contributions</span>
             <div className="inline-flex rounded-full bg-surface-2 p-0.5" role="radiogroup" aria-label="Split">{(['equal', 'custom'] as const).map((k) => <button key={k} type="button" role="radio" aria-checked={split === k} onClick={() => setSplit(k)} className={cx('rounded-full px-3 py-1 font-medium', split === k ? 'bg-bg shadow-sm' : 'text-muted')}>{k === 'equal' ? 'Equal' : 'Custom'}</button>)}</div></div>
           {split === 'equal' ? <p className="text-[13px] text-muted">{amt !== null ? `${fmt(splitEvenly(amt, list.length)[0], currency)} each${splitEvenly(amt, list.length).some((x, _, a) => x !== a[0]) ? ' (the odd amount goes to the first people, so it adds up exactly)' : ''}` : 'Enter a total to see each share.'}</p> : (
@@ -108,8 +108,8 @@ export function ParticipantsModal({ budget, open, onClose }: { budget: Budget; o
   return (
     <Modal open={open} onClose={onClose} title="Participants" wide>
       <div className="space-y-4">
-        <div className="flex items-center justify-between gap-3 text-[13px]"><span className="text-muted">Contributions</span>
-          <div className="inline-flex rounded-full bg-surface-2 p-0.5" role="radiogroup" aria-label="Split">{(['equal', 'custom'] as const).map((k) => <button key={k} type="button" role="radio" aria-checked={budget.split === k} onClick={() => void run(() => st.setSplit(budget.id, k))} className={cx('rounded-full px-3 py-1 font-medium', budget.split === k ? 'bg-bg shadow-sm' : 'text-muted')}>{k === 'equal' ? 'Equal' : 'Custom targets'}</button>)}</div></div>
+        {budget.total > 0 && <div className="flex items-center justify-between gap-3 text-[13px]"><span className="text-muted">Contributions</span>
+          <div className="inline-flex rounded-full bg-surface-2 p-0.5" role="radiogroup" aria-label="Split">{(['equal', 'custom'] as const).map((k) => <button key={k} type="button" role="radio" aria-checked={budget.split === k} onClick={() => void run(() => st.setSplit(budget.id, k))} className={cx('rounded-full px-3 py-1 font-medium', budget.split === k ? 'bg-bg shadow-sm' : 'text-muted')}>{k === 'equal' ? 'Equal' : 'Custom targets'}</button>)}</div></div>}
         {ms.length === 0 ? <p className="text-sm text-muted">No participants. This budget is just for you. Add people if others contribute to it.</p> : (
           <ul className="space-y-2">{ms.map((m) => (
             <li key={m.id} className="flex items-center gap-2">
@@ -122,7 +122,7 @@ export function ParticipantsModal({ budget, open, onClose }: { budget: Budget; o
         <div className="border-t border-line pt-3">
           <div className="flex gap-2"><input value={name} onChange={(e) => { setName(e.target.value); setConfirm(false) }} placeholder="Add a participant" aria-label="New participant" className={cx(inputCls, 'min-w-0 flex-1')} />
             {budget.split === 'custom' && <input inputMode="decimal" value={target} onChange={(e) => setTarget(e.target.value)} placeholder="Target" aria-label="New participant target" className={cx(inputCls, 'w-28')} />}
-            <Button variant="primary" disabled={!name.trim()} icon={<Plus size={15} />} onClick={() => (budget.split === 'equal' && ms.length && !confirm ? setConfirm(true) : void add())}>{confirm ? 'Confirm' : 'Add'}</Button></div>
+            <Button variant="primary" disabled={!name.trim()} icon={<Plus size={15} />} onClick={() => (budget.total && budget.split === 'equal' && ms.length && !confirm ? setConfirm(true) : void add())}>{confirm ? 'Confirm' : 'Add'}</Button></div>
           {confirm && before !== null && <p className="mt-2 rounded-xl bg-accent/10 p-3 text-[13px]">Adding {name.trim()} changes everyone’s share from {fmt(before, budget.currency)} to {fmt(after, budget.currency)}. Payments already recorded are not changed.</p>}
         </div>
         <Err text={err} />
