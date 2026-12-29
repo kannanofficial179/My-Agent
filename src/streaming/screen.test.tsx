@@ -10,7 +10,9 @@ it('draws the controls on the picture, fades them while playing and brings them 
   useVideo.setState({ status: 'playing', position: 65, duration: 130 })
   render(<ScreenControls more={false} hasPrevious={false} onFull={() => {}} />)
   const group = screen.getByRole('group', { name: 'Video controls' })
-  for (const name of ['Pause video', 'Back 10 seconds', 'Forward 10 seconds', 'Previous video', 'Next video', 'Captions', 'Repeat']) expect(screen.getByRole('button', { name })).toBeTruthy()
+  for (const name of ['Pause video', 'Captions', 'Settings']) expect(screen.getByRole('button', { name })).toBeTruthy()
+  // skipping is a double tap, and a video on its own has nothing before or after it
+  for (const name of ['Back 10 seconds', 'Forward 10 seconds', 'Previous video', 'Next video']) expect(screen.queryByRole('button', { name })).toBeNull()
   expect(screen.getByText('1:05 / 2:10')).toBeTruthy()
   act(() => { vi.advanceTimersByTime(4000) })
   expect(group.className).toContain('opacity-0')
@@ -29,6 +31,21 @@ it('full screen floats the same buttons, and a double tap on a side skips ten se
   picture.getBoundingClientRect = () => ({ left: 0, width: 400 }) as DOMRect
   fireEvent.click(picture, { clientX: 380 }); fireEvent.click(picture, { clientX: 380 })
   expect(useVideo.getState().position).toBe(50)
+})
+
+it('offers previous and next in a queue, and keeps speed and loop behind the settings button', () => {
+  useVideo.setState({ status: 'paused', position: 0, duration: 130, rate: 1, rates: [0.5, 1, 1.5], repeat: false })
+  render(<ScreenControls more hasPrevious={false} onFull={() => {}} />)
+  expect((screen.getByRole('button', { name: 'Next video' }) as HTMLButtonElement).disabled).toBe(false)
+  expect((screen.getByRole('button', { name: 'Previous video' }) as HTMLButtonElement).disabled).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
+  const sheet = screen.getByRole('dialog', { name: 'Video settings' })
+  fireEvent.click(screen.getByRole('button', { name: /Loop video/ })); expect(useVideo.getState().repeat).toBe(true)
+  expect(sheet.textContent).toContain('Normal')
+  fireEvent.click(screen.getByRole('button', { name: /Playback speed/ }))
+  expect(screen.getAllByRole('radio').map((x) => x.textContent)).toEqual(['0.5×', 'Normal', '1.5×'])
+  fireEvent.keyDown(window, { key: 'Escape' }); expect(screen.queryByRole('dialog')).toBeNull()
+  useVideo.setState({ repeat: false })
 })
 
 it('full screen has a way out at the top left, like YouTube, and the small player does not', () => {
@@ -87,4 +104,10 @@ it('shows the loading sign instead of the pause symbol while the video is buffer
   const { container } = render(<ScreenControls more={false} hasPrevious={false} onFull={() => {}} />)
   expect(container.querySelector('.loader')).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Pause video' })).toBeTruthy()
+})
+
+it('full screen always has previous and next, also for a video on its own', () => {
+  useVideo.setState({ status: 'paused', position: 0, duration: 130 }); render(<ScreenControls full more={false} hasPrevious={false} onFull={() => {}} />)
+  for (const name of ['Previous video', 'Next video']) expect((screen.getByRole('button', { name }) as HTMLButtonElement).disabled).toBe(false)
+  expect(screen.queryByRole('button', { name: /zoom/i })).toBeNull()
 })

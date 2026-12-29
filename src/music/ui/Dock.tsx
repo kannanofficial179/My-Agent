@@ -2,17 +2,19 @@ import { useVideo } from '@/streaming/player'
 import { SongRing } from '@/components/Loader'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { AnimatePresence, animate, motion, useMotionValue, type MotionValue } from 'framer-motion'
-import { ListMusic, Video, VideoOff, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume1, Volume2, VolumeX, X, ExternalLink, Maximize, Minimize, Captions, ListVideo, Star, MoreHorizontal, Menu, Info } from 'lucide-react'
+import { ListMusic, Video, VideoOff, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume1, Volume2, VolumeX, X, ExternalLink, Maximize, Minimize, Captions, ListVideo, Star, MoreHorizontal, Menu, Info, Radio as RadioIcon } from 'lucide-react'
 import { create } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
 import { cx } from '@/components/ui'
 import { getTrack, putTrack, toggleFavourite } from '../library'
-import { installMediaSession, restoreQueue, updatePositionState, usePlayer } from '../player'
+import { installMediaSession, restoreQueue, setBlendSetting, updatePositionState, usePlayer } from '../player'
 import { YT_HOST_ID } from '../backends'
 import { findBars } from './focus'
 import { Artwork, SeekBar, TrackMeta, fmt } from './parts'
 import { posterIn, usePosters } from '../posters'
-import { installAutoplay } from '../autoplay'
+import { flowFrom, installAutoplay } from '../autoplay'
+import { flowName, useFlow } from '../flow'
+import { useApp } from '@/store/app'
 import { usePagePublish } from '@/agent/page/context'
 import { SongInfoSheet, useAbout } from './about/SongInfoSheet'
 
@@ -387,6 +389,7 @@ function NowPlaying() {
             {menu && (
               <div role="menu" className="absolute bottom-11 right-0 z-10 w-52 overflow-hidden rounded-2xl bg-[#20282c]/90 py-1.5 text-[14px] shadow-2xl ring-1 ring-white/15 backdrop-blur-2xl">
                 {isYT && <button role="menuitem" onClick={() => { s.setShowVideo(!showVideo); setMenu(false) }} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-white/10">{showVideo ? <VideoOff size={16} /> : <Video size={16} />}{showVideo ? 'Hide video' : 'Watch video'}</button>}
+                <button role="menuitem" onClick={() => { setMenu(false); void flowFrom(cur) }} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-white/10"><RadioIcon size={16} />More like this</button>
                 <button role="menuitem" onClick={() => { useAbout.getState().open(cur); setMenu(false) }} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-white/10"><Info size={16} />About this song</button>
               </div>
             )}
@@ -419,6 +422,8 @@ function NowPlaying() {
 
 function QueueDrawer() {
   const s = usePlayer(useShallow(({ position: _, ...rest }) => rest)); const open = s.queueOpen
+  const flow = useFlow(), auto = new Set(flow.auto), name = flowName(flow.mood)
+  const firstAuto = s.queue.findIndex((t, i) => i > s.index && auto.has(t.id))
   const list = useRef<HTMLUListElement>(null); const [dragging, setDragging] = useState<number | null>(null)
   // Hold the ≡ handle and slide: the song moves to whichever row is under the finger. Listeners sit on the window because rows re-render as they swap.
   const startDrag = (index: number) => (e: React.PointerEvent) => {
@@ -446,7 +451,8 @@ function QueueDrawer() {
             </div>
             <ul ref={list} className="flex-1 overflow-y-auto px-2 pb-2">
               {s.queue.map((t, i) => (
-                <li key={`${t.id}-${i}`} className={cx('flex items-center gap-1 rounded-2xl px-2 py-1.5', i === s.index && 'bg-white/20 ring-1 ring-white/20', i === dragging && 'bg-white/30')}>
+                <li key={`${t.id}-${i}`} className={cx('flex items-center gap-1 rounded-2xl px-2 py-1.5', i === s.index && 'bg-white/20 ring-1 ring-white/20', i === dragging && 'bg-white/30', i === firstAuto && 'relative mt-8')}>
+                  {i === firstAuto && <span className="absolute -top-6 left-2 text-[12px] font-medium text-muted">{name ? `${name} songs to follow` : 'Songs that go with this'}</span>}
                   <button onClick={() => void s.jumpTo(i)} className="flex min-w-0 flex-1 items-center gap-3 text-left"><Artwork track={t} className="h-10 w-10" rounded="rounded-lg" playing={i === s.index && s.status === 'playing'} /><TrackMeta t={t} sub={`${t.artist ?? ''}${t.artist && t.durationMs ? ' · ' : ''}${t.durationMs ? fmt(t.durationMs) : ''}`} /></button>
                   <button onClick={() => s.removeFromQueue(i)} disabled={i === s.index} aria-label={`Remove ${t.title} from queue`} className="rounded-full p-1.5 text-muted hover:bg-white/15 disabled:opacity-30"><X size={15} /></button>
                   <button onPointerDown={startDrag(i)} onKeyDown={(e) => { const to = e.key === 'ArrowUp' ? i - 1 : e.key === 'ArrowDown' ? i + 1 : -1; if (to >= 0 && to < s.queue.length) { e.preventDefault(); s.moveInQueue(i, to) } }} aria-label={`Reorder ${t.title}`} title="Drag to reorder" className="cursor-grab touch-none rounded-full p-2 text-muted hover:bg-white/15 active:cursor-grabbing"><Menu size={18} /></button>
@@ -468,7 +474,7 @@ export function MusicDock() {
   // one player at a time: an open video used more recently than the music takes this place
   const covered = useVideo((s) => !!s.video && s.front)
   useEffect(() => { setReady(installMediaSession()); void restoreQueue() }, [])
-  useEffect(() => installAutoplay(), [])
+  useEffect(() => { setBlendSetting(() => useApp.getState().settings.musicBlend !== false); return installAutoplay() }, [])
   useEffect(() => { if (ready && status === 'playing') updatePositionState() }, [ready, status, fiveSeconds])  // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>

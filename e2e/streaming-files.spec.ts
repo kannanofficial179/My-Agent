@@ -20,11 +20,11 @@ async function start(page: Page) {
 type Picked = Parameters<ReturnType<Page['getByLabel']>['setInputFiles']>[0]
 const where = (page: Page) => page.getByRole('dialog', { name: 'Where should it be saved?' })
 async function addFile(page: Page, f: Picked) {
-  await page.getByRole('button', { name: 'Add video' }).click(); await page.getByRole('radio', { name: 'From this device' }).click()
+  await page.getByRole('button', { name: 'More options' }).click(); await page.getByRole('button', { name: 'Add video' }).click(); await page.getByRole('radio', { name: 'From this device' }).click()
   await page.getByLabel('Videos from this device').setInputFiles(f); await expect(where(page)).toBeVisible()
 }
 const download = (page: Page) => where(page).getByRole('button', { name: 'Download', exact: true }).click()
-const tab = (page: Page, name: string) => page.getByRole('navigation', { name: 'Streaming' }).getByRole('link', { name, exact: true }).click()
+const tab = async (page: Page, name: string) => { await page.getByRole('button', { name: 'More options' }).click(); await page.getByRole('navigation', { name: 'Streaming sections' }).getByRole('button', { name: name === 'Movies' || name === 'Serials' ? `My ${name}` : name, exact: true }).click() }
 const row = (page: Page) => page.getByTestId('download-row'), player = (page: Page) => page.getByTestId('video-player')
 /** What is really in the browser's storage. */
 const stored = (page: Page) => page.evaluate(() => new Promise<{ rows: { id: string; got: number; size: number; status: string }[]; bytes: number; parts: number }>((yes) => { const o = indexedDB.open('grandmaster-ai'); o.onsuccess = () => { const t = o.result.transaction(['offlineVideos', 'offlineParts']), a = t.objectStore('offlineVideos').getAll(), b = t.objectStore('offlineParts').getAll(); t.oncomplete = () => { o.result.close(); yes({ rows: a.result, bytes: b.result.reduce((n: number, p: { blob: Blob }) => n + p.blob.size, 0), parts: b.result.length }) } } }))
@@ -143,7 +143,7 @@ test('a browser that runs out of space half way is reported, and it carries on o
 
 test('YouTube videos can’t be downloaded, only listed; a direct link needs the right to it', async ({ page }) => {
   await page.route('**/oembed**', (r) => r.fulfill({ json: { title: 'A Clip', author_name: 'Channel' }, headers: { 'access-control-allow-origin': '*' } })); await page.route('**/iframe_api', (r) => r.abort())
-  await start(page); await page.getByRole('button', { name: 'Add video' }).click(); await page.getByLabel('Video or playlist link').fill('https://youtu.be/dQw4w9WgXcQ'); await page.getByRole('button', { name: 'Add', exact: true }).click(); await expect(page.getByRole('dialog').getByRole('status')).toContainText('Saved')
+  await start(page); await page.getByRole('button', { name: 'More options' }).click(); await page.getByRole('button', { name: 'Add video' }).click(); await page.getByLabel('Video or playlist link').fill('https://youtu.be/dQw4w9WgXcQ'); await page.getByRole('button', { name: 'Add', exact: true }).click(); await expect(page.getByRole('dialog').getByRole('status')).toContainText('Saved')
   await page.getByRole('radio', { name: 'Direct link' }).click(); await page.getByLabel('Link to the video file').fill('https://www.youtube.com/watch?v=dQw4w9WgXcQ'); await page.getByRole('checkbox', { name: /I own this video/ }).check(); await page.getByRole('button', { name: 'Add', exact: true }).click(); await expect(page.getByRole('dialog').getByRole('status')).toContainText('not downloaded')
   await page.route('**/sample/**', (r) => (r.request().url().endsWith('page.webm') ? r.fulfill({ contentType: 'text/html', body: '<p>not a video</p>' }) : r.fulfill({ path: TRAVEL, contentType: 'video/webm' }))); const link = page.getByLabel('Link to the video file'), said = page.getByRole('dialog').getByRole('status'), base = new URL(page.url()).origin
   await link.fill(`${base}/sample/page.webm`); await page.getByRole('button', { name: 'Add', exact: true }).click(); await expect(said).toContainText('couldn’t be opened as a video'); await link.fill(`${base}/sample/holiday.webm`); await page.getByRole('button', { name: 'Add', exact: true }).click(); await expect(said).toContainText('Saved “holiday”')
@@ -165,7 +165,7 @@ test('Bobo uses the same downloads: saves, lists, plays, counts and deletes afte
 })
 
 test('serials remember the episode, the next one is offered but never starts by itself, and collections stay', async ({ page }) => {
-  await start(page); await page.getByRole('button', { name: 'Add video' }).click(); await page.getByRole('radio', { name: 'From this device' }).click(); await page.getByLabel('Videos from this device').setInputFiles([TRAVEL, `${FIX}family_video.webm`]); await expect(page.getByRole('dialog').getByRole('status')).toContainText('Added 2 videos'); await page.keyboard.press('Escape')
+  await start(page); await page.getByRole('button', { name: 'More options' }).click(); await page.getByRole('button', { name: 'Add video' }).click(); await page.getByRole('radio', { name: 'From this device' }).click(); await page.getByLabel('Videos from this device').setInputFiles([TRAVEL, `${FIX}family_video.webm`]); await expect(page.getByRole('dialog').getByRole('status')).toContainText('Added 2 videos'); await page.keyboard.press('Escape')
   await tab(page, 'Serials'); await page.getByLabel('New collection name').fill('Our Year'); await page.getByRole('button', { name: 'Create' }).click(); await page.getByRole('button', { name: 'Add videos' }).click()
   const d = page.getByRole('dialog', { name: 'Add videos' }); for (const n of ['family video', 'travel video']) { await d.getByLabel(n).click(); await expect(d.getByLabel(n)).toBeChecked() } await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Play all' }).click(); await expect(player(page)).toHaveAttribute('data-state', 'playing'); await expect(player(page)).toHaveAttribute('aria-label', 'Video: family video'); await expect(page.getByTestId('up-next')).toBeVisible({ timeout: 30_000 }); await page.waitForTimeout(1200); await expect(player(page)).toHaveAttribute('aria-label', 'Video: family video')
@@ -174,4 +174,13 @@ test('serials remember the episode, the next one is offered but never starts by 
   await tab(page, 'Library'); await page.getByLabel('Search your library').fill('our year episode 2'); await expect(page.getByRole('button', { name: /^Open .* video$/ })).toHaveCount(1); await expect(page.getByRole('button', { name: 'Open travel video' })).toBeVisible()
   // the browser can't reopen a file by itself: that is said, with the way out
   await page.getByRole('button', { name: 'Open travel video' }).click(); const det = page.getByRole('dialog', { name: 'Details of travel video' }); await expect(det).toContainText('Choose it again'); await det.getByLabel('Choose travel_video.webm again').setInputFiles(TRAVEL); await det.getByRole('button', { name: 'Resume Watching' }).click(); await expect(player(page)).toHaveAttribute('data-state', /playing|paused/)
+})
+
+test('a file zooms with two fingers, and letting go is not a tap', async ({ browser }) => {
+  const page = await (await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true })).newPage()
+  await start(page); await addFile(page, TRAVEL); await download(page); await tab(page, 'Downloads'); await row(page).getByRole('button', { name: /^Play/ }).first().click(); await expect(player(page)).toBeVisible(); await expect(player(page)).toHaveAttribute('data-state', /playing|paused/)
+  const scale = () => video(page).evaluate((e) => new DOMMatrix(getComputedStyle(e).transform).a), c = await page.context().newCDPSession(page), send = (type: 'touchStart' | 'touchMove' | 'touchEnd', g?: number) => c.send('Input.dispatchTouchEvent', { type, touchPoints: g ? [{ x: 422 - g / 2, y: 130, id: 1 }, { x: 422 + g / 2, y: 130, id: 2 }] : [] })
+  const before = await player(page).getAttribute('data-state')
+  await send('touchStart', 80); for (const g of [110, 140, 170, 200]) await send('touchMove', g); await send('touchEnd'); await expect.poll(scale).toBeCloseTo(2.5, 1); expect(await player(page).getAttribute('data-state')).toBe(before)
+  await send('touchStart', 220); for (const g of [180, 120, 60]) await send('touchMove', g); await send('touchEnd'); await expect.poll(scale).toBe(1); expect(errors.get(page)).toEqual([])
 })

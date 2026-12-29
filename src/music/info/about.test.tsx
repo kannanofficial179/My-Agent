@@ -155,8 +155,8 @@ describe('About this song', () => {
     render(<MemoryRouter><MusicDock /><Where /></MemoryRouter>)
     fireEvent.click(await screen.findByRole('button', { name: 'More options' }))
     const items = screen.getAllByRole('menuitem')
-    expect(items.map((i) => i.textContent)).toEqual(['Watch video', 'About this song'])
-    fireEvent.click(items[1])
+    expect(items.map((i) => i.textContent)).toEqual(['Watch video', 'More like this', 'About this song'])
+    fireEvent.click(items[2])
     return await screen.findByTestId('song-info')
   }
 

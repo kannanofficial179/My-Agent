@@ -20,10 +20,11 @@ interface State {
   video: Video | null; queue: string[]; collectionId: string | null; status: VideoStatus; position: number; duration: number
   error: string | null; notice: string | null; rate: number; rates: number[]; volume: number; muted: boolean; repeat: boolean; captions: boolean
   /** The video, not the music, was used last: it is the one that gets the mini player. */
-  front: boolean
+  /** the videos you came from, oldest first */ past: { id: string; queue: string[]; collectionId: string | null }[]; front: boolean
+  /** Shrunk to the mini player, with the page it was opened from back in view. */ mini: boolean
   /** For a file video: whether it was asked to start, not only to be opened. */ wants: boolean
 }
-export const useVideo = create<State>(() => ({ video: null, queue: [], collectionId: null, status: 'idle', position: 0, duration: 0, error: null, notice: null, rate: 1, rates: [1], volume: 100, muted: false, repeat: false, captions: false, front: false, wants: false }))
+export const useVideo = create<State>(() => ({ video: null, past: [], queue: [], collectionId: null, status: 'idle', position: 0, duration: 0, error: null, notice: null, rate: 1, rates: [1], volume: 100, muted: false, repeat: false, captions: false, front: false, mini: false, wants: false }))
 const set = useVideo.setState
 const get = useVideo.getState
 
@@ -159,19 +160,20 @@ export function detach() {
 /** Whether the video that is open plays from a copy on this device. */
 export const playingOffline = () => { const v = get().video; return !!v && copyOf(v.id)?.status === 'completed' }
 
-/** Open a saved video at the place it was left. It plays only when `autoplay` is asked for. */
-export async function openVideo(id: string, o: { autoplay?: boolean; queue?: string[]; collectionId?: string | null } = {}): Promise<{ video: Video; from: number } | null> {
+/** Open a saved video at the place it was left, full size unless `mini`. It plays only when `autoplay` is asked for. */
+export async function openVideo(id: string, o: { autoplay?: boolean; queue?: string[]; collectionId?: string | null; mini?: boolean; /** going back: the video left isn't one to go back to */ back?: boolean } = {}): Promise<{ video: Video; from: number } | null> {
   const video = await getVideo(id); if (!video) return null
   tick(); await save()
   const e = await getEntry(id)
   const from = e && !e.completed ? e.positionSec : 0
   if (!isYouTube(video)) await loadOffline().catch(() => undefined)
   if (film && get().video?.id === id) { if (o.autoplay) film.play(); return { video, from: get().position } }
-  const keep = get().queue.includes(id)
+  const keep = get().queue.includes(id), left = get().video
+  const past = o.back ? get().past.slice(0, get().past.map((x) => x.id).lastIndexOf(id)) : left && left.id !== id ? [...get().past, { id: left.id, queue: get().queue, collectionId: get().collectionId }].slice(-30) : get().past
   const collectionId = o.collectionId !== undefined ? o.collectionId : keep ? get().collectionId : null
   clearTimeout(stall); reloads = 0; waitingFor = ''
   startAt = from; wantPlay = !!o.autoplay; savedAt = 0; touched = false; sinceJump = Infinity; stopTimer()
-  set({ front: true, video, queue: o.queue ?? (keep ? get().queue : [id]), collectionId, position: from, duration: e?.durationSec || video.durationSec || 0, status: isYouTube(video) ? 'ready' : 'loading', error: null, notice: null, wants: !!o.autoplay, rate: 1 })
+  set({ front: true, past, mini: !!o.mini, video, queue: o.queue ?? (keep ? get().queue : [id]), collectionId, position: from, duration: e?.durationSec || video.durationSec || 0, status: isYouTube(video) ? 'ready' : 'loading', error: null, notice: null, wants: !!o.autoplay, rate: 1 })
   if (collectionId) { const c = await getCollection(collectionId); if (c) await saveCollection({ ...c, lastVideoId: id }) }
   if (!isYouTube(video)) destroy()
   else if (yt) cue(); else void build()
@@ -187,7 +189,7 @@ export function play() {
   set({ error: null }); yt.playVideo()
 }
 export function pause() { if (filmOpen()) { film?.pause(); return } wantPlay = false; waitingFor = ''; clearTimeout(stall); if (ready) yt?.pauseVideo() }
-export function stop() { clearTimeout(stall); waitingFor = ''; reloads = 0; tick(); void save(); wantPlay = false; startAt = 0; destroy(); set({ video: null, queue: [], collectionId: null, status: 'idle', position: 0, duration: 0, error: null, notice: null }) }
+export function stop() { clearTimeout(stall); waitingFor = ''; reloads = 0; tick(); void save(); wantPlay = false; startAt = 0; destroy(); set({ video: null, past: [], queue: [], collectionId: null, status: 'idle', position: 0, duration: 0, error: null, notice: null }) }
 export function seek(sec: number) { const d = get().duration; const t = Math.max(0, d ? Math.min(sec, d - 1) : sec); if (filmOpen()) { film?.seek(t); set({ position: t }); return } startAt = t; touched = true; if (t > get().position) sinceJump = 0; set({ position: t }); if (ready) yt?.seekTo(t, true) }
 export function setVolume(v: number) { film?.volume(v / 100); if (ready) { yt?.setVolume(v); if (v > 0) yt?.unMute() } set({ volume: v, muted: v === 0 }) }
 export function toggleMute() { if (film) { film.mute(!get().muted); return } if (!ready || !yt) return; const m = get().muted; if (m) yt.unMute(); else yt.mute(); set({ muted: !m }) }
@@ -203,7 +205,7 @@ export const toggleRepeat = () => set({ repeat: !get().repeat })
 /** Add to the end, or straight after the current video. A video is in the queue only once. */
 export async function enqueue(id: string, next = false): Promise<'added' | 'current' | 'already' | 'opened'> {
   const s = get()
-  if (!s.video) return (await openVideo(id)) ? 'opened' : 'already'
+  if (!s.video) return (await openVideo(id, { mini: true })) ? 'opened' : 'already'
   if (s.video.id === id) return 'current'
   if (!next && s.queue.includes(id)) return 'already'
   const q = s.queue.filter((x) => x !== id)
@@ -227,7 +229,7 @@ export async function step(by: 1 | -1, autoplay = true): Promise<Video | null> {
   const s = get(); let i = s.queue.indexOf(s.video?.id ?? '') + by
   while (s.queue[i] && (await getVideo(s.queue[i]))?.blocked) i += by          // skip what can't play here
   const next = s.queue[i]
-  return next ? (await openVideo(next, { autoplay, queue: s.queue, collectionId: s.collectionId }))?.video ?? null : null
+  return next ? (await openVideo(next, { autoplay, queue: s.queue, collectionId: s.collectionId, mini: s.mini }))?.video ?? null : null
 }
 
 usePlayer.subscribe((m, prev) => { if (m.status !== prev.status && (m.status === 'loading' || m.status === 'playing')) pause() })

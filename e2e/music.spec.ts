@@ -61,7 +61,7 @@ test('music library: paste many links, names fetched automatically, favourites, 
   await createAndAdd(page, 'New playlist'); await page.getByLabel('Name').fill('Focus'); await page.getByRole('button', { name: 'Save', exact: true }).click()
   await page.getByRole('button', { name: 'Skip' }).click()   // the new playlist offers to pick songs right away
   await expect(page.getByRole('heading', { name: 'Focus' })).toBeVisible(); await expect(page.getByText(/This playlist is empty/)).toBeVisible()
-  await page.getByRole('radio', { name: 'Search' }).click(); await page.getByLabel('Search music').fill('piano')
+  await page.getByRole('button', { name: 'Search songs' }).click(); await page.getByLabel('Search music').fill('piano')
   await page.getByRole('button', { name: 'More options for Calm Piano' }).click(); await page.getByRole('button', { name: 'Add to playlist…' }).click(); await page.getByRole('button', { name: /^Focus/ }).click()
   await page.getByRole('radio', { name: 'Playlists' }).click(); await page.getByTestId('playlist-card').click()
   await expect(page.getByRole('button', { name: 'Play Calm Piano' })).toBeVisible()
@@ -69,7 +69,7 @@ test('music library: paste many links, names fetched automatically, favourites, 
   // --- persistence across a full reload
   await page.reload(); await expect(page.getByRole('heading', { name: 'Music', exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Focus' })).toBeVisible()   // the playlist that was open is opened again
-  await page.getByRole('radio', { name: 'Library' }).click()
+  await page.getByRole('radio', { name: 'Home' }).click()
   await expect(page.getByRole('button', { name: 'Play Rain Loop' }).first()).toBeVisible()
   await page.getByRole('radio', { name: 'Playlists' }).click(); await expect(page.getByTestId('playlist-card')).toContainText('1 track')
   expect(errors, errors.join('\n')).toEqual([])

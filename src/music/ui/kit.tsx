@@ -1,7 +1,6 @@
-/** The Music module's shared pieces: one card, one tab bar, one sync line. Type sizes live in index.css (`.m-*`). */
+/** The Music module's shared pieces: one card, one sync line. Type sizes live in index.css (`.m-*`). */
 import type { ReactNode } from 'react'
 import { Heart } from 'lucide-react'
-import { cx } from '@/components/ui'
 import { useMusicSync } from '../sync'
 
 export const Grid = ({ children }: { children: ReactNode }) => <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">{children}</div>
@@ -19,17 +18,6 @@ export function CollectionCard({ cover, title, kind, meta, favourite, badge, onC
       <span className="m-meta block w-full truncate">{kind}</span>
       <span className="m-label block w-full truncate">{meta}</span>
     </button>
-  )
-}
-
-export function Tabs<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: ReactNode }[]; onChange: (v: T) => void; label: string }) {
-  return (
-    <div role="radiogroup" aria-label={label} className="flex w-full max-w-md gap-0.5 rounded-full bg-surface-2 p-1">
-      {options.map((o) => (
-        <button key={o.value} role="radio" aria-checked={o.value === value} onClick={() => onChange(o.value)}
-          className={cx('m-button min-h-[40px] flex-auto whitespace-nowrap rounded-full px-2 transition', o.value === value ? 'bg-bg text-ink shadow-sm ring-1 ring-[var(--line)]' : 'text-muted hover:text-ink')}>{o.label}</button>
-      ))}
-    </div>
   )
 }
 

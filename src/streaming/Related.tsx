@@ -3,7 +3,9 @@ import { Link } from 'react-router-dom'
 import type { Video } from '@/db/types'
 import * as lib from './library'
 import * as p from './player'
-import { getSearchKey, relatedVideos, SearchError, type Result } from './search'
+import { getSearchKey, SearchError, type Result } from './search'
+import { fromLibrary } from './neighbours'
+import { relatedVideos } from './upNext'
 
 interface Row { key: string; title: string; image: string; line: string; durationSec?: number; open: () => void }
 
@@ -13,23 +15,13 @@ const date = (d?: string) => (d ? new Date(d).toLocaleDateString(undefined, { mo
 
 const start = (id: string) => { void p.openVideo(id, { autoplay: true }); window.scrollTo({ top: 0, behavior: 'smooth' }) }
 
-/** Saved videos, those sharing the most words with this one first. */
-function fromLibrary(video: Video, saved: Video[]): Row[] {
-  const words = (v: Video) => new Set(`${v.title} ${v.channel ?? ''}`.toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter((w) => w.length > 2))
-  const mine = words(video)
-  return saved.filter((v) => v.id !== video.id && !v.blocked)
-    .map((v) => ({ v, score: [...words(v)].filter((w) => mine.has(w)).length }))
-    .sort((a, b) => b.score - a.score).slice(0, 12)
-    .map(({ v }) => ({ key: v.id, title: v.title, image: lib.thumb(v), line: v.channel ?? '', durationSec: v.durationSec, open: () => start(v.id) }))
-}
-
 const STEP = 6
 const why = (e: unknown) => {
   const kind = e instanceof SearchError ? e.kind : 'refused'
   return kind === 'quota' ? 'Today’s lookup limit is reached. Related videos return when it resets.' : kind === 'network' ? 'Related videos need an internet connection.' : 'Related videos couldn’t be fetched. Check your search key in Settings → Modules.'
 }
 
-/** What follows the player: videos like the one playing, a few at a time. Give it a `key` per video. */
+/** What follows the player: what to watch next (see upNext.ts), a few at a time. Give it a `key` per video. */
 export const Related = memo(function Related({ video, saved }: { video: Video; saved: Video[] }) {
   const [items, setItems] = useState<Result[] | null>(null)
   const [next, setNext] = useState<string>()
@@ -38,13 +30,14 @@ export const Related = memo(function Related({ video, saved }: { video: Video; s
   const [busy, setBusy] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const hasKey = !!getSearchKey()
-  const about = { youtubeVideoId: video.youtubeVideoId, title: video.title, channel: video.channel }
+  const about = { youtubeVideoId: video.youtubeVideoId, title: video.title, channel: video.channel, durationSec: video.durationSec }
+  const find = async (page = '') => relatedVideos(about, { page, saved, history: await lib.listHistory().catch(() => []) })
   useEffect(() => {
     if (!hasKey) return
     let gone = false
     // skipping quickly through a queue shouldn't spend a lookup on every video passed
     const t = setTimeout(() => {
-      relatedVideos(about).then(
+      find().then(
         (page) => { if (!gone) { setItems(page.items); setNext(page.next) } },
         (e) => { if (!gone) setError(why(e)) },
       )
@@ -57,14 +50,14 @@ export const Related = memo(function Related({ video, saved }: { video: Video; s
     key: r.id, title: r.title, image: r.thumbnail, durationSec: r.durationSec, line: [r.channel, views(r.views), date(r.published)].filter(Boolean).join(' · '),
     open: () => void lib.saveResult(r).then((v) => start(v.id)),
   }))
-  const rows = online.length ? online : loading ? [] : fromLibrary(video, saved)
+  const rows = online.length ? online : loading ? [] : fromLibrary(video, saved).slice(0, 12).map((v): Row => ({ key: v.id, title: v.title, image: lib.thumb(v), line: v.channel ?? '', durationSec: v.durationSec, open: () => start(v.id) }))
 
   const more = async () => {
     if (limit < rows.length) { setLimit(limit + STEP); return }
     if (!next) return
     setBusy(true); setError('')
     try {
-      const page = await relatedVideos(about, next)
+      const page = await find(next)
       setItems((old) => { const have = new Set((old ?? []).map((r) => r.id)); return [...(old ?? []), ...page.items.filter((r) => !have.has(r.id))] })
       setNext(page.next); setLimit(limit + STEP)
     } catch (e) { setError(why(e)) }

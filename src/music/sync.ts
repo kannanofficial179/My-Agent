@@ -45,7 +45,7 @@ async function loadState(uid: string): Promise<State> {
 
 // ------------------------------------------------------------ local records <-> what travels
 const TRACK_FIELDS = ['kind', 'title', 'artist', 'album', 'composer', 'lyricist', 'durationMs', 'url', 'ytVideoId', 'ytListId', 'ytStart', 'fileName', 'size', 'genre', 'language', 'tags', 'bpm', 'userMoods', 'blocked', 'favourite', 'addedAt', 'playCount', 'lastPlayedAt'] as const
-const PREFS = ['musicAutoCurate', 'musicAutoRefresh', 'musicAutoAdd', 'musicArtwork', 'musicWifiOnly', 'musicLanguage'] as const
+const PREFS = ['musicAutoCurate', 'musicAutoRefresh', 'musicAutoAdd', 'musicArtwork', 'musicWifiOnly', 'musicLanguage', 'musicAutoplay', 'musicBlend'] as const
 
 const hash = (s: string) => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36) }
 /** The same song has the same key on every device, so it can't arrive twice. */

@@ -1,17 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { MoreVertical, Search, SlidersHorizontal } from 'lucide-react'
-import type { VideoCategory, VideoCollection } from '@/db/types'
+import { ArrowLeft, ArrowUpLeft, History, MoreVertical, Search, SlidersHorizontal, X } from 'lucide-react'
+import type { Video, VideoCategory, VideoCollection } from '@/db/types'
 import { Button, Modal, cx } from '@/components/ui'
 import * as lib from './library'
 import { enqueue } from './player'
 import * as api from './search'
 
 const field = 'h-10 w-full min-w-0 truncate rounded-full border border-line bg-bg px-3 text-[13.5px]'
+const chip = 'inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-3.5 text-[13px] font-medium transition active:scale-95 disabled:opacity-40'
 const clock = (s: number) => { const h = Math.floor(s / 3600); const m = Math.floor((s % 3600) / 60); return `${h ? `${h}:${String(m).padStart(2, '0')}` : m}:${String(s % 60).padStart(2, '0')}` }
 /** "Kinds" the API has no filter for are searched as extra words. */
 const TOPIC = { movie: 'full movie', comedy: 'comedy', music: 'music video', serial: 'serial episode' }
 type Pick_ = api.Kind | 'all' | keyof typeof TOPIC
+const TYPES: [Pick_, string][] = [['all', 'All'], ['video', 'Videos'], ['movie', 'Movies'], ['serial', 'Serials'], ['music', 'Music videos'], ['comedy', 'Comedy'], ['playlist', 'Playlists'], ['channel', 'Channels']]
 const LANGUAGES = [['', 'Any language'], ['ta', 'Tamil'], ['en', 'English'], ['hi', 'Hindi'], ['te', 'Telugu'], ['ml', 'Malayalam']]
 const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
 const ago = (date: string) => {
@@ -21,7 +23,11 @@ const ago = (date: string) => {
 }
 const save = (r: api.Result, category: VideoCategory = 'other') => lib.saveResult(r, category)
 
-export function SearchPanel({ collections, onPlay, target, initial }: { collections: VideoCollection[]; onPlay: (videoId: string) => void; target?: VideoCollection; initial?: string }) {
+/**
+ * Searching YouTube. With `onClose` its field is the page's header (back arrow, field, clear), as in YouTube's own app: earlier
+ * searches and matching saved videos are offered until there are results. Without it, it is a part of a page.
+ */
+export function SearchPanel({ collections, onPlay, target, initial, saved = [], open = true, focus = 0, onClose, onOpenSaved }: { collections: VideoCollection[]; onPlay: (videoId: string) => void; target?: VideoCollection; initial?: string; saved?: Video[]; open?: boolean; focus?: number; onClose?: () => void; onOpenSaved?: (id: string) => void }) {
   const [q, setQ] = useState(initial ?? ''); const [type, setType] = useState<Pick_>(initial ? 'video' : 'all'); const [embeddable, setEmbeddable] = useState(false)
   const [items, setItems] = useState<api.Result[] | null>(null); const [next, setNext] = useState<string>(); const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const [note, setNote] = useState('')
   const [channel, setChannel] = useState<{ id: string; info: Awaited<ReturnType<typeof api.channelInfo>> } | null>(null)
@@ -56,10 +62,11 @@ export function SearchPanel({ collections, onPlay, target, initial }: { collecti
     setNote(done === 'added' ? `Added “${r.title}” to the queue.` : done === 'opened' ? `“${r.title}” is ready in the player.` : `“${r.title}” is already in the queue.`)
   }
   // each search uses daily quota, so wait for a pause and at least three letters
-  const asked = useRef(initial)
+  const mark = (words: string, kind = type) => JSON.stringify([words, kind, order, length, language, embeddable])
+  const asked = useRef(initial ? mark(initial, 'video') : undefined)
   useEffect(() => {
     const words = q.trim()
-    if (q === asked.current) return                                   // the assistant's search is already running
+    if (mark(q) === asked.current) return                                   // the assistant's search is already running
     asked.current = undefined
     if (!words) { cancel(); setItems(null); setNext(undefined); setError(''); return }
     if (words.length < 3 || !api.getSearchKey()) return
@@ -72,6 +79,14 @@ export function SearchPanel({ collections, onPlay, target, initial }: { collecti
     setQ(initial); setType('video'); setError(''); setLast({ q: initial })
     api.search(initial, { type: 'video' }).then((page) => { setItems(page.items); setNext(page.next) }, (e) => setError(e instanceof Error ? e.message : 'Search failed.'))
   }, [initial])
+  const input = useRef<HTMLInputElement>(null); const [focused, setFocused] = useState(false); const [recent, setRecent] = useState(api.recentSearches)
+  const done = useRef(0)
+  useEffect(() => { if (open && focus !== done.current) { done.current = focus; input.current?.focus() } }, [open, focus])   // asked for by a press, not by coming back to the results
+  const submit = (words: string) => { if (!words.trim()) return; asked.current = mark(words); setQ(words); input.current?.blur(); void run(words) }
+  const suggesting = !busy && (items ? focused && q.trim() !== last.q.trim() : focused || !!onClose)
+  const typed = q.trim().toLowerCase()
+  const earlier = recent.filter((s) => s.toLowerCase() !== typed && s.toLowerCase().includes(typed)).slice(0, 8)
+  const kept = typed && onOpenSaved ? lib.searchVideos(saved, typed).slice(0, 4) : []
   const openChannel = async (id: string) => {
     setError('')
     try { setChannel({ id, info: await api.channelInfo(id) }) } catch (e) { setError(e instanceof Error ? e.message : 'Couldn’t load the channel.') }
@@ -93,32 +108,35 @@ export function SearchPanel({ collections, onPlay, target, initial }: { collecti
 
   return (
     <section aria-label="Search YouTube" className="mb-6">
-      <div className="glass glass-strong mx-auto max-w-2xl rounded-3xl p-3">
-      <form onSubmit={(e) => { e.preventDefault(); void run(q) }} className="flex items-center gap-2">
+      <form onSubmit={(e) => { e.preventDefault(); submit(q) }} className={cx('flex items-center gap-2', onClose && 'sticky top-0 z-20 -mx-3.5 -mt-4 bg-bg px-3.5 pb-2 pt-[max(12px,env(safe-area-inset-top))] sm:mx-0 sm:px-0')}>
+        {onClose && <button type="button" aria-label="Close search" onClick={onClose} className="-ml-2 grid h-11 w-10 shrink-0 place-items-center rounded-full hover:bg-surface-2 active:scale-95"><ArrowLeft size={21} /></button>}
         <div className="relative min-w-0 flex-1">
-          <Search size={16} aria-hidden className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
-          <input type="search" enterKeyHint="search" aria-label="Search YouTube videos" list="gm-recent" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search videos" className="h-11 w-full rounded-full border border-line bg-bg pl-10 pr-3 text-[16px]" />
+          {!onClose && <Search size={16} aria-hidden className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />}
+          <input ref={input} type="search" enterKeyHint="search" autoComplete="off" aria-label="Search YouTube videos" value={q} onChange={(e) => setQ(e.target.value)} onFocus={() => { setFocused(true); setRecent(api.recentSearches()) }} onBlur={() => setFocused(false)} onKeyDown={(e) => { if (e.key === 'Escape' && onClose) onClose() }} placeholder="Search videos" className={cx('h-11 w-full !rounded-full border border-transparent bg-surface-2 pr-11 text-[16px] outline-none focus:border-line [&::-webkit-search-cancel-button]:hidden', onClose ? 'pl-4' : 'pl-10')} />
+          {q && <button type="button" aria-label="Clear search" onMouseDown={(e) => e.preventDefault()} onClick={() => { setQ(''); input.current?.focus() }} className="absolute right-1 top-1 grid h-9 w-9 place-items-center rounded-full text-muted hover:text-ink"><X size={18} /></button>}
         </div>
-        <datalist id="gm-recent">{api.recentSearches().map((s) => <option key={s} value={s} />)}</datalist>
       </form>
-      <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-[12rem_auto] sm:justify-start">
-        <select aria-label="Result type" value={type} onChange={(e) => setType(e.target.value as Pick_)} disabled={embeddable} className={field}><option value="all">Everything</option><option value="video">Videos</option><option value="playlist">Playlists</option><option value="channel">Channels</option><option value="movie">Movies</option><option value="comedy">Comedy</option><option value="music">Music videos</option><option value="serial">Serials</option></select>
-        <button type="button" aria-expanded={filters} onClick={() => setFilters(!filters)} className={cx(field, 'inline-flex items-center justify-center gap-2 sm:w-36')}><SlidersHorizontal size={15} />Filters{active ? ` (${active})` : ''}</button>
-      </div>
-      {filters && <div className="bobo-in mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+      {/* pressing a suggestion must not take the focus first: the list would be gone before the tap lands */}
+      {suggesting && (kept.length > 0 || earlier.length > 0) && <ul aria-label="Search suggestions" onMouseDown={(e) => e.preventDefault()} className="mt-1">
+        {kept.map((v) => <li key={v.id}><button type="button" onClick={() => { input.current?.blur(); onOpenSaved?.(v.id) }} className="flex min-h-[48px] w-full items-center gap-4 rounded-xl px-1 text-left hover:bg-surface-2"><Search size={18} className="shrink-0 text-muted" /><span className="min-w-0 flex-1 truncate text-[15px]">{v.title}</span><img src={lib.thumb(v)} alt="" className="h-9 w-16 shrink-0 rounded-md object-cover" /></button></li>)}
+        {earlier.map((s) => <li key={s} className="flex items-center rounded-xl hover:bg-surface-2"><button type="button" onClick={() => submit(s)} className="flex min-h-[48px] min-w-0 flex-1 items-center gap-4 px-1 text-left"><History size={18} className="shrink-0 text-muted" /><span className="min-w-0 flex-1 truncate text-[15px]">{s}</span></button><button type="button" aria-label={`Edit “${s}”`} onClick={() => { setQ(s); input.current?.focus() }} className="grid h-11 w-11 shrink-0 place-items-center text-muted"><ArrowUpLeft size={18} /></button></li>)}
+      </ul>}
+      {hasKey && !suggesting && (items || busy || error) && <div className="hide-scrollbar -mx-3.5 mt-1 flex gap-2 overflow-x-auto px-3.5 py-1 sm:mx-0 sm:px-0">
+        <button type="button" aria-expanded={filters} onClick={() => setFilters(!filters)} className={cx(chip, 'bg-surface-2')}><SlidersHorizontal size={15} />Filters{active ? ` (${active})` : ''}</button>
+        <div role="radiogroup" aria-label="Result type" className="flex gap-2">{TYPES.map(([id, label]) => <button key={id} type="button" role="radio" aria-checked={type === id} disabled={embeddable} onClick={() => setType(id)} className={cx(chip, type === id ? 'bg-ink text-bg' : 'bg-surface-2')}>{label}</button>)}</div>
+      </div>}
+      {filters && !suggesting && <div className="bobo-in mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
         <select aria-label="Sort by" value={order} onChange={(e) => setOrder(e.target.value as typeof order)} className={field}><option value="relevance">Relevance</option><option value="date">Newest</option><option value="viewCount">Most viewed</option></select>
         <select aria-label="Duration" value={length} onChange={(e) => setLength(e.target.value as typeof length)} className={field}><option value="">Any length</option><option value="short">Under 4 min</option><option value="medium">4–20 min</option><option value="long">Over 20 min</option></select>
         <select aria-label="Preferred language" value={language} onChange={(e) => setLanguage(e.target.value)} className={field}>{LANGUAGES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
         <label className="col-span-2 flex min-h-[40px] items-center gap-2 text-[13px] sm:col-span-3"><input type="checkbox" checked={embeddable} onChange={(e) => setEmbeddable(e.target.checked)} className="h-4 w-4 accent-[var(--accent)]" />Only videos that play here</label>
+        {hasKey && <p className="col-span-2 text-[12px] text-muted sm:col-span-3">{api.searchesToday()} of {api.DAILY_SEARCHES} searches used today on this device</p>}
       </div>}
-      {hasKey && <p className="mt-2 px-1 text-[11.5px] text-muted">{api.searchesToday()} of {api.DAILY_SEARCHES} daily searches used on this device (counted here, not by Google)</p>}
-      </div>
       {!hasKey && <p className="mt-2 text-sm text-muted">Search needs your own YouTube Data API key. <Link to="/settings?s=modules" className="text-accent underline">Add it in Settings → Modules</Link>.</p>}
       {error && <p role="alert" className="mt-3 rounded-2xl bg-bad/10 px-4 py-3 text-sm text-bad">{error}</p>}
       {note && <p role="status" className="mt-3 text-sm">{note}</p>}
-      {items && (
+      {items && !suggesting && (
         <div className="mt-3">
-          <button onClick={() => { setItems(null); setNext(undefined); setError(''); setNote('') }} className="mb-2 text-sm font-medium text-accent">Close results</button>
           {!items.length && !busy && <p className="text-sm text-muted">No results.</p>}
           <ul aria-label="Search results" className="grid grid-cols-1 gap-x-3 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
             {items.map((r) => {

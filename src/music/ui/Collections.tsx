@@ -140,6 +140,8 @@ export function Discovery() {
         <button onClick={() => setOpen(true)} aria-label="Discovery settings" title="Discovery settings" className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface-2 text-muted hover:text-ink"><Settings2 size={17} /></button>
       </div>
       <Modal open={open} onClose={() => setOpen(false)} title="Music discovery">
+        {row('Autoplay', 'musicAutoplay', 'When the list ends, songs with the same feeling follow')}
+        {row('Smooth transitions', 'musicBlend', 'One song fades out, the next fades in')}
         {row('Web Fetch', 'agentAutoFetch', 'Search Wikidata, Wikipedia and YouTube for music')}
         {row('Automatic playlist discovery', 'musicAutoCurate')}
         {row('Refresh collections monthly', 'musicAutoRefresh')}

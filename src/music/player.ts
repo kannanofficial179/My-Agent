@@ -45,6 +45,8 @@ interface PlayerState {
   addToQueue: (t: Track) => void
   /** You cleared the queue, so nothing is added to it until you play something else. */
   cleared: boolean
+  /** The last song finished, or you pressed Next on it, and nothing follows yet: songs that arrive now start by themselves. */
+  ranOut: boolean
   removeFromQueue: (i: number) => void
   moveInQueue: (from: number, to: number) => void
   clearQueue: (rebuilding?: boolean) => void
@@ -87,6 +89,20 @@ const log = (event: string, extra: Record<string, unknown> = {}) => { if (import
 // so while the user wants music we quietly press play again (a couple of tries) instead of letting the song die.
 let intent: 'play' | 'pause' = 'pause'
 let gain = 1
+/**
+ * Smooth transitions. There is one player, so two streamed songs can't sound at once: the end of a song fades out and the next
+ * one fades in. Kept apart from `gain`, which belongs to the sleep timer and to talking.
+ */
+export const FADE_OUT = 3200, FADE_IN = 1400
+let blend = 1, blendTimer: ReturnType<typeof setInterval> | undefined, blending = false, fadeIn = false
+let blendOn = () => true
+export const setBlendSetting = (fn: () => boolean) => { blendOn = fn }
+function blendTo(to: number, ms: number, apply: () => void) {
+  clearInterval(blendTimer); blending = false
+  if (ms <= 0) { if (blend !== to) { blend = to; apply() } return }
+  const from = blend, t0 = Date.now(); blending = true
+  blendTimer = setInterval(() => { const k = Math.min(1, (Date.now() - t0) / ms); blend = from + (to - from) * k; apply(); if (k >= 1) { clearInterval(blendTimer); blending = false } }, 80)
+}
 /** Lets the sleep timer end the session when a song or the queue finishes (return true to stop instead of advancing). */
 let advanceGuard: ((index: number, length: number) => boolean) | null = null
 export const setAdvanceGuard = (fn: typeof advanceGuard) => { advanceGuard = fn }
@@ -132,8 +148,16 @@ export const dropped = new Set<string>()
 const pickedAhead = (queue: Track[], index: number) => { let n = 0; while (queue[index + 1 + n] && picked.has(queue[index + 1 + n].id)) n++; return n }
 
 export const usePlayer = create<PlayerState>((set, get) => {
+  const loudness = () => get().volume * gain * blend, apply = () => active?.setVolume(loudness())
+  /** Called with every report of the position. In the middle of a song it is always at full level, whatever happened before. */
+  function shape(ms: number, dur: number) {
+    if (get().status !== 'playing') return
+    const { queue, index, repeat } = get(), left = dur - ms, follows = repeat === 'all' || (repeat === 'off' && index + 1 < queue.length)
+    if (blendOn() && follows && dur > 60_000 && left > 0 && left <= FADE_OUT) { if (!blending && blend > 0.2) blendTo(0.12, left - 200, apply) }
+    else if (blend < 1 && (!blending || ms > 2 * FADE_IN)) blendTo(1, blending ? 0 : 300, apply)
+  }
   const handlers: Handlers = {
-    time: (ms, dur) => set((s) => (s.waiting ? s : { position: ms, duration: dur ?? s.duration })),
+    time: (ms, dur) => { if (get().waiting) return; set((s) => ({ position: ms, duration: dur ?? s.duration })); shape(ms, dur ?? get().duration) },
     state: (st) => {
       log('backend', { state: st, intent, track: get().current()?.id })
       // Sound that nobody asked for (a late YouTube start after pause or stop) is switched off at once.
@@ -146,6 +170,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
         return
       }
       if (st === 'blocked') { if (intent === 'play') askForTap(); return }
+      if (st === 'playing' && fadeIn) { fadeIn = false; blendTo(1, FADE_IN, apply) }
       if (st === 'playing') set({ status: 'playing', error: null, videoLive: true, needsTap: false, ...(get().needsTap ? { notice: null } : {}) })
       else if (st === 'paused') {
         set({ videoLive: false })
@@ -199,7 +224,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
   useNetwork.subscribe((n, prev) => { if (n.status === 'online' && prev.status !== 'online') void recover() })
   const backendFor = (kind: 'local' | 'youtube') => {
     if (active && active.kind !== kind) { active.pause(); if (active.kind === 'youtube') active.release(), delete backends.youtube }
-    const b = (backends[kind] ??= factories[kind](handlers)); b.setVolume(get().volume * gain); active = b; return b
+    const b = (backends[kind] ??= factories[kind](handlers)); b.setVolume(loudness()); active = b; return b
   }
 
   async function onEnded() {
@@ -209,8 +234,8 @@ export const usePlayer = create<PlayerState>((set, get) => {
     const upcoming = index + 1 < queue.length ? index + 1 : repeat === 'all' ? 0 : -1
     // The song finished from the buffer while offline: wait at the next one instead of failing.
     if (upcoming >= 0 && !online() && !queue.some(playable)) { set({ index: upcoming, position: 0, duration: queue[upcoming].durationMs ?? 0 }); hold(); return }
-    if (upcoming >= 0) await get().next()
-    else { set({ status: 'paused', position: 0 }); active?.seek(0); syncMediaSession() }
+    if (upcoming >= 0) { fadeIn = blendOn(); if (fadeIn) { clearInterval(blendTimer); blending = false; blend = 0.12 } await get().next() }
+    else { set({ status: 'paused', position: 0, ranOut: true }); active?.seek(0); syncMediaSession() }
   }
 
   /** The phone refused to start the video by itself: show it, so one real tap on it starts the song. */
@@ -241,7 +266,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
     log('play requested', { track: get().queue[i]?.id, volume: get().volume })
     intent = 'play'
     const my = ++seq
-    clearTimeout(stallTimer); set({ waiting: false })
+    clearTimeout(stallTimer); set({ waiting: false, ranOut: false }); if (!fadeIn) blendTo(1, 0, apply)
     let q = get().queue; let idx = i
     // Skip tracks that cannot play right now (YouTube while offline).
     let skipped = 0
@@ -276,7 +301,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
   }
 
   return {
-    cleared: false,
+    cleared: false, ranOut: false,
     queue: [], queueId: 0, index: -1, status: 'idle', position: 0, duration: 0, volume: readVolume(), shuffle: false, repeat: 'off', error: null, notice: null, fullscreen: false, showVideo: false, queueOpen: false,
     current: () => get().queue[get().index] ?? null,
     waiting: false, lastStop: null,
@@ -308,12 +333,12 @@ export const usePlayer = create<PlayerState>((set, get) => {
       try { if (active.kind === 'youtube') set({ status: 'loading', error: null }); await active.play(); if (active.kind === 'local') set({ status: 'playing', error: null }); else watchStart(seq) } catch (e) { set({ error: e instanceof Error ? e.message : 'Could not resume.' }) }
       syncMediaSession()
     },
-    pause() { log('pause'); intent = 'pause'; clearTimeout(stallTimer); active?.pause(); set({ needsTap: false, waiting: false }); set((s) => (s.status === 'playing' || s.status === 'loading' ? { status: 'paused' } : s)); syncMediaSession() },
-    stop() { log('stop'); seq++; intent = 'pause'; clearTimeout(stallTimer); active?.pause(); set((s) => ({ queueId: s.queueId + 1 })); set({ waiting: false, status: 'idle', needsTap: false, position: 0, queue: [], index: -1, error: null, notice: null, fullscreen: false, showVideo: false }); syncMediaSession() },
+    pause() { log('pause'); intent = 'pause'; clearTimeout(stallTimer); active?.pause(); set({ needsTap: false, waiting: false, ranOut: false }); set((s) => (s.status === 'playing' || s.status === 'loading' ? { status: 'paused' } : s)); syncMediaSession() },
+    stop() { log('stop'); seq++; intent = 'pause'; clearTimeout(stallTimer); active?.pause(); set((s) => ({ queueId: s.queueId + 1 })); fadeIn = false; blendTo(1, 0, apply); set({ waiting: false, ranOut: false, status: 'idle', needsTap: false, position: 0, queue: [], index: -1, error: null, notice: null, fullscreen: false, showVideo: false }); syncMediaSession() },
     async next() {
       const { index, queue, repeat } = get(); if (!queue.length) return
       const n = index + 1 < queue.length ? index + 1 : repeat === 'all' ? 0 : -1
-      if (n < 0) { set({ status: 'paused', position: 0 }); active?.pause(); return }
+      if (n < 0) { set({ status: 'paused', position: 0, ranOut: true }); active?.pause(); return }
       await startAt(n, 1)
     },
     async prev() {
@@ -321,9 +346,9 @@ export const usePlayer = create<PlayerState>((set, get) => {
       if (position > 3000 || (index === 0 && repeat !== 'all')) { active?.seek(0); set({ position: 0 }); return }
       await startAt(index > 0 ? index - 1 : queue.length - 1, -1)
     },
-    seek(ms) { const d = get().duration; const t = Math.max(0, d ? Math.min(ms, d) : ms); active?.seek(t); set({ position: t }) },
-    setGain(g) { gain = Math.min(1, Math.max(0, g)); active?.setVolume(get().volume * gain) },
-    setVolume(v) { const x = Math.min(1, Math.max(0, v)); active?.setVolume(x * gain); try { localStorage.setItem(VOL_KEY, String(x)) } catch { /* */ } set({ volume: x }) },
+    seek(ms) { const d = get().duration; const t = Math.max(0, d ? Math.min(ms, d) : ms); blendTo(1, 0, apply); active?.seek(t); set({ position: t }) },
+    setGain(g) { gain = Math.min(1, Math.max(0, g)); apply() },
+    setVolume(v) { const x = Math.min(1, Math.max(0, v)); active?.setVolume(x * gain * blend); try { localStorage.setItem(VOL_KEY, String(x)) } catch { /* */ } set({ volume: x }) },
     toggleShuffle() {
       const { shuffle, queue, index } = get(); const cur = queue[index]
       if (!shuffle) { originalOrder = queue.map((t) => t.id); const mine = queue.slice(index + 1, index + 1 + pickedAhead(queue, index)); const rest = shuffled(queue.filter((t, i) => i !== index && !mine.includes(t))); set({ shuffle: true, queue: cur ? [cur, ...mine, ...rest] : rest, index: cur ? 0 : -1 }) }

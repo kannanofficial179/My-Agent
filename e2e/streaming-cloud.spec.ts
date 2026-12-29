@@ -15,11 +15,11 @@ async function signIn(page: Page, email: string) {
   await page.goto('/#/settings?s=modules'); await page.getByRole('switch', { name: /Enable Streaming/ }).check(); await page.goto('/#/streaming'); return uid
 }
 const row = (page: Page) => page.getByTestId('download-row'), player = (page: Page) => page.getByTestId('video-player'), where = (page: Page) => page.getByRole('dialog', { name: 'Where should it be saved?' })
-const tab = (page: Page, name: string) => page.getByRole('navigation', { name: 'Streaming' }).getByRole('link', { name, exact: true }).click()
+const tab = async (page: Page, name: string) => { await page.getByRole('button', { name: 'More options' }).click(); await page.getByRole('navigation', { name: 'Streaming sections' }).getByRole('button', { name: name === 'Movies' || name === 'Serials' ? `My ${name}` : name, exact: true }).click() }
 /** The fingerprint of what is stored on this device, put back together. */
 const kept = (page: Page) => page.evaluate(() => new Promise<string>((yes) => { const o = indexedDB.open('grandmaster-ai'); o.onsuccess = () => { const g = o.result.transaction('offlineParts').objectStore('offlineParts').getAll(); g.onsuccess = async () => { o.result.close(); const b = await new Blob(g.result.map((p: { blob: Blob }) => p.blob)).arrayBuffer(); yes(b.byteLength ? [...new Uint8Array(await crypto.subtle.digest('SHA-256', b))].map((x) => x.toString(16).padStart(2, '0')).join('') : '') } } }))
 async function say(page: Page, text: string) { const box = page.getByLabel('Message the assistant'); if (!(await box.isVisible())) await page.getByRole('button', { name: /assistant/i }).first().click(); await box.fill(text); await box.press('Enter') }
-async function add(page: Page) { await page.getByRole('button', { name: 'Add video' }).click(); await page.getByRole('radio', { name: 'From this device' }).click(); await page.getByLabel('Videos from this device').setInputFiles(TRAVEL); await expect(where(page)).toBeVisible() }
+async function add(page: Page) { await page.getByRole('button', { name: 'More options' }).click(); await page.getByRole('button', { name: 'Add video' }).click(); await page.getByRole('radio', { name: 'From this device' }).click(); await page.getByLabel('Videos from this device').setInputFiles(TRAVEL); await expect(where(page)).toBeVisible() }
 
 test('one device sends a video to the cloud; another gets it, keeps it, watches it offline and carries on; another account sees nothing', async ({ page, browser }) => {
   const email = account('a'), uid = await signIn(page, email); await add(page)

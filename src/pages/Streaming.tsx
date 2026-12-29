@@ -1,10 +1,11 @@
 import { askConfirm, askText } from '../components/Dialogs'
 import { Loader } from '@/components/Loader'
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useShallow } from 'zustand/react/shallow'
-import { AboveVideo, useStage } from '@/streaming/stage'
-import { ArrowDown, ArrowLeft, ArrowUp, Captions, Check, ChevronDown, Cloud, Download, FolderPlus, HardDriveDownload, Info, Maximize, MoreVertical, Minimize, Search, MoreHorizontal, Play, Pause, Plus, Repeat, RotateCcw, RotateCw, SkipBack, SkipForward, Trash2, Volume2, VolumeX, X } from 'lucide-react'
+import { openSearch, page, useStage } from '@/streaming/stage'
+import { ArrowDown, ArrowLeft, ArrowUp, Captions, Check, ChevronDown, Cloud, Download, FolderPlus, Gauge, HardDriveDownload, Info, Maximize, MoreVertical, Minimize, Search, MoreHorizontal, Play, Pause, Plus, Repeat, RotateCcw, RotateCw, Settings, Share2, SkipBack, SkipForward, Trash2, Volume2, VolumeX, X } from 'lucide-react'
 import type { CollectionType, Video, VideoCategory, VideoCollection, WatchEntry } from '@/db/types'
 import { Button, Empty, Modal, Segmented, cx } from '@/components/ui'
 import { useApp } from '@/store/app'
@@ -17,6 +18,9 @@ import { Related } from '@/streaming/Related'
 import { clearRecent, recentSearches } from '@/streaming/search'
 import { usePagePublish } from '@/agent/page/context'
 import { bytes } from '@/cloud/logic'
+import { ownPicture, useShape } from '@/streaming/shape'
+import { goTo } from '@/streaming/neighbours'
+import { useZoom, type Zoom } from '@/streaming/zoom'
 import { useCloud, useCloudLibrary } from '@/cloud/store'
 import { busy, copyOf, loadOffline, useOffline } from '@/streaming/downloads'
 import { FILTERS, filtered, type Filter } from '@/streaming/shelves'
@@ -54,30 +58,55 @@ function TimeLabel() {
 }
 function Timeline() {
   const position = p.useVideo((s) => Math.floor(s.position)); const duration = p.useVideo((s) => Math.floor(s.duration))
-  return <input type="range" aria-label="Timeline" min={0} max={Math.max(1, duration)} value={position} disabled={!duration} onChange={(e) => p.seek(Number(e.target.value))} className="block h-6 w-full accent-[var(--accent)] drop-shadow-[0_1px_2px_rgba(0,0,0,0.6)]" />
+  return <input type="range" aria-label="Timeline" min={0} max={Math.max(1, duration)} value={position} disabled={!duration} onChange={(e) => p.seek(Number(e.target.value))} style={{ '--at': `${duration ? Math.min(100, (position / duration) * 100) : 0}%` } as CSSProperties} className="video-line" />
+}
+
+/** What the settings button opens: a sheet from the bottom. In full screen only the player's own frame is drawn, so there it opens `inside` it. */
+function VideoSettings({ inside = false, onClose }: { inside?: boolean; onClose: () => void }) {
+  const s = p.useVideo(useShallow((v) => ({ rate: v.rate, rates: v.rates, captions: v.captions, repeat: v.repeat }))); const [speeds, setSpeeds] = useState(false)
+  const box = useRef<HTMLDivElement>(null), closing = useRef(onClose); closing.current = onClose
+  useEffect(() => { box.current?.focus(); const key = (e: KeyboardEvent) => { if (e.key === 'Escape') closing.current() }; window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key) }, [])
+  const name = (r: number) => (r === 1 ? 'Normal' : `${r}×`), row = 'flex min-h-[48px] w-full items-center gap-4 rounded-xl px-3 text-left text-[15px] hover:bg-surface-2'
+  const Line = (o: { icon: ReactNode; label: string; value: string; on?: boolean; press: () => void }) => <button aria-pressed={o.on} onClick={o.press} className={row}>{o.icon}<span className="flex-1">{o.label}</span><span className="text-[14px] text-muted">{o.value}</span></button>
+  return (
+    <div onClick={onClose} className={cx('inset-0 flex items-end justify-center bg-black/45', inside ? 'absolute z-20' : 'fixed z-[70]')}>
+      <div ref={box} role="dialog" aria-modal="true" aria-label={speeds ? 'Playback speed' : 'Video settings'} tabIndex={-1} onClick={(e) => e.stopPropagation()} className="bobo-in m-2 max-h-[calc(100%-16px)] w-full max-w-md overflow-y-auto rounded-3xl border border-line bg-bg p-2 pb-[max(8px,env(safe-area-inset-bottom))] text-ink shadow-lg outline-none">
+        <div aria-hidden className="mx-auto mb-1 mt-0.5 h-1 w-9 rounded-full bg-surface-3" />
+        {speeds ? <>
+          <button onClick={() => setSpeeds(false)} className={cx(row, 'font-semibold')}><ArrowLeft size={19} />Playback speed</button>
+          <div role="radiogroup" aria-label="Playback speed">{s.rates.map((r) => <button key={r} role="radio" aria-checked={s.rate === r} onClick={() => { p.setRate(r); onClose() }} className={row}><span className="w-5">{s.rate === r && <Check size={18} />}</span>{name(r)}</button>)}</div>
+        </> : <>
+          <Line icon={<Gauge size={20} />} label="Playback speed" value={name(s.rate)} press={() => setSpeeds(true)} />
+          <Line icon={<Captions size={20} />} label="Captions" value={s.captions ? 'On' : 'Off'} on={s.captions} press={() => p.setCaptions(!s.captions)} />
+          <Line icon={<Repeat size={20} />} label="Loop video" value={s.repeat ? 'On' : 'Off'} on={s.repeat} press={p.toggleRepeat} />
+        </>}
+      </div>
+    </div>
+  )
 }
 
 /**
  * The app's controls, floating on the picture like any video player's, small or full screen (full screen shows only this
  * element's frame). They cover the whole picture, so no tap ever reaches the embedded player. While playing they fade;
- * a tap brings them back without pressing what was hidden under it, and a double tap on either side skips 10 seconds.
+ * a tap brings them back without pressing what was hidden under it. As on YouTube there are no skip buttons: a double tap
+ * on either side skips 10 seconds, and speed, captions and loop are behind the settings button.
  */
-export function ScreenControls({ more, hasPrevious, onFull, full = false, turned = false }: { more: boolean; hasPrevious: boolean; onFull: () => void; full?: boolean; turned?: boolean }) {
+export function ScreenControls({ more, hasPrevious, onFull, onCollapse, full = false, turned = false, zoom }: { zoom?: Zoom; more: boolean; hasPrevious: boolean; onFull: () => void; onCollapse?: () => void; full?: boolean; turned?: boolean }) {
   // not the position: that changes every second, and redrawing all of this over the picture each time drops a frame
-  const s = p.useVideo(useShallow((v) => ({ status: v.status, muted: v.muted, volume: v.volume, rate: v.rate, rates: v.rates, captions: v.captions, repeat: v.repeat, title: v.video?.title, id: v.video?.id, asked: !!v.notice })))
+  const s = p.useVideo(useShallow((v) => ({ status: v.status, muted: v.muted, volume: v.volume, captions: v.captions, title: v.video?.title, id: v.video?.id, asked: !!v.notice })))
   const playing = s.status === 'playing' || s.status === 'buffering'
   const jump = (by: number) => p.seek(p.useVideo.getState().position + by)
   const [awake, setAwake] = useState(true); const timer = useRef<number | undefined>(undefined)
   const wake = useCallback(() => { setAwake(true); window.clearTimeout(timer.current); timer.current = window.setTimeout(() => setAwake(false), 3500) }, [])
   useEffect(() => { wake(); return () => window.clearTimeout(timer.current) }, [wake])
   const shown = awake || !playing
-  const last = useRef({ at: 0, side: 0 })
+  const last = useRef({ at: 0, side: 0 }); const [settings, setSettings] = useState(false)
   // YouTube's "10 seconds" bubble: it grows with each further double tap on the same side
   const [flash, setFlash] = useState<{ side: number; total: number } | null>(null); const flashTimer = useRef<number | undefined>(undefined)
   useEffect(() => () => window.clearTimeout(flashTimer.current), [])
   const swipe = useRef<{ x: number; y: number } | null>(null)
   const tap = (e: React.MouseEvent) => {
-    e.stopPropagation()
+    e.stopPropagation(); if (zoom?.took()) return
     if ((e.target as HTMLElement).closest('button,input,select')) { wake(); return }
     // turned sideways by the app, the picture's left-to-right runs down the screen
     const box = e.currentTarget.getBoundingClientRect(); const x = turned ? (box.height ? (e.clientY - box.top) / box.height : 0.5) : box.width ? (e.clientX - box.left) / box.width : 0.5
@@ -91,90 +120,135 @@ export function ScreenControls({ more, hasPrevious, onFull, full = false, turned
   // no backdrop blur: over a moving picture it has to be recomputed on every frame
   const round = 'grid shrink-0 place-items-center rounded-full bg-black/55 transition active:scale-90 disabled:opacity-35'
   const btn = cx(round, full ? 'h-11 w-11' : 'h-9 w-9')
-  const side = cx(round, full ? 'h-14 w-14' : 'h-11 w-11')
+  const queued = more || hasPrevious || full          // on the page, a video on its own shows neither: what is next is listed right under it
+  const [seeking, setSeeking] = useState(false), [none, setNone] = useState(false)
+  const next = () => { if (seeking) return; setSeeking(true); void goTo(1).then((ok) => { if (!ok) { setNone(true); setTimeout(() => setNone(false), 1800) } }).catch(() => undefined).finally(() => setSeeking(false)) }
   const icon = full ? 20 : 16
-  // swipe down on the picture to leave full screen, like YouTube
-  const down = (e: React.TouchEvent) => { const t = e.touches[0]; swipe.current = (e.target as HTMLElement).closest('input,select') ? null : { x: t.clientX, y: t.clientY } }
+  // swipe down on the picture to leave full screen, or to shrink the small player, and up for full screen, like YouTube
+  const down = (e: React.TouchEvent) => { const t = e.touches[0]; swipe.current = e.touches.length > 1 || (e.target as HTMLElement).closest('input,select') ? null : { x: t.clientX, y: t.clientY } }
   const up = (e: React.TouchEvent) => {
-    const a = swipe.current; swipe.current = null; if (!full || !a) return
+    const a = swipe.current; swipe.current = null; if (!a || zoom?.took()) return
     const t = e.changedTouches[0]; const dx = t.clientX - a.x, dy = t.clientY - a.y
     const along = turned ? -dx : dy, across = turned ? dy : dx
-    if (along > 90 && Math.abs(across) < 70) onFull()
+    if (Math.abs(across) >= 70) return
+    if (along > 90) (full ? onFull : onCollapse)?.(); else if (along < -90 && !full && onCollapse) onFull()
   }
   return (
-    <div onClick={tap} onTouchStart={down} onTouchEnd={up} onPointerMove={(e) => { if (e.pointerType === 'mouse') wake() }} onKeyDown={wake} onFocus={wake} className={cx('absolute inset-0 z-10 touch-manipulation select-none overflow-hidden text-white', !full && 'rounded-3xl', !shown && 'cursor-none')}>
+    <>
+    <div ref={zoom?.surface} data-testid="video-surface" onClick={tap} onTouchStart={down} onTouchEnd={up} onPointerMove={(e) => { if (e.pointerType === 'mouse') wake() }} onKeyDown={wake} onFocus={wake} className={cx('absolute inset-0 z-10 select-none overflow-hidden text-white', !full && onCollapse ? 'touch-manipulation sm:rounded-3xl [@media(min-height:560px)]:touch-none' : full ? 'touch-none' : 'touch-manipulation', !shown && 'cursor-none')}>
       <div aria-label="Video controls" role="group" className={cx('relative h-full transition-opacity duration-200', shown ? 'opacity-100' : 'pointer-events-none opacity-0')}>
-        <div className={cx('absolute inset-x-0 top-0 flex items-center justify-end gap-2', full ? 'px-[max(14px,env(safe-area-inset-left))] pt-[max(14px,env(safe-area-inset-top))]' : 'p-2')}>
+        <div className={cx('absolute inset-x-0 top-0 flex items-center justify-end gap-2', full ? (turned ? 'px-[max(14px,env(safe-area-inset-top))] pt-[14px]' : 'px-[max(14px,env(safe-area-inset-left))] pt-[max(14px,env(safe-area-inset-top))]') : 'p-2')}>
           {full && <button className={btn} aria-label="Leave full screen" onClick={onFull}><ChevronDown size={icon + 4} /></button>}
+          {!full && onCollapse && <button className={cx(btn, 'mr-auto')} aria-label="Collapse player" onClick={onCollapse}><ChevronDown size={icon + 4} /></button>}
           {full && <p className="min-w-0 flex-1 truncate text-[15px] font-medium drop-shadow">{s.title}</p>}
-          {full && <button className={btn} aria-label={s.muted ? 'Unmute' : 'Mute'} onClick={p.toggleMute}>{s.muted ? <VolumeX size={icon} /> : <Volume2 size={icon} />}</button>}
-          {full && <input type="range" aria-label="Video volume" min={0} max={100} value={s.muted ? 0 : s.volume} onChange={(e) => p.setVolume(Number(e.target.value))} className="hidden h-6 w-24 accent-[var(--accent)] sm:block" />}
-          <select aria-label="Playback speed" value={s.rate} onChange={(e) => p.setRate(Number(e.target.value))} className={cx('rounded-full bg-black/55 px-2 text-[13px] [&>option]:text-black', full ? 'h-11' : 'h-9')}>{s.rates.map((r) => <option key={r} value={r}>{r}×</option>)}</select>
+          <button className={cx(btn, !full && 'max-sm:hidden')} aria-label={s.muted ? 'Unmute' : 'Mute'} onClick={p.toggleMute}>{s.muted ? <VolumeX size={icon} /> : <Volume2 size={icon} />}</button>
+          <input type="range" aria-label="Video volume" min={0} max={100} value={s.muted ? 0 : s.volume} onChange={(e) => p.setVolume(Number(e.target.value))} className="hidden h-6 w-24 accent-[var(--accent)] sm:block" />
           <button className={cx(btn, s.captions && 'ring-2 ring-accent')} aria-label="Captions" aria-pressed={s.captions} onClick={() => p.setCaptions(!s.captions)}><Captions size={icon} /></button>
-          <button className={cx(btn, s.repeat && 'ring-2 ring-accent')} aria-label="Repeat" aria-pressed={s.repeat} onClick={p.toggleRepeat}><Repeat size={icon} /></button>
+          <button className={btn} aria-label="Settings" aria-haspopup="dialog" onClick={() => setSettings(true)}><Settings size={icon + 1} /></button>
         </div>
-        <div className={cx('pointer-events-none absolute inset-x-0 top-1/2 flex -translate-y-1/2 items-center justify-center [&>button]:pointer-events-auto', full ? 'gap-5 sm:gap-10' : 'gap-3 sm:gap-6', !shown && '[&>button]:!pointer-events-none')}>
-          <button className={btn} aria-label="Previous video" disabled={!hasPrevious} onClick={() => void p.step(-1)}><SkipBack size={icon} fill="currentColor" /></button>
-          <button className={side} aria-label="Back 10 seconds" onClick={() => jump(-10)}><RotateCcw size={icon + 2} /></button>
+        <div className={cx('pointer-events-none absolute inset-x-0 top-1/2 flex -translate-y-1/2 items-center justify-center [&>button]:pointer-events-auto', full ? 'gap-10 sm:gap-14' : 'gap-8 sm:gap-10', !shown && '[&>button]:!pointer-events-none')}>
+          {queued && <button className={btn} aria-label="Previous video" disabled={!full && !hasPrevious} onClick={() => void goTo(-1)}><SkipBack size={icon} fill="currentColor" /></button>}
           {/* solid, unlike the others: YouTube draws its own play button and spinner in this very spot, and both would show. Its first one is bigger. */}
           <button className={cx(round, '!bg-black', full ? 'h-20 w-20' : s.asked ? 'h-[76px] w-[76px]' : 'h-14 w-14')} aria-label={playing ? 'Pause video' : 'Play video'} onClick={() => (playing ? p.pause() : p.play())}>{s.status === 'buffering' || s.status === 'loading' ? <Loader size={full ? 36 : 24} /> : playing ? <Pause size={full ? 36 : 24} fill="currentColor" /> : <Play size={full ? 36 : 24} fill="currentColor" className="ml-1" />}</button>
-          <button className={side} aria-label="Forward 10 seconds" onClick={() => jump(10)}><RotateCw size={icon + 2} /></button>
-          <button className={btn} aria-label="Next video" disabled={!more} onClick={() => void p.step(1)}><SkipForward size={icon} fill="currentColor" /></button>
+          {queued && <button className={btn} aria-label="Next video" disabled={!full && !more} onClick={next}>{seeking ? <Loader size={icon} /> : <SkipForward size={icon} fill="currentColor" />}</button>}
         </div>
-        <div className={cx('absolute inset-x-0 bottom-0', full ? 'px-[max(14px,env(safe-area-inset-left))] pb-[max(12px,env(safe-area-inset-bottom))] pt-8' : 'px-3 pb-1 pt-4')}>
+        <div className={cx('absolute inset-x-0 bottom-0', full ? (turned ? 'px-[max(14px,env(safe-area-inset-top))] pb-3 pt-8' : 'px-[max(14px,env(safe-area-inset-left))] pb-[max(12px,env(safe-area-inset-bottom))] pt-8') : 'px-3 pb-1 pt-4')}>
           <div className="flex items-center justify-between">
             {shown ? <TimeLabel /> : <span />}
-            {!!document.fullscreenEnabled && <button className={btn} aria-label={full ? 'Exit full screen' : 'Fullscreen'} onClick={onFull}>{full ? <Minimize size={icon} /> : <Maximize size={icon} />}</button>}
+            <span className="flex items-center gap-2">
+              <button className={btn} aria-label={full ? 'Exit full screen' : 'Fullscreen'} onClick={onFull}>{full ? <Minimize size={icon} /> : <Maximize size={icon} />}</button>
+            </span>
           </div>
           {shown ? <Timeline /> : <div className="h-6" />}
         </div>
       </div>
+      {none && <span role="status" className="pointer-events-none absolute left-1/2 top-[18%] -translate-x-1/2 rounded-full bg-black/65 px-4 py-1.5 text-[14px] font-medium">Nothing to play next</span>}
+      {full && zoom?.label && <span role="status" data-testid="zoom-label" className="pointer-events-none absolute left-1/2 top-[18%] -translate-x-1/2 rounded-full bg-black/65 px-4 py-1.5 text-[14px] font-medium">{zoom.label}</span>}
       {flash && <div aria-hidden data-testid="seek-flash" className={cx('pointer-events-none absolute inset-y-0 grid w-1/3 place-items-center text-white', flash.side < 0 ? 'left-0' : 'right-0')}><span className="flex flex-col items-center gap-1 rounded-full bg-black/55 px-5 py-4 text-[13px] font-medium">{flash.side < 0 ? <RotateCcw size={22} /> : <RotateCw size={22} />}{flash.total} seconds</span></div>}
     </div>
+    {settings && (full ? <VideoSettings inside onClose={() => setSettings(false)} /> : createPortal(<VideoSettings onClose={() => setSettings(false)} />, document.body))}
+    </>
   )
 }
 
 /**
- * The one video player. Expanded it shows every control; collapsed it becomes a mini player above the tab bar. It is the
- * same element in both shapes (only its classes change), so collapsing never reloads or stops the video.
+ * The one video player. Full size it works like YouTube's watch page: the picture stays at the top of the screen and only
+ * what is under it scrolls. Collapsed it becomes a mini player above the tab bar. It is the same element in both shapes
+ * (only its classes change), so collapsing never reloads or stops the video.
  */
-export function Watch({ data, related = false }: { data: Data; related?: boolean }) {
-  const s = p.useVideo(useShallow((v) => ({ video: v.video, queue: v.queue, collectionId: v.collectionId, status: v.status, error: v.error, notice: v.notice, captions: v.captions, front: v.front, readyAt: v.status === 'ready' ? Math.floor(v.position) : 0 })))
+export function Watch({ data }: { data: Data }) {
+  const s = p.useVideo(useShallow((v) => ({ video: v.video, queue: v.queue, collectionId: v.collectionId, status: v.status, error: v.error, notice: v.notice, captions: v.captions, front: v.front, mini: v.mini, readyAt: v.status === 'ready' ? Math.floor(v.position) : 0 })))
   const host = useRef<HTMLDivElement>(null); const frame = useRef<HTMLDivElement>(null)
   const { pathname } = useLocation(); const navigate = useNavigate()
   const onPage = pathname === '/streaming' || (/^\/streaming\/playlist\/[^/]+$/.test(pathname) && pathname !== '/streaming/playlist/new')
-  const [collapsed, setMini] = useState(false); const [isFull, setFull] = useState(false)
+  // Where the browser has no full screen for this (an iPhone), or refuses it, the player covers the page itself: `filled`.
+  const [isReal, setFull] = useState(false), [filled, setFilled] = useState(false), isFull = isReal || filled
   // The browser may refuse to turn the phone sideways. Then the player turns itself, so full screen is still landscape.
   const [noLock, setNoLock] = useState(false); const [upright, setUpright] = useState(false)
   useEffect(() => { const on = () => setUpright(window.innerHeight > window.innerWidth); on(); window.addEventListener('resize', on); return () => window.removeEventListener('resize', on) }, [])
-  const mini = collapsed || !onPage
-  const expand = () => { setMini(false); if (!onPage) navigate('/streaming'); window.scrollTo({ top: 0 }) }
+  const mini = s.mini || !onPage, setMini = (on: boolean) => p.useVideo.setState({ mini: on })
+  const expand = () => { page.y = window.scrollY; setMini(false); if (!onPage) navigate('/streaming') }
+  // going elsewhere shrinks it, and it stays small on coming back until it is tapped
+  const was = useRef(onPage); useEffect(() => { if (was.current && !onPage) p.useVideo.setState({ mini: true }); was.current = onPage }, [onPage])
+  // full size on the Streaming page, it takes the page's place; collapsing brings the page back where it was scrolled to
+  const onStreaming = pathname === '/streaming', watchPage = onStreaming && !mini && !!s.video
+  useLayoutEffect(() => {
+    if (watchPage) { useStage.setState({ watching: true }); window.scrollTo(0, 0); return () => useStage.setState({ watching: false }) }
+    const y = page.y; page.y = 0
+    if (y && onStreaming) { const t = requestAnimationFrame(() => window.scrollTo(0, y)); return () => cancelAnimationFrame(t) }
+  }, [watchPage])   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { const on = () => { const f = !!frame.current && document.fullscreenElement === frame.current; setFull(f); if (!f) setNoLock(false) }; document.addEventListener('fullscreenchange', on); return () => document.removeEventListener('fullscreenchange', on) }, [])
   useEffect(() => { if (host.current) p.attach(host.current); return () => p.detach() }, [])
-  useEffect(() => setMini(false), [s.video?.id])
   const playing = s.status === 'playing' || s.status === 'buffering'
+  const shape = useShape(s.video?.youtubeVideoId), tall = shape <= 1
   const at = s.queue.indexOf(s.video?.id ?? '')
   const more = at >= 0 && at < s.queue.length - 1
   const col = data.collections.find((c) => c.id === s.collectionId)
   const full = async () => {
+    if (filled) { setFilled(false); setNoLock(false); return }
     if (document.fullscreenElement) { await document.exitFullscreen(); return }
-    await frame.current?.requestFullscreen?.()
-    // phones turn sideways for the picture; where the browser can't (desktop, iPhone) this does nothing. Leaving unlocks it.
-    const coarse = window.matchMedia?.('(pointer: coarse)').matches
-    try { const lock = (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> } | undefined)?.lock; if (!lock) throw new Error('no lock'); await lock.call(screen.orientation, 'landscape'); setNoLock(false) } catch { setNoLock(!!coarse) }
+    try { if (!document.fullscreenEnabled || !frame.current?.requestFullscreen) throw new Error('none'); await frame.current.requestFullscreen() } catch { setFilled(true) }
   }
-  const turned = isFull && noLock && upright
+  const latestFull = useRef(full); latestFull.current = full
+  useEffect(() => { if (mini || !s.video) setFilled(false) }, [mini, s.video])
+  useEffect(() => {
+    if (!filled) return
+    const root = document.documentElement, was = root.style.overflow; root.style.overflow = 'hidden'
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !(e.target as HTMLElement).closest?.('[role="dialog"]')) { setFilled(false); setNoLock(false) } }
+    window.addEventListener('keydown', key); return () => { root.style.overflow = was; window.removeEventListener('keydown', key) }
+  }, [filled])
+  // turning the phone on its side while watching fills the screen, and turning it back returns to the page
+  useEffect(() => {
+    const o = screen.orientation as ScreenOrientation | undefined; if (!watchPage || !o?.addEventListener || !window.matchMedia?.('(pointer: coarse)').matches) return
+    let side = o.type.startsWith('landscape'), mine = false
+    const on = () => { const now = o.type.startsWith('landscape'); if (now === side) return; side = now; if (document.fullscreenElement) return; if (now && Math.min(window.screen.width, window.screen.height) < 600) { mine = true; setFilled(true) } else if (!now && mine) { mine = false; setFilled(false) } }
+    o.addEventListener('change', on); return () => o.removeEventListener('change', on)
+  }, [watchPage])
+  const picture = useRef<HTMLDivElement>(null)
+  // In full screen a phone turns sideways for an ordinary video and stays upright for one filmed upright, also when the next
+  // one in the queue has the other shape. Where the browser can't turn it (desktop, iPhone) this does nothing. Leaving unlocks it.
+  useEffect(() => {
+    if (!isFull) return
+    let gone = false; const coarse = window.matchMedia?.('(pointer: coarse)').matches
+    const lock = (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> } | undefined)?.lock
+    void (async () => { try { if (!lock) throw new Error('no lock'); await lock.call(screen.orientation, tall ? 'portrait' : 'landscape'); if (!gone) setNoLock(false) } catch { if (!gone) setNoLock(!!coarse) } })()
+    return () => { gone = true }
+  }, [isFull, tall])
+  const turned = isFull && noLock && upright && !tall
+  const zoom = useZoom({ on: isFull, picture, ratio: () => (tall ? shape : 16 / 9), turned, of: s.video?.id })
   const toggle = () => (playing ? p.pause() : p.play())
   useEffect(() => {
     if (!onPage) return
     const key = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).closest?.('input,textarea,select,button,[role="dialog"]') || e.metaKey || e.ctrlKey || e.altKey) return
+      if ((e.target as HTMLElement).closest?.('input:not([type="range"]),textarea,select,[contenteditable="true"],[role="dialog"]') || e.metaKey || e.ctrlKey || e.altKey) return
+      // a focused button keeps Space, and a slider the arrows; every other key still works after pressing one
+      const el = e.target as HTMLElement; if ((e.key === ' ' && el.closest?.('button,a')) || (e.key.startsWith('Arrow') && el.closest?.('input'))) return
       const now = p.useVideo.getState(); const flip = () => (now.status === 'playing' ? p.pause() : p.play())
       const run: Record<string, () => void> = {
         k: flip, ' ': flip, j: () => p.seek(now.position - 10), arrowleft: () => p.seek(now.position - 10), l: () => p.seek(now.position + 10), arrowright: () => p.seek(now.position + 10),
-        m: p.toggleMute, f: full, n: () => void p.step(1), p: () => void p.step(-1),
+        m: p.toggleMute, f: () => void latestFull.current(), c: () => p.setCaptions(!now.captions), n: () => void goTo(1), p: () => void goTo(-1),
       }
-      const fn = run[e.key.toLowerCase()]
+      const fn = /^\d$/.test(e.key) ? () => { if (now.duration) p.seek((now.duration * Number(e.key)) / 10) } : run[e.key.toLowerCase()]
       if (fn) { e.preventDefault(); fn() }
     }
     window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key)
@@ -182,13 +256,16 @@ export function Watch({ data, related = false }: { data: Data; related?: boolean
   const status = s.readyAt ? `Ready at ${clock(s.readyAt)}` : STATUS[s.status]
   const small = 'grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface-2 active:scale-95 disabled:opacity-40'
   return (
-    <section aria-label={mini ? 'Video mini player' : 'Video player'} className={mini ? !s.front ? 'hidden' : 'float-chrome bobo-in pointer-events-none fixed inset-x-0 bottom-[calc(84px+env(safe-area-inset-bottom))] z-[56] flex justify-center px-3 lg:bottom-4 lg:left-60 lg:justify-end lg:px-6' : 'mx-auto mb-5 w-full max-w-2xl'}>
-      <div className={mini ? 'pointer-events-auto flex w-full max-w-md items-center gap-2 rounded-[22px] border border-line bg-bg p-2 shadow-lg' : ''}>
-        <div ref={frame} className={cx('relative grid place-items-center bg-transparent [&:fullscreen]:bg-black', mini ? 'w-20 shrink-0 sm:w-28' : 'w-full')}>
+    <section aria-label={mini ? 'Video mini player' : 'Video player'} className={mini ? !s.front ? 'hidden' : 'float-chrome bobo-in pointer-events-none fixed inset-x-0 bottom-[calc(84px+env(safe-area-inset-bottom))] z-[56] flex justify-center px-3 lg:bottom-4 lg:left-60 lg:justify-end lg:px-6' : 'contents'}>
+      <div className={mini ? 'pointer-events-auto flex w-full max-w-md items-center gap-2 rounded-[22px] border border-line bg-bg p-2 shadow-lg' : 'contents'}>
+        {/* Full size it sticks to the top of the screen, edge to edge on a phone. The boxes around it are "contents", so it sticks for the
+            whole page. A screen too low to hold the picture and anything else (a phone on its side) lets it scroll. */}
+        <div ref={frame} data-testid="video-frame" className={cx('grid place-items-center [&:fullscreen]:overflow-hidden [&:fullscreen]:bg-black [&:fullscreen]:pt-0', filled ? 'fixed inset-0 z-[80] overflow-hidden bg-black' : mini ? 'relative w-20 shrink-0 bg-transparent sm:w-28' : cx('relative z-20 -mx-3.5 pt-[env(safe-area-inset-top)] sm:mx-auto sm:w-full sm:max-w-2xl [@media(min-height:560px)]:sticky [@media(min-height:560px)]:top-0', tall ? 'bg-black sm:rounded-3xl [&:fullscreen]:rounded-none' : 'bg-bg'), watchPage && !filled && '-mt-4 sm:mt-0')}>
           {/* Normally this wrapper does not exist as a box. Turned by the app, it is a landscape screen laid on its side. */}
-          <div data-testid="turned-stage" className={turned ? 'absolute left-full top-0 grid origin-top-left place-items-center' : 'contents'} style={turned ? { width: '100vh', height: '100vw', transform: 'rotate(90deg)' } : undefined}>
+          <div data-testid="turned-stage" className={turned ? 'absolute left-full top-0 grid origin-top-left place-items-center' : 'contents'} style={turned ? { width: '100dvh', height: '100vw', transform: 'rotate(90deg)' } : undefined}>
           {/* While playing, taps go to the app (pause) instead of waking the embedded player's own interface. */}
-          <div onClick={() => { if (mini) expand(); else if (playing) p.pause() }} className={cx('relative aspect-video w-full overflow-hidden bg-black [&_iframe]:h-full [&_iframe]:w-full', mini ? 'cursor-pointer rounded-xl' : isFull ? (turned ? '!w-[min(100vh,177.78vw)]' : '!w-[min(100vw,177.78vh)]') : 'rounded-3xl shadow-xl', playing && 'cursor-pointer [&_iframe]:pointer-events-none')}>
+          {/* An upright video gets an upright box: taller than usual on the page, as big as the screen allows in full screen. */}
+          <div ref={picture} data-testid="video-picture" onClick={() => { if (mini) expand(); else if (playing) p.pause() }} style={tall && !mini ? { aspectRatio: shape, width: isFull ? `min(100vw, ${100 * shape}dvh)` : `min(100%, calc(min(max(56svh, 356px), 100vw) * ${shape}))` } : undefined} className={cx('relative aspect-video w-full overflow-hidden bg-black [&_iframe]:h-full [&_iframe]:w-full', mini ? 'cursor-pointer rounded-xl' : tall ? '' : isFull ? (turned ? '!w-[min(100dvh,177.78vw)]' : '!w-[min(100vw,177.78dvh)]') : 'sm:rounded-3xl', playing && 'cursor-pointer [&_iframe]:pointer-events-none')}>
             {/* The owner of this app chose to trim the embed's title and bottom bars: the player is taller than the frame (half a
                 frame, at least 72px, above and below) and only the middle shows. It is kept no taller than that, because a bigger
                 player costs more to draw. YouTube's terms don't allow this; use `top-0 h-full` always to undo it.
@@ -196,10 +273,11 @@ export function Watch({ data, related = false }: { data: Data; related?: boolean
             <div ref={host} className={cx('absolute inset-x-0', s.captions ? 'top-0 h-full' : '-top-[max(50%,72px)] h-[calc(100%_+_2_*_max(50%,72px))]')} />
             {/* small, the still picture also hides YouTube's own play button: the mini player has one beside it */}
             {s.video && ((s.status === 'ready' && !s.notice) || (mini && s.status === 'paused')) && (
-              <img src={lib.thumb(s.video).replace('mqdefault', 'hq720')} onError={(e) => { const small = lib.thumb(s.video!); if (e.currentTarget.src !== small) e.currentTarget.src = small }} onClick={(e) => { if (!mini) { e.stopPropagation(); p.play() } }} alt="" className="absolute inset-0 h-full w-full cursor-pointer object-cover" />
+              <img src={tall ? ownPicture(s.video.youtubeVideoId) : lib.thumb(s.video).replace('mqdefault', 'hq720')} onError={(e) => { const small = lib.thumb(s.video!); if (e.currentTarget.src !== small) e.currentTarget.src = small }} onClick={(e) => { if (!mini) { e.stopPropagation(); p.play() } }} alt="" className="absolute inset-0 h-full w-full cursor-pointer object-cover" />
             )}
             {s.error && s.video && !mini && (
               <div role="alert" className="absolute inset-0 grid place-items-center overflow-y-auto p-3 text-center text-white">
+                <button aria-label="Collapse player" onClick={() => setMini(true)} className="absolute left-2 top-2 z-10 grid h-9 w-9 place-items-center rounded-full bg-black/55"><ChevronDown size={20} /></button>
                 <img src={lib.thumb(s.video)} alt="" className="absolute inset-0 h-full w-full scale-110 object-cover blur-xl" />
                 <div className="relative max-w-sm rounded-2xl border border-white/20 bg-black/55 px-4 py-3 backdrop-blur-xl">
                   <p className="text-[13px] font-medium">{s.video.blocked ? 'The owner doesn’t allow this video to play inside other apps.' : s.error}</p>
@@ -212,7 +290,7 @@ export function Watch({ data, related = false }: { data: Data; related?: boolean
               </div>
             )}
           </div>
-          {(isFull || !mini) && s.video && (isFull || !s.error) && <ScreenControls key={s.video.id} full={isFull} turned={turned} more={more} hasPrevious={at > 0} onFull={() => void full()} />}
+          {(isFull || !mini) && s.video && (isFull || !s.error) && <ScreenControls key={s.video.id} zoom={zoom} full={isFull} turned={turned} more={more} hasPrevious={at > 0} onFull={() => void full()} onCollapse={() => setMini(true)} />}
           </div>
         </div>
         {mini ? <>
@@ -220,24 +298,19 @@ export function Watch({ data, related = false }: { data: Data; related?: boolean
           <button className={small} aria-label={playing ? 'Pause video' : 'Play video'} onClick={toggle}>{playing ? <Pause size={17} fill="currentColor" /> : <Play size={17} fill="currentColor" />}</button>
           {more && <button className={cx(small, 'max-[419px]:hidden')} aria-label="Next video" onClick={() => void p.step(1)}><SkipForward size={17} /></button>}
           <button className={small} aria-label="Close video" onClick={p.stop}><X size={17} /></button>
-        </> : (
-          <div className="mt-3 px-1">
-            <div className="flex items-start gap-2">
-              <div className="min-w-0 flex-1">
-                <h2 className="line-clamp-2 break-words text-[15px] font-semibold leading-snug">{s.video?.title}</h2>
-                {s.video?.channel && <p className="truncate text-[13px] text-muted">{s.video.channel}</p>}
-                <p className="truncate text-[12px] text-muted">{col ? `${col.name} · ${at + 1} of ${s.queue.length} · ` : ''}<span role="status">{status}</span></p>
-                <p className="mt-0.5 text-[12px] text-muted">YouTube video · watch online only, it can’t be downloaded</p>
-              </div>
-              {s.video && pathname === '/streaming' && <button onClick={() => openSheet('menu', s.video!.id)} aria-label="Video options" className={small}><MoreHorizontal size={18} /></button>}
-              <button onClick={() => setMini(true)} aria-label="Collapse player" className={small}><ChevronDown size={18} /></button>
-              <button onClick={p.stop} aria-label="Close video" className={small}><X size={17} /></button>
-            </div>
-          </div>
-        )}
+        </> : null}
       </div>
-      {s.notice && !mini && <p role="status" className="mt-3 text-sm text-muted">{s.notice}</p>}
-      {!mini && s.queue.length > 1 && <div className="mt-3">
+      {!mini && <div className="mx-auto mb-5 w-full max-w-2xl">
+        <div className="mt-3 flex items-start gap-2">
+          <div className="min-w-0 flex-1">
+            <h2 className="line-clamp-2 break-words text-[17px] font-semibold leading-snug">{s.video?.title}</h2>
+            {col && <p className="mt-0.5 truncate text-[12.5px] text-muted">{col.name} · {at + 1} of {s.queue.length}</p>}
+            <span role="status" className="sr-only">{status}</span>
+          </div>
+          {s.video && onStreaming && <button onClick={() => openSheet('menu', s.video!.id)} aria-label="Video options" className="-mr-2 -mt-1.5 grid h-10 w-10 shrink-0 place-items-center rounded-full text-muted hover:bg-surface-2 hover:text-ink"><MoreVertical size={19} /></button>}
+        </div>
+      {s.notice && <p role="status" className="mt-3 text-sm text-muted">{s.notice}</p>}
+      {s.queue.length > 1 && <div className="mt-4">
         <div className="mb-1 flex items-center gap-2 text-sm"><span className="flex-1 font-semibold">Queue</span><Button onClick={p.shuffleQueue}>Shuffle</Button><Button onClick={p.clearQueue}>Clear queue</Button></div>
         <ol aria-label="Queue" className="max-h-56 space-y-1 overflow-y-auto">{s.queue.map((id, i) => { const v = data.videos.find((x) => x.id === id); return v ? <li key={id} className={cx('flex items-center rounded-xl', i === at ? 'bg-accent/15 font-medium' : 'hover:bg-surface-2')}>
           <button onClick={() => void p.openVideo(id, { autoplay: true })} className="min-w-0 flex-1 truncate px-3 py-2 text-left text-sm">{i + 1}. {v.title}</button>
@@ -246,7 +319,8 @@ export function Watch({ data, related = false }: { data: Data; related?: boolean
           <button aria-label={`Remove ${v.title} from queue`} disabled={i === at} onClick={() => p.removeQueued(id)} className="p-1.5 text-muted disabled:opacity-30"><X size={15} /></button>
         </li> : null })}</ol>
       </div>}
-      {related && !mini && s.video && <Related key={s.video.id} video={s.video} saved={data.videos} />}
+      {watchPage && s.video && <Related key={s.video.id} video={s.video} saved={data.videos} />}
+      </div>}
     </section>
   )
 }
@@ -304,7 +378,11 @@ function AddVideo({ open, onClose }: { open: boolean; onClose: () => void }) {
 const Item = ({ icon, children, onClick, disabled, note, danger }: { icon: ReactNode; children: ReactNode; onClick: () => void; disabled?: boolean; note?: string; danger?: boolean }) => <button disabled={disabled} onClick={onClick} className={cx('flex min-h-[46px] w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-[15px] transition hover:bg-surface-2 disabled:hover:bg-transparent', disabled && 'text-muted', danger && 'text-bad')}><span className="shrink-0">{icon}</span><span className="min-w-0">{children}{note && <span className="block text-[12.5px] text-muted">{note}</span>}</span></button>
 function VideoMenu({ v, data, onClose, onPlay }: { v: Video; data: Data; onClose: () => void; onPlay: (id: string) => void }) {
   const entry = data.history.find((h) => h.videoId === v.id), copy = useCopy(v.id), cloud = useInCloud(v), [edit, setEdit] = useState(false), [cols, setCols] = useState(false), dest = useApp((s) => s.settings.streamDest)
-  const yt = isYouTube(v), stop = cannotPlay(v, copy), listed = lib.inMyList(data.collections, v.id), done = copy?.status === 'completed', going = !!copy && busy(copy), can = canDownload(v), up = canUpload(v, copy), others = data.collections.filter((c) => c.name !== lib.MY_LIST), inside = others.filter((c) => c.items.some((i) => i.videoId === v.id)), left = !!entry?.positionSec && !entry.completed
+  const yt = isYouTube(v), stop = cannotPlay(v, copy), listed = lib.inMyList(data.collections, v.id), done = copy?.status === 'completed', going = !!copy && busy(copy), can = canDownload(v), up = canUpload(v, copy), others = data.collections.filter((c) => c.name !== lib.MY_LIST), inside = others.filter((c) => c.items.some((i) => i.videoId === v.id)), left = !!entry?.positionSec && !entry.completed, watching = useStage((x) => x.watching), [shared, setShared] = useState(false)
+  const shareIt = async () => {
+    if (typeof navigator.share === 'function') { try { await navigator.share({ title: v.title, url: v.sourceUrl }) } catch { /* closed without sharing */ } return }
+    try { await navigator.clipboard.writeText(v.sourceUrl); setShared(true) } catch { /* the browser refused the clipboard */ }
+  }
   const save = () => { if (done) { openSheet('save', v.id); return } if (dest === 'device' && can.ok) onClose(); startSave(v, () => openSheet('save', v.id)) }
   const cloudOwn = v.source === 'cloud'
   return (
@@ -318,6 +396,8 @@ function VideoMenu({ v, data, onClose, onPlay }: { v: Video; data: Data; onClose
             : going ? <Item icon={<Download size={18} />} note={`${STATE[copy.status]}${copy.size ? ` · ${share(copy.got, copy.size)}%` : ''}`} onClick={() => { onClose(); location.hash = '#/streaming?tab=downloads' }}>See the download</Item>
               : <Item icon={<Download size={18} />} disabled={!can.ok && !up.ok && v.source !== 'file'} note={!can.ok && !up.ok && v.source !== 'file' ? can.why : undefined} onClick={save}>Download</Item>}
         <Item icon={listed ? <Check size={18} /> : <Plus size={18} />} onClick={() => void lib.setMyList(v.id, !listed)}>{listed ? 'Remove from My List' : 'Add to My List'}</Item>
+        {yt && <Item icon={shared ? <Check size={18} /> : <Share2 size={18} />} onClick={() => void shareIt()}>{shared ? 'Link copied' : 'Share'}</Item>}
+        {watching && <Item icon={<Search size={18} />} onClick={() => { onClose(); page.y = 0; openSearch(); p.useVideo.setState({ mini: true }) }}>Search videos</Item>}
         <Item icon={<Info size={18} />} onClick={() => openSheet('details', v.id)}>View details</Item>
         <Item icon={<FolderPlus size={18} />} onClick={() => setCols(!cols)}>Add to collection</Item>
         {cols && <fieldset className="mb-1 pl-11 text-sm"><legend className="sr-only">Collections</legend>{others.map((c) => <label key={c.id} className="flex items-center gap-2 py-1.5"><input type="checkbox" checked={c.items.some((i) => i.videoId === v.id)} onChange={(e) => void (e.target.checked ? lib.addToCollection(c.id, v.id) : lib.removeFromCollection(c.id, v.id))} />{c.name}</label>)}
@@ -393,14 +473,7 @@ function Collection({ c, data, onBack, onOpen }: { c: VideoCollection; data: Dat
   )
 }
 
-function WantsRelated({ on }: { on: boolean }) {
-  useEffect(() => { useStage.setState({ related: on }); return () => useStage.setState({ related: false }) }, [on])
-  return null
-}
-
 const SECTIONS: [Tab, string][] = [['home', 'Home'], ['library', 'Library'], ['downloads', 'Downloads'], ['mylist', 'My List'], ['later', 'Watch Later'], ['favourites', 'Favourite Videos'], ['serials', 'My Serials'], ['movies', 'My Movies'], ['playlists', 'My Playlists'], ['history', 'History']]
-/** The words along the top; the rest is under More options. */
-const TOP: [Tab, string][] = [['home', 'Home'], ['movies', 'Movies'], ['serials', 'Serials'], ['mylist', 'My List'], ['downloads', 'Downloads'], ['library', 'Library']]
 const TYPES: Record<'serials' | 'movies' | 'playlists', CollectionType[]> = { serials: ['serial'], movies: ['movie'], playlists: ['playlist', 'custom'] }
 const LISTS: Partial<Record<Tab, [string, string]>> = { mylist: [lib.MY_LIST, 'Choose “Add to My List” from a video’s ⋯ menu.'], later: ['Watch Later', 'Open a video’s menu, then “Add to collection”, and choose Watch Later.'], favourites: ['Favourite Videos', 'Open a video’s menu, then “Add to collection”, and choose Favourite Videos.'] }
 
@@ -418,13 +491,16 @@ function LibraryTab({ data, cards, filter, setFilter, q, setQ }: { data: Data; c
 export default function Streaming() {
   useCinema(); useCloudLibrary()
   const settings = useApp((s) => s.settings); const data = useData(); const watching = p.useVideo((s) => !!s.video && isYouTube(s.video))
-  const navigate = useNavigate(); const { state: navState } = useLocation()
+  const navigate = useNavigate(); const { state: navState, search: where } = useLocation()
   const [params, setParams] = useSearchParams(); const tab = (params.get('tab') ?? 'home') as Tab; const filter = (FILTERS.some(([f]) => f === params.get('f')) ? params.get('f') : 'all') as Filter
-  const [q, setQ] = useState(''); const [searching, setSearching] = useState(false); const [more, setMore] = useState(false); const muted = p.useVideo((s) => s.muted); const volume = p.useVideo((s) => s.volume); const [adding, setAdding] = useState(false); const openId = params.get('c'); const [name, setName] = useState('')
+  const [q, setQ] = useState(''); const searching = useStage((s) => s.searching), ask = useStage((s) => s.ask), covered = useStage((s) => s.watching); const setSearching = (on: boolean) => useStage.setState({ searching: on }); const [more, setMore] = useState(false); const muted = p.useVideo((s) => s.muted); const volume = p.useVideo((s) => s.volume); const [adding, setAdding] = useState(false); const openId = params.get('c'); const [name, setName] = useState('')
   const openCollection = (id: string) => navigate({ search: `?tab=${tab}&c=${encodeURIComponent(id)}` }, { state: { fromList: true } })
   const closeCollection = () => { if ((navState as { fromList?: boolean } | null)?.fromList) navigate(-1); else setParams({ tab }, { replace: true }) }
   const viewing = data?.collections.find((c) => c.id === openId)
   usePagePublish('collection', viewing ? { entity: { type: 'collection', id: viewing.id, name: viewing.name } } : null)
+  // being sent to a section or a search (a link, or the assistant) means wanting to see it, so the player makes room
+  useLayoutEffect(() => { if (where) p.useVideo.setState({ mini: true }) }, [where])
+  useEffect(() => () => useStage.setState({ searching: false }), [])
   if (!settings.streamingEnabled) return <Navigate to="/music" replace />
   if (!data) return null
   const byId = new Map(data.videos.map((v) => [v.id, v])); const entry = (id: string) => data.history.find((h) => h.videoId === id)
@@ -432,10 +508,8 @@ export default function Streaming() {
     const v = byId.get(id)
     if (v && cannotPlay(v, copyOf(id))) { openSheet('details', id); return }                       // its details say why, and what helps
     const file = !!v && !isYouTube(v)
-    void p.openVideo(id, { autoplay: autoplay || file, queue: c?.items.map((i) => i.videoId), collectionId: c?.id }); if (file) return
-    window.scrollTo({ top: 0, behavior: 'smooth' })
-    // As on a watch page, what follows the player is related videos: leave History, a list or the search results.
-    if (!c) { setSearching(false); setQ(''); if (tab !== 'home' || params.get('q')) setParams({}, { replace: true }) }
+    page.y = window.scrollY
+    void p.openVideo(id, { autoplay: autoplay || file, queue: c?.items.map((i) => i.videoId), collectionId: c?.id })
   }
   // Choosing a new video plays it; one that was left part-way waits at that point for you to press play.
   const choose = (id: string) => { const e = entry(id); openVideo(id, !e || e.completed || !e.positionSec) }
@@ -451,21 +525,22 @@ export default function Streaming() {
   const go = (t: Tab) => { setQ(''); setParams(t === 'home' ? {} : { tab: t }, { replace: true }); setMore(false) }
   const list = LISTS[tab], listed = list && data.collections.find((c) => c.name === list[0]), inList = pickVideos(listed?.items.map((i) => i.videoId) ?? [])
   const showCollection = (c: VideoCollection) => navigate(c.type === 'playlist' || c.type === 'custom' ? `/streaming/playlist/${c.id}` : `/streaming?tab=${c.type === 'serial' ? 'serials' : 'movies'}&c=${encodeURIComponent(c.id)}`, { state: { fromList: true } })
+  const closeSearch = () => { setSearching(false); if (params.get('q')) setParams({}, { replace: true }) }
   return (
-    <div>
-      <WantsRelated on={tab === 'home' && !showSearch && !q.trim()} />
-      <AboveVideo><header className="relative z-10 mb-1 flex items-center gap-2">
+    <>
+    {/* Under a full size video the page waits, exactly as it was left. */}
+    <div className={covered ? 'hidden' : ''}>
+      {!showSearch && <header className="relative z-10 mb-4 flex items-center gap-2">
         <Link to="/music" aria-label="Back to Music" className={cx(round, '!h-10 !w-10')}><ArrowLeft size={18} /></Link>
         <h1 className="min-w-0 flex-1 truncate text-[24px] font-bold tracking-tight sm:text-[28px]">Streaming</h1>
-        <button aria-label="Go to search" aria-pressed={showSearch} onClick={() => { if (showSearch) { setSearching(false); if (params.get('q')) setParams({}, { replace: true }) } else { setSearching(true); setTimeout(() => document.querySelector<HTMLInputElement>('input[aria-label="Search YouTube videos"]')?.focus(), 60) } }} className={cx(round, '!h-10 !w-10', showSearch && 'ring-2 ring-accent')}><Search size={17} /></button>
+        <button aria-label="Go to search" onClick={openSearch} className={cx(round, '!h-10 !w-10')}><Search size={17} /></button>
         <button aria-label="More options" onClick={() => setMore(true)} className={cx(round, '!h-10 !w-10')}><MoreVertical size={18} /></button>
-        <Button variant="primary" aria-label="Add video" onClick={() => setAdding(true)} icon={<Plus size={15} />}><span className="max-sm:hidden">Add</span></Button>
-      </header>
-      <nav aria-label="Streaming" className="hide-scrollbar relative z-10 -mx-3.5 mb-4 flex gap-5 overflow-x-auto px-3.5 sm:mx-0 sm:px-0">{TOP.map(([t, label]) => <Link key={t} to={t === 'home' ? '/streaming' : `/streaming?tab=${t}`} replace onClick={() => { setQ(''); setSearching(false) }} aria-current={tab === t && !showSearch ? 'page' : undefined} className="flex h-10 shrink-0 items-center whitespace-nowrap text-[15px] text-muted transition hover:text-ink aria-[current=page]:font-semibold aria-[current=page]:text-ink">{label}</Link>)}</nav></AboveVideo>
-      <div className={showSearch ? 'bobo-in' : 'hidden'}><SearchPanel collections={data.collections} initial={params.get('q') ?? undefined} onPlay={(id) => openVideo(id, true)} /></div>
+      </header>}
+      <div className={showSearch ? '' : 'hidden'}><SearchPanel collections={data.collections} saved={data.videos} open={showSearch && !covered} focus={ask} onClose={closeSearch} initial={params.get('q') ?? undefined} onPlay={(id) => openVideo(id, true)} onOpenSaved={choose} /></div>
+      <div className={showSearch ? 'hidden' : ''}>
       {(found || tab !== 'home') && <div className="mb-3 flex items-center gap-2"><h2 className="min-w-0 flex-1 truncate text-lg font-semibold">{found ? `Saved videos matching “${q.trim()}”` : SECTIONS.find(([t]) => t === tab)?.[1]}</h2><button onClick={() => go('home')} className="text-sm font-medium text-accent">Back to Home</button></div>}
       {found ? (found.length ? cards(found) : <Empty title="No saved video matches">Try another word.</Empty>) : <>
-        {tab === 'home' && !showSearch && (data.videos.length === 0 ? <Empty title="No videos yet">Add a video from this device, or paste a link. Tap the search icon to look on YouTube.</Empty> : <Home data={data} watching={watching} onOpen={choose} onCollection={showCollection} />)}
+        {tab === 'home' && (data.videos.length === 0 ? <Empty title="No videos yet">Tap ⋮ and choose Add video, or tap the search icon to look on YouTube.</Empty> : <Home data={data} watching={watching} onOpen={choose} onCollection={showCollection} />)}
         {tab === 'library' && <LibraryTab data={data} cards={cards} filter={filter} setFilter={(f) => setParams(f === 'all' ? { tab } : { tab, f }, { replace: true })} q={q} setQ={setQ} />}
         {tab === 'downloads' && <Downloads data={data} onPlay={(id) => openVideo(id, true)} />}
         {list && (inList.length ? <><div className="mb-4"><PlayButton onClick={() => openVideo(lib.nextInCollection(listed!, data.history) ?? inList[0].id, true, listed)}>Play</PlayButton></div>{cards(inList)}</> : <Empty title={`Nothing in ${list[0]} yet`}>{list[1]}</Empty>)}
@@ -482,7 +557,9 @@ export default function Streaming() {
           <ul className="space-y-2">{watched.map((v) => { const e = entry(v.id)!; return <li key={v.id} className="card flex items-center gap-3 !p-2"><button onClick={() => openVideo(v.id)} className="flex min-w-0 flex-1 items-center gap-3 text-left"><img src={lib.thumb(v)} alt="" className="h-12 w-20 shrink-0 rounded-lg object-cover" /><span className="min-w-0"><span className="line-clamp-2 break-words text-sm font-medium">{v.title}</span><span className="text-xs text-muted">{new Date(e.lastWatchedAt).toLocaleDateString()} · {e.completed ? 'Completed' : lib.percent(e) === null ? `At ${clock(e.positionSec)}` : `${lib.percent(e)}% watched`}</span></span></button><button aria-label={`Remove ${v.title} from history`} onClick={() => void lib.removeEntry(v.id)} className="rounded-full p-2 text-muted"><X size={16} /></button></li> })}</ul>
         </> : <Empty title="Nothing watched yet">Videos you watch appear here.</Empty>)}
       </>}
+      </div>
       <Modal open={more} onClose={() => setMore(false)} title="Streaming options">
+        <button onClick={() => { setMore(false); setAdding(true) }} className={cx(row, 'mb-2 !justify-start gap-3 bg-surface-2 font-medium hover:bg-surface-3')}><Plus size={17} />Add video</button>
         <nav aria-label="Streaming sections" className="space-y-0.5">{SECTIONS.map(([t, label]) => <button key={t} aria-current={tab === t ? 'page' : undefined} onClick={() => go(t)} className={cx(row, tab === t ? 'bg-accent/15 font-medium' : 'hover:bg-surface-2')}>{label}{tab === t && <Check size={15} />}</button>)}</nav>
         <form onSubmit={(e) => { e.preventDefault(); setMore(false) }} className="mt-3 border-t border-line pt-3"><input type="search" aria-label="Search videos" placeholder="Filter your saved videos" value={q} onChange={(e) => setQ(e.target.value)} className={field} /></form>
         {watching && <div className="mt-3 flex items-center gap-3 border-t border-line pt-3">
@@ -495,7 +572,8 @@ export default function Streaming() {
         </div>}
       </Modal>
       <AddVideo open={adding} onClose={() => setAdding(false)} />
-      <Sheets data={data} onPlay={(id, c) => openVideo(id, true, data.collections.find((x) => x.id === c))} />
     </div>
+    <Sheets data={data} onPlay={(id, c) => openVideo(id, true, data.collections.find((x) => x.id === c))} />
+    </>
   )
 }

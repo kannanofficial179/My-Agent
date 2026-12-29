@@ -11,10 +11,10 @@ const CACHE = 'gm-yt-cache'
 const RECENT = 'gm-yt-recent'
 const COUNT = 'gm-yt-count'
 export const DAILY_SEARCHES = 100
-const TTL = 24 * 3600_000
+export const TTL = 24 * 3600_000
 
-const read = <T>(k: string, d: T): T => { try { return (JSON.parse(localStorage.getItem(k) ?? 'null') as T) ?? d } catch { return d } }
-const write = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* full or private: caching is optional */ } }
+export const read = <T>(k: string, d: T): T => { try { return (JSON.parse(localStorage.getItem(k) ?? 'null') as T) ?? d } catch { return d } }
+export const write = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* full or private: caching is optional */ } }
 
 export const getSearchKey = () => read<string>(KEY, '')
 export const setSearchKey = (k: string) => (k.trim() ? write(KEY, k.replace(/[\s"']/g, '')) : localStorage.removeItem(KEY))
@@ -23,6 +23,7 @@ export const clearRecent = () => localStorage.removeItem(RECENT)
 /** Google resets quota at midnight Pacific time. This counts only searches made on this device. */
 const quotaDay = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles' }).format(new Date())
 export const searchesToday = () => { const c = read<{ day: string; n: number }>(COUNT, { day: '', n: 0 }); return c.day === quotaDay() ? c.n : 0 }
+export const countSearch = () => write(COUNT, { day: quotaDay(), n: searchesToday() + 1 })
 
 export class SearchError extends Error { constructor(message: string, readonly kind: 'quota' | 'network' | 'refused' = 'refused') { super(message) } }
 const REST = 'gm-yt-rest'
@@ -38,7 +39,7 @@ function resting(path: string, key: string): string | null {
   if (r.day) return r.day === quotaDay() ? SPENT : null
   return Date.now() < r.until ? BUSY : null
 }
-async function api<T>(path: string, params: Record<string, string>, asked = false): Promise<T> {
+export async function request<T>(path: string, params: Record<string, string>, asked = false): Promise<T> {
   const key = getSearchKey()
   if (!key) throw new SearchError('Add your YouTube Data API key in Settings → Modules to search.')
   const wait = asked ? null : resting(path, key)
@@ -58,16 +59,16 @@ async function api<T>(path: string, params: Record<string, string>, asked = fals
   return body
 }
 
-const isoSeconds = (iso = '') => { const m = /^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(iso); return m ? (+(m[1] ?? 0)) * 86400 + (+(m[2] ?? 0)) * 3600 + (+(m[3] ?? 0)) * 60 + +(m[4] ?? 0) : 0 }
+export const isoSeconds = (iso = '') => { const m = /^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(iso); return m ? (+(m[1] ?? 0)) * 86400 + (+(m[2] ?? 0)) * 3600 + (+(m[3] ?? 0)) * 60 + +(m[4] ?? 0) : 0 }
 const decode = (s = '') => s.replace(/&#39;/g, '’').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
-interface Snippet { title?: string; channelTitle?: string; channelId?: string; publishedAt?: string; description?: string; thumbnails?: { medium?: { url?: string }; default?: { url?: string } }; resourceId?: { videoId?: string }; videoOwnerChannelTitle?: string }
-const base = (kind: Kind, id: string, s: Snippet): Result => ({ kind, id, title: decode(s.title), channel: decode(s.channelTitle), channelId: s.channelId ?? '', thumbnail: s.thumbnails?.medium?.url ?? s.thumbnails?.default?.url ?? '', published: s.publishedAt?.slice(0, 10), description: decode(s.description) })
+export interface Snippet { title?: string; channelTitle?: string; channelId?: string; publishedAt?: string; description?: string; thumbnails?: { medium?: { url?: string }; default?: { url?: string } }; resourceId?: { videoId?: string }; videoOwnerChannelTitle?: string }
+export const base = (kind: Kind, id: string, s: Snippet): Result => ({ kind, id, title: decode(s.title), channel: decode(s.channelTitle), channelId: s.channelId ?? '', thumbnail: s.thumbnails?.medium?.url ?? s.thumbnails?.default?.url ?? '', published: s.publishedAt?.slice(0, 10), description: decode(s.description) })
 
 /** Durations and "may it be embedded?" come from a cheap second call (1 quota unit for 50 videos). */
 async function details(items: Result[]): Promise<Result[]> {
   const ids = items.filter((i) => i.kind === 'video').map((i) => i.id)
   if (!ids.length) return items
-  const r = await api<{ items: { id: string; contentDetails: { duration: string }; status: { embeddable: boolean }; statistics?: { viewCount?: string } }[] }>('videos', { part: 'contentDetails,status,statistics', id: ids.join(',') })
+  const r = await request<{ items: { id: string; contentDetails: { duration: string }; status: { embeddable: boolean }; statistics?: { viewCount?: string } }[] }>('videos', { part: 'contentDetails,status,statistics', id: ids.join(',') })
   const by = new Map(r.items.map((v) => [v.id, v]))
   return items.map((i) => { const v = by.get(i.id); return v ? { ...i, durationSec: isoSeconds(v.contentDetails.duration), embeddable: v.status.embeddable, views: v.statistics?.viewCount ? Number(v.statistics.viewCount) : undefined } : i })
 }
@@ -92,8 +93,8 @@ export async function search(q: string, o: { type: Kind | 'all'; embeddable?: bo
   const hit = cache[cacheKey]
   if (hit && Date.now() - hit.at < TTL) return { ...hit.page, cached: true }
 
-  write(COUNT, { day: quotaDay(), n: searchesToday() + 1 })
-  const r = await api<{ nextPageToken?: string; items: { id: { videoId?: string; playlistId?: string; channelId?: string }; snippet: Snippet }[] }>('search', params)
+  countSearch()
+  const r = await request<{ nextPageToken?: string; items: { id: { videoId?: string; playlistId?: string; channelId?: string }; snippet: Snippet }[] }>('search', params)
   const items = await details(r.items.map((i) => base(i.id.videoId ? 'video' : i.id.playlistId ? 'playlist' : 'channel', i.id.videoId ?? i.id.playlistId ?? i.id.channelId ?? '', i.snippet)))
   const page: Page = { items, next: r.nextPageToken, cached: false }
   const kept = Object.entries(cache).filter(([, v]) => Date.now() - v.at < TTL).slice(-20)
@@ -102,37 +103,8 @@ export async function search(q: string, o: { type: Kind | 'all'; embeddable?: bo
   return page
 }
 
-/**
- * The words to look for videos like this one. The API no longer offers "related videos", so they are found by title:
- * with three or more parts ("Name | Full Movie | Actors") the name is left out, so the answer isn't only the same video.
- */
-export function relatedQuery(title: string, channel = '') {
-  const parts = title.split(/[|•–—:()\[\]{}]| - /)
-    .map((t) => t.replace(/#\S+/g, ' ').replace(/\b(official|video|hd|uhd|4k|1080p|720p)\b/gi, ' ').replace(/[^\p{L}\p{M}\p{N}' ]+/gu, ' ').replace(/\s+/g, ' ').trim())
-    .filter(Boolean)
-  const words = (parts.length >= 3 ? parts.slice(1) : parts).join(' ').split(' ').filter(Boolean).slice(0, 9)
-  return (words.join(' ') || channel).slice(0, 120)
-}
-const RELATED = 'gm-yt-related'
-/** Videos like this one that can play in the app, a page at a time. About 101 quota units for a new page, then reused for a day. */
-export async function relatedVideos(v: { youtubeVideoId: string; title: string; channel?: string }, pageToken = ''): Promise<{ items: Result[]; next?: string }> {
-  const q = relatedQuery(v.title, v.channel)
-  if (!q) return { items: [] }
-  const slot = pageToken ? `${q}|${pageToken}` : q
-  const cache = read<Record<string, { at: number; items: Result[]; next?: string }>>(RELATED, {})
-  const others = (items: Result[]) => items.filter((i) => i.id !== v.youtubeVideoId && i.embeddable !== false)
-  const hit = cache[slot]
-  if (hit && Date.now() - hit.at < TTL) return { items: others(hit.items), next: hit.next }
-  write(COUNT, { day: quotaDay(), n: searchesToday() + 1 })
-  const r = await api<{ nextPageToken?: string; items: { id: { videoId?: string }; snippet: Snippet }[] }>('search', { part: 'snippet', q, type: 'video', videoEmbeddable: 'true', maxResults: '20', ...(pageToken ? { pageToken } : {}) })
-  const items = await details(r.items.filter((i) => i.id.videoId).map((i) => base('video', i.id.videoId!, i.snippet)))
-  const kept = Object.entries(cache).filter(([, c]) => Date.now() - c.at < TTL).slice(-15)
-  write(RELATED, { ...Object.fromEntries(kept), [slot]: { at: Date.now(), items, next: r.nextPageToken } })
-  return { items: others(items), next: r.nextPageToken }
-}
-
 export async function channelInfo(id: string) {
-  const r = await api<{ items: { snippet: Snippet; statistics: { subscriberCount?: string; videoCount?: string } }[] }>('channels', { part: 'snippet,statistics', id })
+  const r = await request<{ items: { snippet: Snippet; statistics: { subscriberCount?: string; videoCount?: string } }[] }>('channels', { part: 'snippet,statistics', id })
   const c = r.items[0]
   return c ? { title: decode(c.snippet.title), description: decode(c.snippet.description), thumbnail: c.snippet.thumbnails?.medium?.url ?? '', subscribers: c.statistics.subscriberCount, videos: c.statistics.videoCount } : null
 }
@@ -144,7 +116,7 @@ export async function channelInfo(id: string) {
 export async function playlistVideos(id: string, onProgress?: (read: number) => void): Promise<{ videos: Result[]; unavailable: number; more: boolean }> {
   const videos: Result[] = []; let unavailable = 0; let token = ''
   for (let page = 0; page < MAX_PAGES; page++) {
-    const r = await api<{ nextPageToken?: string; items: { snippet: Snippet }[] }>('playlistItems', { part: 'snippet', maxResults: '50', playlistId: id, ...(token ? { pageToken: token } : {}) })
+    const r = await request<{ nextPageToken?: string; items: { snippet: Snippet }[] }>('playlistItems', { part: 'snippet', maxResults: '50', playlistId: id, ...(token ? { pageToken: token } : {}) })
     const batch: Result[] = []
     for (const { snippet } of r.items) {
       const vid = snippet.resourceId?.videoId
@@ -161,6 +133,11 @@ export async function playlistVideos(id: string, onProgress?: (read: number) => 
 const MAX_PAGES = 100
 
 export interface MusicVideo { id: string; title: string; channel: string; description: string; tags: string[]; audioLanguage?: string; durationSec: number; embeddable: boolean }
+/** The published details of up to 50 videos: one small lookup, not a search. */
+export async function songDetails(ids: string[], asked = false): Promise<MusicVideo[]> {
+  const d = await request<{ items: { id: string; snippet: Snippet & { tags?: string[]; defaultAudioLanguage?: string }; contentDetails: { duration: string }; status: { embeddable: boolean } }[] }>('videos', { part: 'snippet,contentDetails,status', id: ids.slice(0, 50).join(',') }, asked)
+  return d.items.map((v) => ({ id: v.id, title: decode(v.snippet.title), channel: decode(v.snippet.channelTitle), description: decode(v.snippet.description).slice(0, 1200), tags: (v.snippet.tags ?? []).slice(0, 20), audioLanguage: v.snippet.defaultAudioLanguage, durationSec: isoSeconds(v.contentDetails.duration), embeddable: v.status.embeddable }))
+}
 const SONGS_CACHE = 'gm-yt-songs'
 /**
  * Music videos with the published details needed to check language and credits (101 quota units, cached a day).
@@ -172,12 +149,11 @@ export async function musicVideos(q: string, o: { fresh?: boolean; any?: boolean
   const cache = read<Record<string, { at: number; items: MusicVideo[] }>>(SONGS_CACHE, {})
   const hit = o.fresh ? undefined : cache[id]
   if (hit && Date.now() - hit.at < TTL) return hit.items
-  write(COUNT, { day: quotaDay(), n: searchesToday() + 1 })
-  const r = await api<{ items: { id: { videoId?: string } }[] }>('search', { part: 'id', q, type: 'video', ...(o.any ? {} : { videoCategoryId: '10', videoEmbeddable: 'true' }), maxResults: '50' }, o.fresh || o.asked)
+  countSearch()
+  const r = await request<{ items: { id: { videoId?: string } }[] }>('search', { part: 'id', q, type: 'video', ...(o.any ? {} : { videoCategoryId: '10', videoEmbeddable: 'true' }), maxResults: '50' }, o.fresh || o.asked)
   const ids = r.items.map((i) => i.id.videoId).filter(Boolean)
   if (!ids.length) return []
-  const d = await api<{ items: { id: string; snippet: Snippet & { tags?: string[]; defaultAudioLanguage?: string }; contentDetails: { duration: string }; status: { embeddable: boolean } }[] }>('videos', { part: 'snippet,contentDetails,status', id: ids.join(',') }, o.asked)
-  const items = d.items.map((v) => ({ id: v.id, title: decode(v.snippet.title), channel: decode(v.snippet.channelTitle), description: decode(v.snippet.description).slice(0, 1200), tags: (v.snippet.tags ?? []).slice(0, 20), audioLanguage: v.snippet.defaultAudioLanguage, durationSec: isoSeconds(v.contentDetails.duration), embeddable: v.status.embeddable }))
+  const items = await songDetails(ids as string[], o.asked)
   write(SONGS_CACHE, { ...Object.fromEntries(Object.entries(cache).filter(([, c]) => Date.now() - c.at < TTL).slice(-6)), [id]: { at: Date.now(), items } })
   return items
 }

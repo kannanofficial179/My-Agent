@@ -20,13 +20,20 @@
 .cine-card button:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 
 /* the big picture at the top reaches the edges of the page and melts into it */
-.cine-hero { position: relative; margin: -146px -14px 18px; min-height: min(78svh, 600px); display: flex; align-items: flex-end; overflow: hidden; }
+.cine-hero { position: relative; margin: -102px -14px 18px; min-height: min(78svh, 600px); display: flex; align-items: flex-end; overflow: hidden; }
 .cine-hero-art { position: absolute; inset: 0; -webkit-mask-image: linear-gradient(#000 45%, transparent 98%); mask-image: linear-gradient(#000 45%, transparent 98%); }
 .cine-hero-art img { width: 100%; height: 100%; object-fit: cover; object-position: center 25%; }
 .cine-hero-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgb(11 11 13 / .72), transparent 30%), linear-gradient(90deg, rgb(11 11 13 / .78), rgb(11 11 13 / .25) 55%, transparent); }
 @media (min-width: 640px) { .cine-hero { margin-inline: -24px; } }
-@media (min-width: 1024px) { .cine-hero { margin: -162px -40px 22px; min-height: min(76vh, 680px); } }
+@media (min-width: 1024px) { .cine-hero { margin: -118px -40px 22px; min-height: min(76vh, 680px); } }
 @media (min-width: 1580px) { .cine-hero-art { -webkit-mask-image: linear-gradient(#000 45%, transparent 98%), linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent); -webkit-mask-composite: source-in; mask-image: linear-gradient(#000 45%, transparent 98%), linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent); mask-composite: intersect; } }
+/* the video's timeline: a thin line, the watched part in colour */
+.video-line { --h: 4px; display: block; width: 100%; height: 24px; background: none; -webkit-appearance: none; appearance: none; cursor: pointer; }
+.video-line::-webkit-slider-runnable-track { height: var(--h); border-radius: 9px; background: linear-gradient(90deg, var(--accent) var(--at), rgb(255 255 255 / .4) var(--at)); }
+.video-line::-moz-range-track { height: var(--h); border-radius: 9px; background: linear-gradient(90deg, var(--accent) var(--at), rgb(255 255 255 / .4) var(--at)); }
+.video-line::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 50%; background: var(--accent); }
+.video-line::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: var(--accent); }
+
 .cine-in { animation: cine-in .32s ease both; }
 @keyframes cine-in { from { opacity: 0; transform: translateY(10px); } }
 @media (prefers-reduced-motion: reduce) { .cine-in { animation: none; } .cine-art { transition: none; } }

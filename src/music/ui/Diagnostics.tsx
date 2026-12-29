@@ -24,7 +24,7 @@ export function MusicDiagnostics() {
       <Disclosure title="Music recommendation diagnostics" hint="Why Bobo picks what it picks" onOpen={load}>
         {error ? <ErrorState message={error} onRetry={load} /> : !d ? <Loading /> : (
           <div className="space-y-1">
-            <p>{d.total} songs · missing artist {d.missing.artist}, movie {d.missing.movie}, genre {d.missing.genre}, language {d.missing.language}. Audio is not analysed.</p>
+            <p>{d.total} songs · missing artist {d.missing.artist}, movie {d.missing.movie}, genre {d.missing.genre}, language {d.missing.language}. Only files on this device are measured, for tempo and loudness.</p>
             <p>{d.byMood.map((m) => `${m.mood} ${m.count}`).join(' · ')}</p>
             <List title="No mood evidence" items={d.unclassified} />
             <List title="Low confidence" items={d.lowConfidence} />

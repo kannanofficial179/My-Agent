@@ -3,7 +3,7 @@ import { Loader } from '@/components/Loader'
 import { useShareAction } from '@/share/ui/ShareButton'
 import { fromMusic } from '@/share/serialize'
 import { Share2 } from 'lucide-react'
-import { RefreshCw, Crop, ArrowDown, ArrowUp, Heart, ListMusic, ListPlus, MoreHorizontal, Pencil, Play, Plus, Search, Shuffle, Trash2, Link2, Music2, WifiOff, X, ChevronLeft, ListEnd, ListStart, Check } from 'lucide-react'
+import { RefreshCw, Crop, ArrowDown, ArrowUp, Heart, ListMusic, ListPlus, MoreHorizontal, Radio as RadioIcon, Pencil, Play, Plus, Search, Shuffle, Trash2, Link2, Music2, WifiOff, X, ChevronLeft, ListEnd, ListStart, Check } from 'lucide-react'
 import type { Playlist, Track } from '@/db/types'
 import { Button, Empty, Modal, cx } from '@/components/ui'
 import { useApp } from '@/store/app'
@@ -14,31 +14,31 @@ import { counts, fetchMissing, fetchable, useMissing } from '@/music/missing'
 import { patchContext } from '@/agent/context'
 import * as lib from '@/music/library'
 import { usePlayer } from '@/music/player'
+import { songInfo } from '@/music/mood'
 import { extractLinks, fetchLinkMeta, parseYouTubeUrl, videoRef, type YouTubeRef } from '@/music/youtube'
 import { expandPlaylist } from '@/music/backends'
+import { flowFrom, playFromList } from '@/music/autoplay'
 import { Artwork, TrackMeta, fmt, useLibrary, useOnline } from '@/music/ui/parts'
 import { useEffect } from 'react'
-import { Link, useLocation, useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { rememberOpen, reopen, usePagePublish } from '@/agent/page/context'
 import { SongDetails } from '@/music/ui/SongDetails'
 import { Cover, Credits, Details, Discovery, Finder, Mixes, TYPE_LABEL } from '@/music/ui/Collections'
-import { CollectionCard, Grid, Group, SyncLine, Tabs } from '@/music/ui/kit'
+import { CollectionCard, Grid, Group, SyncLine } from '@/music/ui/kit'
 import { curate } from '@/music/curator'
+import { MusicHome } from '@/music/ui/Home'
 import { SearchView } from '@/music/ui/SearchView'
 
 type Tab = 'library' | 'playlists' | 'search' | 'favourites'
 
-function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
-  return <section className="mb-6"><div className="mb-2 flex items-center justify-between"><h2 className="m-h2">{title}</h2>{action}</div>{children}</section>
-}
-
-function TrackRow({ t, list, index, onMenu, extra }: { t: Track; list: Track[]; index: number; onMenu: (t: Track) => void; extra?: ReactNode }) {
+/** `ordered`: a list with an order of its own, such as a playlist, plays on in it. Any other song starts its own flow. */
+function TrackRow({ t, list, index, onMenu, extra, ordered }: { t: Track; list: Track[]; index: number; onMenu: (t: Track) => void; extra?: ReactNode; ordered?: boolean }) {
   const cur = usePlayer((s) => s.queue[s.index]); const status = usePlayer((s) => s.status); const online = useOnline()
   const isCur = cur?.id === t.id; const unavailable = t.kind === 'youtube' && !online
   // a local song synced from another device is listed, but its file isn't here
   const [elsewhere, setElsewhere] = useState(false)
   useEffect(() => { let live = true; if (t.kind === 'local') void lib.hasAudio(t).then((x) => { if (live) setElsewhere(!x) }); else setElsewhere(false); return () => { live = false } }, [t])
-  const play = () => void usePlayer.getState().playTracks(list, index)
+  const play = () => void (ordered ? usePlayer.getState().playTracks(list, index) : playFromList(list, index))
   const fav = async () => { const n = await lib.toggleFavourite(t.id); if (n) usePlayer.getState().patchTrack(n) }
   const sub = elsewhere ? 'File is on another device' : [t.artist, t.album].filter(Boolean).join(' · ')
   const icon = 'grid h-10 w-9 shrink-0 place-items-center rounded-full'
@@ -46,20 +46,20 @@ function TrackRow({ t, list, index, onMenu, extra }: { t: Track; list: Track[]; 
     <li className={cx('group flex items-center gap-1 rounded-xl py-1.5 pl-1.5 transition-colors hover:bg-surface-2/70', isCur && 'bg-accent/10')} data-testid="track-row">
       <button onClick={play} disabled={elsewhere} aria-label={`Play ${t.title}`} className="flex min-w-0 flex-1 items-center gap-3 text-left disabled:opacity-60">
         <Artwork track={t} className="h-12 w-12" rounded="rounded-lg" playing={isCur && status === 'playing'} />
-        <span className="block min-w-0 flex-1"><span className="m-row-title line-clamp-2 [overflow-wrap:anywhere] sm:line-clamp-1">{t.title}</span><span className="m-meta block truncate">{sub || '\u00A0'}</span></span>
+        <span className="block min-w-0 flex-1"><span className={cx('block truncate text-[15px] font-medium leading-snug', isCur && 'text-accent')} title={t.title}>{songInfo(t).title}</span><span className="m-meta block truncate">{sub || '\u00A0'}</span></span>
       </button>
       {unavailable && <span title="Needs internet" className="text-muted"><WifiOff size={14} aria-label="Needs internet" /></span>}
       {t.durationMs ? <span className="m-label shrink-0 pl-1 tabular-nums max-sm:hidden">{fmt(t.durationMs)}</span> : null}
       {extra}
-      <button onClick={() => void fav()} aria-label={t.favourite ? `Remove ${t.title} from favourites` : `Add ${t.title} to favourites`} aria-pressed={t.favourite} className={cx(icon, 'transition', t.favourite ? 'text-[#c4808f]' : 'text-muted hover:text-ink')}><Heart size={17} fill={t.favourite ? 'currentColor' : 'none'} /></button>
+      <button onClick={() => void fav()} aria-label={t.favourite ? `Remove ${t.title} from favourites` : `Add ${t.title} to favourites`} aria-pressed={t.favourite} className={cx(icon, 'transition', t.favourite ? 'text-[#c4808f]' : 'text-muted hover:text-ink max-sm:hidden')}><Heart size={17} fill={t.favourite ? 'currentColor' : 'none'} /></button>
       <button onClick={() => onMenu(t)} aria-label={`More options for ${t.title}`} className={cx(icon, 'text-muted hover:bg-surface-2 hover:text-ink')}><MoreHorizontal size={18} /></button>
     </li>
   )
 }
 
-function TrackList({ tracks, onMenu, empty }: { tracks: Track[]; onMenu: (t: Track) => void; empty?: ReactNode }) {
+function TrackList({ tracks, onMenu, empty, ordered }: { tracks: Track[]; onMenu: (t: Track) => void; empty?: ReactNode; ordered?: boolean }) {
   if (!tracks.length) return <>{empty}</>
-  return <ul className="-ml-1.5">{tracks.map((t, i) => <TrackRow key={t.id} t={t} list={tracks} index={i} onMenu={onMenu} />)}</ul>
+  return <ul className="-ml-1.5">{tracks.map((t, i) => <TrackRow key={t.id} t={t} list={tracks} index={i} onMenu={onMenu} ordered={ordered} />)}</ul>
 }
 
 // ------------------------------------------------------------------ modals
@@ -216,6 +216,8 @@ function TrackSheet({ t, onClose, onPlaylist, onRename, onToast, inPlaylist }: {
       <ul>
         {item(<ListStart size={18} />, 'Play next', () => { p.enqueue(t, true); if (!p.queue.length) void p.playTracks([t]); onToast('Will play next.'); onClose() })}
         {item(<ListEnd size={18} />, 'Add to queue', () => { p.addToQueue(t); if (!p.queue.length) void p.playTracks([t]); onToast('Added to the queue.'); onClose() })}
+        {item(<Heart size={18} fill={t.favourite ? 'currentColor' : 'none'} />, t.favourite ? 'Remove from favourites' : 'Add to favourites', () => { void lib.toggleFavourite(t.id).then((n) => { if (n) usePlayer.getState().patchTrack(n) }); onToast(t.favourite ? 'Removed from favourites.' : 'Added to favourites.'); onClose() })}
+        {item(<RadioIcon size={18} />, 'More like this', () => { void flowFrom(t); onToast('Playing songs that go with this one.'); onClose() })}
         {item(<ListPlus size={18} />, 'Add to playlist…', () => { onPlaylist(t); onClose() })}
         {inPlaylist && item(<X size={18} />, `Remove from “${inPlaylist.name}”`, async () => { await lib.removeFromPlaylist(inPlaylist.id, t.id); onToast('Removed from the playlist.'); onClose() })}
         {sh.enabled && item(<Share2 size={18} />, 'Share…', () => { onClose(); void sh.share(() => fromMusic(t.title, [t])) })}
@@ -311,7 +313,7 @@ function PlaylistDetail({ p, tracks, onBack, onMenu, toast }: { p: Playlist; tra
         <div className="flex justify-end gap-2"><Button onClick={() => setDel(false)}>Keep</Button><Button variant="danger" onClick={async () => { await lib.deletePlaylist(p.id); toast('Playlist deleted.'); onBack() }}>Delete</Button></div>
       </Modal>
       <Details p={p} />
-      {list.length ? <ul className="-ml-1.5">{list.map((t, i) => <TrackRow key={t.id} t={t} list={list} index={i} onMenu={(x) => onMenu(x, p)} extra={<span className="hidden gap-0.5 sm:flex"><button onClick={() => void lib.reorderPlaylist(p.id, i, i - 1)} disabled={i === 0} aria-label={`Move ${t.title} up`} className="rounded-full p-1.5 text-muted hover:bg-surface-2 disabled:opacity-30"><ArrowUp size={14} /></button><button onClick={() => void lib.reorderPlaylist(p.id, i, i + 1)} disabled={i === list.length - 1} aria-label={`Move ${t.title} down`} className="rounded-full p-1.5 text-muted hover:bg-surface-2 disabled:opacity-30"><ArrowDown size={14} /></button></span>} />)}</ul>
+      {list.length ? <ul className="-ml-1.5">{list.map((t, i) => <TrackRow key={t.id} ordered t={t} list={list} index={i} onMenu={(x) => onMenu(x, p)} extra={<span className="hidden gap-0.5 sm:flex"><button onClick={() => void lib.reorderPlaylist(p.id, i, i - 1)} disabled={i === 0} aria-label={`Move ${t.title} up`} className="rounded-full p-1.5 text-muted hover:bg-surface-2 disabled:opacity-30"><ArrowUp size={14} /></button><button onClick={() => void lib.reorderPlaylist(p.id, i, i + 1)} disabled={i === list.length - 1} aria-label={`Move ${t.title} down`} className="rounded-full p-1.5 text-muted hover:bg-surface-2 disabled:opacity-30"><ArrowDown size={14} /></button></span>} />)}</ul>
         : <Empty icon={<ListMusic />} title="This playlist is empty"><Button className="mt-1" onClick={() => setAdding(true)} icon={<Plus size={15} />}>Add songs</Button></Empty>}
       <Credits p={p} />
       <SongPicker pl={adding ? p : null} tracks={tracks} onClose={() => setAdding(false)} onDone={toast} />
@@ -342,7 +344,7 @@ export default function Music() {
   const todo = params.get('do')
   // a playlist the assistant linked to
   const linked = params.get('open')
-  const visit = useLocation().key
+  const visit = useLocation().key, navigate = useNavigate()
   useEffect(() => { if (linked) { setTab('playlists'); setOpenPl(linked) } }, [linked, wanted, visit])
   // "Create & add" sends you back here with the matching box already open.
   useEffect(() => {
@@ -351,7 +353,6 @@ export default function Music() {
     setParams({}, { replace: true })
   }, [todo])   // eslint-disable-line react-hooks/exhaustive-deps
   const toast = (title: string) => notify({ title, kind: 'success' })
-  const recentP = useMemo(() => lib.recentlyPlayed(tracks, 10), [tracks]); const recentA = useMemo(() => lib.recentlyAdded(tracks, 10), [tracks])
   const favs = useMemo(() => tracks.filter((t) => t.favourite), [tracks])
   const openedPl = playlists.find((p) => p.id === openPl) ?? null
   const shownPl = tab === 'playlists' ? openedPl : null
@@ -362,26 +363,22 @@ export default function Music() {
 
   return (
     <div className="max-lg:pb-16">
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <div className="min-w-0"><h1 className="m-page-title">Music</h1><p className="m-meta">{tracks.length} song{tracks.length === 1 ? '' : 's'} · {playlists.length} playlist{playlists.length === 1 ? '' : 's'}</p><SyncLine /></div>
-        <div className="flex shrink-0 items-center gap-2">
-          <Link to="/music/add"><Button variant="primary" icon={<Plus size={15} />}>Create &amp; add</Button></Link>
-        </div>
+      <div className="mb-3 flex items-center gap-2">
+        <h1 className="min-w-0 flex-1 text-[30px] font-bold leading-tight tracking-[-0.03em]">Music</h1>
+        <button onClick={() => { setTab(tab === 'search' ? 'library' : 'search'); setOpenPl(null) }} aria-label="Search songs" aria-pressed={tab === 'search'} className={cx('grid h-11 w-11 place-items-center rounded-full transition active:scale-95', tab === 'search' ? 'bg-ink text-bg' : 'bg-surface-2 hover:bg-surface-3')}><Search size={20} /></button>
+        <button onClick={() => navigate('/music/add')} aria-label="Create & add" title="Create & add" className="grid h-11 w-11 place-items-center rounded-full bg-surface-2 transition hover:bg-surface-3 active:scale-95"><Plus size={22} /></button>
       </div>
       {!online && <div role="status" className="tint t-remind m-meta mb-3 flex items-center gap-2 rounded-2xl px-3.5 py-2.5"><WifiOff size={15} className="shrink-0" />You’re offline. Playback resumes when you reconnect.</div>}
 
-      <div className="mb-5"><Tabs<Tab> label="Music sections" value={tab} onChange={(t) => { setTab(t); setOpenPl(null) }} options={[{ value: 'library', label: 'Library' }, { value: 'playlists', label: 'Playlists' }, { value: 'search', label: 'Search' }, { value: 'favourites', label: `Favourites${favs.length ? ` · ${favs.length}` : ''}` }]} /></div>
+      <div role="radiogroup" aria-label="Music sections" className="hide-scrollbar -mx-3.5 -mb-0.5 flex gap-2 overflow-x-auto px-3.5 pb-5 pt-1">
+        {([['library', 'Home'], ['playlists', 'Playlists'], ['favourites', 'Favourites']] as const).map(([v, l]) => <button key={v} role="radio" aria-checked={tab === v} onClick={() => { setTab(v); setOpenPl(null) }} className={cx('m-button min-h-[38px] shrink-0 rounded-full px-4 transition active:scale-95', tab === v ? 'bg-ink text-bg' : 'bg-surface-2 hover:bg-surface-3')}>{l}</button>)}
+      </div>
 
       {!loaded ? null : tab === 'library' && (
         tracks.length === 0 ? (
           <div className="space-y-4"><Empty icon={<Music2 size={28} />} title="Your library is empty">Tap “Create & add”, then “Add song link”, paste a link, and the song name is filled in for you.</Empty></div>
         ) : (
-          <>
-            <div className="mb-6 flex gap-2"><Button variant="primary" onClick={() => playAll(false)} icon={<Play size={15} fill="currentColor" />}>Play all</Button><Button onClick={() => playAll(true)} icon={<Shuffle size={15} />}>Shuffle</Button></div>
-            {recentP.length > 0 && <Section title="Recently played"><TrackList tracks={recentP} onMenu={(t) => setMenu({ t })} /></Section>}
-            <Section title="Recently added"><TrackList tracks={recentA} onMenu={(t) => setMenu({ t })} /></Section>
-            {tracks.length > recentA.length && <Section title="All music"><TrackList tracks={tracks} onMenu={(t) => setMenu({ t })} /></Section>}
-          </>
+          <MusicHome tracks={tracks} playlists={playlists} tracksOf={(p) => tracksOf(p, tracks)} onPlaylist={(id) => { setTab('playlists'); setOpenPl(id) }} onTab={setTab} playAll={playAll} renderTracks={(list) => <TrackList tracks={list} onMenu={(t) => setMenu({ t })} />} status={<div className="mt-3 text-center"><SyncLine /></div>} />
         )
       )}
 
@@ -400,7 +397,7 @@ export default function Music() {
 
       {tab === 'search' && <SearchView tracks={tracks} playlists={playlists} loaded={loaded} onOpenPlaylist={(id) => { setTab('playlists'); setOpenPl(id) }} renderTracks={(list) => <TrackList tracks={list} onMenu={(t) => setMenu({ t })} />} tracksOf={(p) => tracksOf(p, tracks)} />}
 
-      {loaded && tab === 'favourites' && (favs.length ? <><div className="mb-4 flex gap-2"><Button variant="primary" onClick={() => playAll(false, favs)} icon={<Play size={15} fill="currentColor" />}>Play favourites</Button><Button onClick={() => playAll(true, favs)} icon={<Shuffle size={15} />}>Shuffle</Button></div><TrackList tracks={favs} onMenu={(t) => setMenu({ t })} /></> : <Empty icon={<Heart size={26} />} title="No favourites yet">Tap the heart next to any song — or say “add this song to my favourites” to the assistant.</Empty>)}
+      {loaded && tab === 'favourites' && (favs.length ? <><div className="mb-4 flex gap-2"><Button variant="primary" onClick={() => playAll(false, favs)} icon={<Play size={15} fill="currentColor" />}>Play favourites</Button><Button onClick={() => playAll(true, favs)} icon={<Shuffle size={15} />}>Shuffle</Button></div><TrackList tracks={favs} ordered onMenu={(t) => setMenu({ t })} /></> : <Empty icon={<Heart size={26} />} title="No favourites yet">Tap the heart next to any song — or say “add this song to my favourites” to the assistant.</Empty>)}
 
       <AddLink open={addYT} onClose={() => setAddYT(false)} onDone={toast} />
       <SongPicker pl={pickPl} tracks={tracks} onClose={() => setPickPl(null)} onDone={toast} />

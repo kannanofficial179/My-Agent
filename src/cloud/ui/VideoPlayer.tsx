@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent as K, type PointerEvent as P } from 'react'
+import { useZoom } from '@/streaming/zoom'
 import { Loader } from '@/components/Loader'
 import { createPortal } from 'react-dom'
 import { motion, useReducedMotion } from 'framer-motion'
@@ -135,10 +136,12 @@ export function VideoPlayer({ file, queue, onGo, onClose, local, stream }: { /**
     window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key)
   })
 
+  const zoom = useZoom({ on: true, picture: v, ratio: () => (v.current?.videoWidth && v.current.videoHeight ? v.current.videoWidth / v.current.videoHeight : 16 / 9), of: file.id })
+
   // a tap shows or hides the controls; two taps on a side jump; a mouse click plays or pauses
   const tapped = useRef({ t: 0, x: 0 }), single = useRef<ReturnType<typeof setTimeout>>(undefined)
   const press = (e: P) => {
-    if (e.button) return
+    if (e.button || zoom.took()) return
     const r = box.current!.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, two = Date.now() - tapped.current.t < 300; clearTimeout(single.current)
     if (e.pointerType === 'mouse') { if (two) { tapped.current.t = 0; void screenful() } else { tapped.current = { t: Date.now(), x }; single.current = setTimeout(toggle, 220) } return }
     if (two) { tapped.current.t = 0; if (x < 0.35) by(-10); else if (x > 0.65) by(10); else toggle(); wake() }
@@ -165,7 +168,8 @@ export function VideoPlayer({ file, queue, onGo, onClose, local, stream }: { /**
           onProgress={(e) => { const b = e.currentTarget.buffered, t = e.currentTarget.currentTime; for (let i = 0; i < b.length; i++) if (b.start(i) <= t + 0.1 && b.end(i) >= t) setAhead(b.end(i)) }}
           onEnded={(e) => { if (measuring.current || !e.currentTarget.ended) return;      /* only its length was being measured */ save(file, true); start.current = 0; if (next && !stream) onGo(next); else { tell('paused'); if (stream && next) { setOver(true); setBars(true) } } }} onError={failed} />
         {!allowed && <ParkedGate sound={soundGoesOn} className="absolute inset-0 z-[1] rounded-none" />}
-        <div data-testid="video-surface" className="absolute inset-0 touch-manipulation" onPointerUp={press} />
+        <div ref={zoom.surface} data-testid="video-surface" className="absolute inset-0 touch-none" onPointerUp={press} />
+        {zoom.label && <span role="status" data-testid="zoom-label" className="pointer-events-none absolute left-1/2 top-[18%] z-[1] -translate-x-1/2 rounded-full bg-black/65 px-4 py-1.5 text-[14px] font-medium">{zoom.label}</span>}
         {waiting && state !== 'error' && <span role="status" aria-label="Loading video" className="pointer-events-none absolute inset-0 grid place-items-center"><Loader size={52} /></span>}
         {over && next && <div data-testid="up-next" className="absolute inset-0 z-[1] grid place-items-center bg-black/70 p-6"><div className="w-full max-w-sm text-center"><Thumb f={next} plain className="mx-auto aspect-video w-64 rounded-xl !bg-white/10" /><p className="mt-4 text-[17px] font-medium">{next.name}</p><div className="mt-4 flex justify-center gap-2"><button onClick={() => onGo(next)} className="inline-flex h-11 items-center gap-2 rounded-md bg-white px-5 text-[15px] font-medium text-black"><Play size={17} fill="currentColor" />{stream?.nextWord}</button><button onClick={play} className="inline-flex h-11 items-center gap-2 rounded-md bg-white/15 px-5 text-[15px] font-medium"><RotateCcw size={16} />Watch again</button></div></div></div>}
         {!waiting && !over && state === 'paused' && <button type="button" aria-label="Play" onClick={toggle} className="absolute left-1/2 top-1/2 -ml-8 -mt-8 grid h-16 w-16 place-items-center rounded-full bg-black/55 transition hover:scale-105"><Play size={28} fill="currentColor" className="ml-1" /></button>}

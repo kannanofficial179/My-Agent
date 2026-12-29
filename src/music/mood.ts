@@ -4,7 +4,7 @@ import type { Track } from '@/db/types'
  * Mood understanding for the personal DJ.
  * Honest by design: a track's mood is ESTIMATED from the mood words in the SONG's own name, its genre / tags / tempo, and your corrections.
  * Movie, album, actor, composer and playlist names are never evidence: a love song from an action film is not a Mass song.
- * Hobbay does not listen to the audio, so tempo and energy are not measured. Tracks with no matching word are never claimed to match.
+ * Only files on this device are measured, for tempo and loudness (rhythm.ts); a streamed song's sound can't be read. Tracks with no matching word are never claimed to match.
  */
 export type Mode = 'feelgood' | 'mass' | 'melody' | 'romantic' | 'sad' | 'relax' | 'sleep' | 'workout' | 'focus' | 'party' | 'kuthu' | 'folk' | 'motivation' | 'travel' | 'devotional' | 'nostalgia' | 'instrumental' | 'surprise'
 export type Energy = 'high' | 'mid' | 'low'
@@ -170,7 +170,7 @@ export function buildQueue(all: Track[], o: QueueOptions): QueuePlan {
   const alternatives = picked.length >= need ? [] : [...pool].filter((t) => !pickedIds.has(t.id) && inLang(t)).sort((a, b) => (b.favourite ? 1 : 0) - (a.favourite ? 1 : 0) || b.playCount - a.playCount).slice(0, 8)
   void total; void now
   return { tracks: picked, matched: picked.length, mode: o.mode, language: o.language, shortfall: Math.max(0, need - picked.length), alternatives, nearby: nearbyList, estimated: true, relaxed,
-    note: 'Mood is estimated from the song’s name, genre, tags, tempo when known and your corrections — Hobbay does not analyse the audio.' }
+    note: 'Mood is estimated from the song’s name, genre, tags, tempo when known and your corrections, not from listening to streamed songs.' }
 }
 
 /** How alike two songs are, from the metadata they share. 0 = nothing in common. Used for "songs like this one". */

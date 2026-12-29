@@ -45,7 +45,7 @@ export function featuring(v: Pick<MusicVideo, 'title' | 'tags' | 'description' |
   return re.test(`${v.title} ${v.tags.join(' ')} ${v.channel}`)
 }
 
-const NOT_A_SONG = /\b(jukebox|juke box|all songs|songs? collection|collections?|back ?to ?back|non[ -]?stop|mashup|playlist|top ?\d+|best of|hits of|\d+ songs|full movie|trailer|teaser|promo|reaction|interview|status|shorts|karaoke|making of|live concert)\b|\bhits\b\s*(\||$)/i
+export const NOT_A_SONG = /\b(jukebox|juke box|all songs|songs? collection|collections?|back ?to ?back|non[ -]?stop|mashup|playlist|top ?\d+|best of|hits of|\d+ songs|full movie|trailer|teaser|promo|reaction|interview|status|shorts|karaoke|making of|live concert)\b|\bhits\b\s*(\||$)/i
 export const isSong = (v: Pick<MusicVideo, 'title' | 'durationSec' | 'embeddable'>) => v.embeddable && v.durationSec >= 90 && v.durationSec <= 600 && !NOT_A_SONG.test(v.title)
 
 const text = (v: MusicVideo) => `${v.title} ${v.tags.join(' ')}`

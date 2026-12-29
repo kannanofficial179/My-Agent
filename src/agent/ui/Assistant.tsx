@@ -151,7 +151,7 @@ export function Assistant() {
     <>
       {view === 'closed' && !inBrowser && (
         <motion.button initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} whileTap={{ scale: 0.93 }} onClick={() => setView('panel')} aria-label="Open assistant"
-          className={cx('float-chrome glass glass-strong fixed right-3 z-[57] grid h-12 w-12 place-items-center rounded-full text-ink shadow-lg lg:bottom-6 lg:right-6', hasTrack ? 'bottom-[calc(140px+env(safe-area-inset-bottom))] lg:bottom-[88px]' : 'bottom-[calc(80px+env(safe-area-inset-bottom))]')}>
+          className={cx('float-chrome glass glass-strong fixed right-3 z-[57] grid h-12 w-12 place-items-center rounded-full text-ink shadow-lg lg:bottom-6 lg:right-6', hasTrack ? 'bottom-[calc(152px+env(safe-area-inset-bottom))] lg:bottom-[88px]' : 'bottom-[calc(80px+env(safe-area-inset-bottom))]')}>
           <Bot size={21} strokeWidth={1.8} />
         </motion.button>
       )}

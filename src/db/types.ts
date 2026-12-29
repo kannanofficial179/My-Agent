@@ -52,6 +52,7 @@ export interface Settings {
   agentAutoFetch: boolean        // consent: fetch missing songs from YouTube without asking each time ("Web Fetch")
   // music discovery (only ever runs while Web Fetch is on)
   musicAutoCurate: boolean; musicAutoRefresh: boolean; musicAutoAdd: boolean; musicArtwork: boolean; musicWifiOnly: boolean
+  /** Songs that keep the feeling follow when the queue ends. */ musicAutoplay: boolean; /** One song fades out and the next fades in. */ musicBlend: boolean
   musicLanguage: 'tamil' | 'hindi' | 'telugu' | 'malayalam' | 'english'
   agentOnlineEnabled: boolean    // consent: use an optional online AI provider
   agentOnlineUrl: string
@@ -102,7 +103,7 @@ export const DEFAULT_SETTINGS: Settings = {
   confirmResign: true, defaultLevel: 3, defaultPersonality: 'coach', analysisDepth: 12, reducedMotion: false,
   defaultGame: 'dashboard', favorites: ['chess'], hiddenGames: [], gameSound: true, gameDifficulty: 'medium', timed: true, hints: true,
   dailyGoalMinutes: 15, preferredCategories: [], reminders: false, language: 'en',
-  agentHistory: true, chatRecall: true, agentWebSearch: false, agentAutoFetch: false, musicAutoCurate: true, musicAutoRefresh: false, musicAutoAdd: false, musicArtwork: true, musicWifiOnly: false, musicLanguage: 'tamil', agentOnlineEnabled: false, agentOnlineUrl: 'https://api.openai.com/v1', agentOnlineModel: 'gpt-4o-mini', agentShareData: false, agentShareFiles: false, agentSpeak: false, agentLang: 'en-US',
+  agentHistory: true, chatRecall: true, agentWebSearch: false, agentAutoFetch: false, musicAutoCurate: true, musicAutoRefresh: false, musicAutoAdd: false, musicArtwork: true, musicWifiOnly: false, musicAutoplay: true, musicBlend: true, musicLanguage: 'tamil', agentOnlineEnabled: false, agentOnlineUrl: 'https://api.openai.com/v1', agentOnlineModel: 'gpt-4o-mini', agentShareData: false, agentShareFiles: false, agentSpeak: false, agentLang: 'en-US',
   displayMode: 'fullscreen', homeGame: 'chess', alarmSound: true, systemNotifications: false, focusMinutes: 25,
   replyLang: 'auto', replyStyle: 'friendly', learnPrefs: true, timezone: 'Asia/Kolkata', nightModeTime: '19:00', automationsPaused: false, savedTemplates: [], morningModeTime: '07:00', morningReminderTime: '', afternoonReminderTime: '', eveningReminderTime: '',
   streamingEnabled: false, watchHistoryOn: true, continueWatchingOn: true, savePositionOn: true, streamDest: 'ask', streamWifiOnly: false, streamKeepDone: false, streamSync: true, streamTidy: true,
@@ -276,6 +277,8 @@ export interface Track {
   artwork?: string
   /** Optional descriptive metadata the user (or a file's tags) supplied. Used for mood matching when present. */
   genre?: string; language?: string; tags?: string[]; bpm?: number
+  /** Measured from a file on this device: how loud and busy it is, 0–1. `measured`: it was tried, whatever came of it. */
+  energy?: number; measured?: boolean
   /** The user's own corrections: "this is / is not a Mass song". They outrank any estimate. */
   userMoods?: Record<string, 'yes' | 'no'>
   /** "Don't play this again": never recommended (you can still play it yourself). */
