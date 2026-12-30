@@ -210,20 +210,20 @@ test('streaming layout: one player, collapse keeps playing, nothing overflows at
   await page.setViewportSize({ width: 844, height: 390 })                     // a phone held sideways
   await page.getByRole('button', { name: 'Fullscreen' }).click()
   const bar = page.getByRole('group', { name: 'Video controls' })
-  for (const name of ['Leave full screen', 'Captions', 'Settings', 'Mute']) await expect(bar.getByRole('button', { name })).toBeInViewport({ ratio: 1 })
+  for (const name of ['Leave full screen', 'Captions', 'Settings']) await expect(bar.getByRole('button', { name })).toBeInViewport({ ratio: 1 })
   const at = async () => Number(await bar.getByLabel('Timeline').inputValue())
-  await bar.getByRole('button', { name: 'Pause video' }).click()
+  await page.getByRole('button', { name: 'Pause video' }).click()
   const t0 = await at(); await skip(page, 1); await expect.poll(at).toBeGreaterThanOrEqual(t0 + 9)
   await page.waitForTimeout(400); await skip(page, -1); await expect.poll(at).toBeLessThanOrEqual(t0 + 1)
   await bar.getByLabel('Timeline').fill('300'); await expect.poll(at).toBe(300)
-  await bar.getByRole('button', { name: 'Mute' }).click(); await bar.getByRole('button', { name: 'Unmute' }).click()
-  await bar.getByLabel('Video volume').fill('40'); await expect(bar.getByLabel('Video volume')).toHaveValue('40')
+  await expect(bar.getByRole('button', { name: /mute/i })).toHaveCount(0); await expect(bar.getByLabel('Video volume')).toHaveCount(0)          // full screen has no volume buttons: the arrow keys do it
+  await page.keyboard.press('ArrowDown'); await expect(page.getByText('Volume 95%')).toBeVisible()
   await speed(page, '1.5×'); await bar.getByRole('button', { name: 'Settings' }).click(); await expect(page.getByRole('dialog', { name: 'Video settings' })).toContainText('1.5×')
   if (shots) await page.screenshot({ path: `${shots}/settings-full.png` })
   await page.getByRole('button', { name: /Loop video/ }).click(); await expect(page.getByRole('button', { name: /Loop video/ })).toHaveAttribute('aria-pressed', 'true'); await page.getByRole('button', { name: /Loop video/ }).click()
   await page.mouse.click(20, 20); await expect(page.getByRole('dialog')).toHaveCount(0)
   for (const name of ['Captions']) { const x = bar.getByRole('button', { name }); await x.click(); await expect(x).toHaveAttribute('aria-pressed', 'true'); await x.click(); await expect(x).toHaveAttribute('aria-pressed', 'false') }
-  await bar.getByRole('button', { name: 'Play video' }).click(); await expect(bar.getByRole('button', { name: 'Pause video' })).toBeVisible()
+  await page.getByRole('button', { name: 'Play video' }).click(); await expect(page.getByRole('button', { name: 'Pause video' })).toBeVisible()
   if (shots) await page.screenshot({ path: `${shots}/fullscreen.png` })
   await bar.getByRole('button', { name: 'Leave full screen' }).click()
   await expect(bar.getByRole('button', { name: 'Leave full screen' })).toHaveCount(0)
@@ -271,7 +271,7 @@ test('watching works like YouTube: the picture stays put, only the list scrolls,
   await page.waitForTimeout(400); if (shots) await page.screenshot({ path: `${shots}/yt-home.png` })
   await expect(page.getByRole('navigation', { name: /^Streaming/ })).toHaveCount(0); await expect(page.getByRole('button', { name: 'Add video' })).toHaveCount(0)
   await page.getByRole('button', { name: 'More options' }).click(); await expect(page.getByRole('button', { name: 'Add video' })).toBeVisible()
-  for (const name of ['Home', 'My Movies', 'My Serials', 'My List', 'Downloads', 'Library']) await expect(page.getByRole('navigation', { name: 'Streaming sections' }).getByRole('button', { name, exact: true })).toBeVisible()
+  for (const name of ['Home', 'My Movies', 'My Serials', 'My List', 'Downloads', 'Saved videos', 'History']) await expect(page.getByRole('navigation', { name: 'Streaming sections' }).getByRole('button', { name, exact: true })).toBeVisible()
   await page.waitForTimeout(300); if (shots) await page.screenshot({ path: `${shots}/yt-more.png` })
   await page.keyboard.press('Escape')
 
@@ -383,7 +383,8 @@ for (const kind of ['full screen', 'no full screen in the browser'] as const) te
   await page.goto('/#/settings?s=modules'); await page.getByRole('switch', { name: /Enable Streaming/ }).check(); await page.goto('/#/streaming'); await page.reload(); await add(page, `https://youtu.be/${A}`); await add(page, `https://youtu.be/${B}`)
   await page.getByRole('button', { name: 'Open Episode One' }).first().click(); await page.getByRole('button', { name: 'Pause video' }).click()
   const press = (name: string) => page.getByRole('button', { name, exact: true }).click(), frame = page.getByTestId('video-frame'), box = async () => { const b = (await frame.boundingBox())!; return [b.x, b.y, b.width, b.height].map(Math.round) }
-  await press('Fullscreen'); await expect.poll(box).toEqual([0, 0, 844, 390])
+  // opened on a phone that is already on its side, it fills the screen by itself; leaving and pressing the button does it too
+  await expect.poll(box).toEqual([0, 0, 844, 390]); await press('Exit full screen'); await press('Fullscreen'); await expect.poll(box).toEqual([0, 0, 844, 390])
   expect(await page.evaluate(() => { const e = document.elementFromPoint(422, 380); return !!e?.closest('[data-testid=video-frame]') })).toBe(true)                       // nothing of the page is over it
 
   // there is no zoom button: near the size that fills the long screen it takes exactly that, and near the whole picture that
@@ -405,7 +406,7 @@ for (const kind of ['full screen', 'no full screen in the browser'] as const) te
 
   // every button does its job here
   await press('Play video'); await expect(page.getByRole('button', { name: 'Pause video' })).toBeVisible(); await press('Pause video')
-  await press('Mute'); await press('Unmute'); await expect(page.getByRole('button', { name: 'Mute', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: /mute/i })).toHaveCount(0); await expect(page.getByLabel('Video volume')).toBeHidden()
   await press('Captions'); await expect(page.getByRole('button', { name: 'Captions', exact: true })).toHaveAttribute('aria-pressed', 'true'); await press('Captions')
   await speed(page, '1.5×'); await press('Settings'); await expect(page.getByRole('dialog', { name: 'Video settings' })).toContainText('1.5×'); await page.keyboard.press('Escape').catch(() => undefined)
   if (!(await page.getByRole('button', { name: 'Leave full screen' }).count())) await press('Fullscreen')            // a real browser's Escape leaves full screen as well
@@ -429,4 +430,45 @@ test('an upright phone whose browser has no full screen gets the player laid on 
   await pinch(page, 195, 250, 80, 160); await expect.poll(async () => (await page.getByTestId('video-picture').boundingBox())!.width).toBeGreaterThan(700)
   const was = (await page.getByTestId('video-picture').boundingBox())!; await drag(page, [120, 250], [120, 330]); const now = (await page.getByTestId('video-picture').boundingBox())!; expect(now.y - was.y).toBeCloseTo(80, -1); expect(Math.abs(now.x - was.x)).toBeLessThan(3)      // the picture follows the finger
   await page.getByRole('button', { name: 'Leave full screen' }).click(); await expect(page.getByTestId('turned-stage')).toHaveCSS('display', 'contents'); await expect(page.getByRole('heading', { name: 'Episode One' })).toBeVisible()
+})
+
+test('streaming: the search bar has a microphone, and ⋮ leads to history and saved videos, also while watching', async ({ page }) => {
+  test.setTimeout(60_000); page.setDefaultTimeout(10_000); const shots = process.env.SHOTS
+  const errors: string[] = []; page.on('pageerror', (e) => errors.push(String(e)))
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.addInitScript(() => {
+    class Mic { onresult?: (e: unknown) => void; onend?: () => void; start() { (window as unknown as { __hear: unknown }).__hear = (t: string, isFinal: boolean) => { this.onresult?.({ resultIndex: 0, results: [Object.assign([{ transcript: t }], { isFinal })] }); if (isFinal) this.onend?.() } } stop() { this.onend?.() } abort() {} }
+    Object.assign(window, { SpeechRecognition: Mic, webkitSpeechRecognition: Mic })
+  })
+  const hear = (t: string, final: boolean) => page.evaluate(([x, f]) => (window as unknown as { __hear: (t: string, f: boolean) => void }).__hear(x as string, f as boolean), [t, final])
+  await start(page)
+  await page.goto('/#/settings?s=modules'); await page.getByRole('switch', { name: /Enable Streaming/ }).check()
+  const cors = { 'access-control-allow-origin': '*' }, asked: string[] = []
+  await page.route('**/youtube/v3/search**', (r) => { asked.push(new URL(r.request().url()).searchParams.get('q')!); return r.fulfill({ json: { items: [{ id: { videoId: 'found000001' }, snippet: { title: 'Found song', channelTitle: 'Studio', channelId: 'c1', publishedAt: '2024-01-01T00:00:00Z' } }] }, headers: cors }) })
+  await page.route('**/youtube/v3/videos**', (r) => r.fulfill({ json: { items: [] }, headers: cors }))
+  await page.evaluate(() => localStorage.setItem('gm-yt-key', JSON.stringify('test-key')))
+  await page.goto('/#/streaming'); await page.reload(); await add(page, `https://youtu.be/${A}`)
+
+  await page.getByRole('button', { name: 'Go to search' }).click()
+  await page.waitForTimeout(300); if (shots) await page.screenshot({ path: `${shots}/mic-bar.png` })
+  const mic = page.getByRole('button', { name: 'Search with your voice' }), voice = page.getByRole('dialog', { name: 'Voice search' })
+  await mic.click(); await expect(voice).toContainText('Listening…'); await page.waitForTimeout(400); if (shots) await page.screenshot({ path: `${shots}/mic-listening.png` })
+  await hear('ilaiyaraaja', false); await expect(voice).toContainText('ilaiyaraaja'); if (shots) await page.screenshot({ path: `${shots}/mic-heard.png` })
+  await hear('ilaiyaraaja songs', true); await expect(voice).toHaveCount(0)
+  await expect(page.getByLabel('Search YouTube videos')).toHaveValue('ilaiyaraaja songs'); await expect(page.getByRole('list', { name: 'Search results' })).toContainText('Found song')
+  await page.waitForTimeout(1200); expect(asked).toEqual(['ilaiyaraaja songs'])                          // one spoken search costs one search
+  await mic.click(); await hear('show my watch history', true)
+  await expect(page.getByRole('heading', { name: 'History', exact: true })).toBeVisible(); expect(asked).toHaveLength(1)
+
+  // while watching, the video's own ⋮ leads there too, and the video goes on in the small player
+  await page.goto('/#/streaming'); await page.getByRole('button', { name: 'Open Episode One' }).click()
+  await expect.poll(async () => (await log(page)).some((l) => l.startsWith('play'))).toBe(true)
+  const mine = page.getByRole('navigation', { name: 'Your videos' })
+  await page.getByRole('button', { name: 'Video options' }).click(); await expect(mine).toBeVisible(); await page.waitForTimeout(300); if (shots) await page.screenshot({ path: `${shots}/mic-watch-menu.png` })
+  await mine.getByRole('button', { name: 'History' }).click()
+  await expect(page.getByRole('heading', { name: 'History', exact: true })).toBeVisible(); await expect(page.getByRole('button', { name: 'Remove Episode One from history' })).toBeVisible()
+  await page.getByRole('button', { name: 'More options' }).click(); await page.waitForTimeout(300); if (shots) await page.screenshot({ path: `${shots}/mic-menu.png` })
+  await page.getByRole('navigation', { name: 'Streaming sections' }).getByRole('button', { name: 'Saved videos', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Saved videos', exact: true })).toBeVisible(); await expect(page.getByRole('button', { name: 'Open Episode One' })).toBeVisible()
+  expect(errors).toEqual([])
 })

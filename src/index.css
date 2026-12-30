@@ -389,6 +389,9 @@ input:disabled + .set-switch { opacity: .5; }
 /* A song that is loading: a ring that turns. Like the loading sign, it goes on when animations are reduced. */
 .song-ring { display: inline-block; flex-shrink: 0; border-radius: 9999px; color: var(--energy); background: conic-gradient(from 0deg, transparent 8%, currentColor 92%); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - var(--ring, 3px)), #000 calc(100% - var(--ring, 3px) + .5px)); mask: radial-gradient(farthest-side, transparent calc(100% - var(--ring, 3px)), #000 calc(100% - var(--ring, 3px) + .5px)); animation: song-ring .9s linear infinite !important; animation-duration: .9s !important; }
 .song-ring[data-plain] { color: inherit; }
+/* the microphone is on: it must be seen, so it also moves (slowly) where animations are reduced */
+.mic-pulse { animation: mic-pulse 1.5s ease-out infinite !important; opacity: .3; }
+@keyframes mic-pulse { from { transform: scale(1); opacity: .35 } to { transform: scale(1.65); opacity: 0 } }
 @keyframes song-ring { to { transform: rotate(360deg) } }
 .loader { position: relative; display: inline-block; flex-shrink: 0; pointer-events: none; }
 .loader canvas { position: absolute; left: -95%; top: -95%; width: 290%; height: 290%; max-width: none; }

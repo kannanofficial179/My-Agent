@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, ArrowUpLeft, History, MoreVertical, Search, SlidersHorizontal, X } from 'lucide-react'
+import { ArrowLeft, ArrowUpLeft, History, Mic, MoreVertical, Search, SlidersHorizontal, X } from 'lucide-react'
 import type { Video, VideoCategory, VideoCollection } from '@/db/types'
 import { Button, Modal, cx } from '@/components/ui'
 import * as lib from './library'
 import { enqueue } from './player'
 import * as api from './search'
+import { sectionSaid, VoiceSearch } from './VoiceSearch'
 
 const field = 'h-10 w-full min-w-0 truncate rounded-full border border-line bg-bg px-3 text-[13.5px]'
 const chip = 'inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-3.5 text-[13px] font-medium transition active:scale-95 disabled:opacity-40'
@@ -27,7 +28,7 @@ const save = (r: api.Result, category: VideoCategory = 'other') => lib.saveResul
  * Searching YouTube. With `onClose` its field is the page's header (back arrow, field, clear), as in YouTube's own app: earlier
  * searches and matching saved videos are offered until there are results. Without it, it is a part of a page.
  */
-export function SearchPanel({ collections, onPlay, target, initial, saved = [], open = true, focus = 0, onClose, onOpenSaved }: { collections: VideoCollection[]; onPlay: (videoId: string) => void; target?: VideoCollection; initial?: string; saved?: Video[]; open?: boolean; focus?: number; onClose?: () => void; onOpenSaved?: (id: string) => void }) {
+export function SearchPanel({ collections, onPlay, target, initial, saved = [], open = true, focus = 0, onClose, onOpenSaved, onSection }: { onSection?: (tab: string) => void; collections: VideoCollection[]; onPlay: (videoId: string) => void; target?: VideoCollection; initial?: string; saved?: Video[]; open?: boolean; focus?: number; onClose?: () => void; onOpenSaved?: (id: string) => void }) {
   const [q, setQ] = useState(initial ?? ''); const [type, setType] = useState<Pick_>(initial ? 'video' : 'all'); const [embeddable, setEmbeddable] = useState(false)
   const [items, setItems] = useState<api.Result[] | null>(null); const [next, setNext] = useState<string>(); const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const [note, setNote] = useState('')
   const [channel, setChannel] = useState<{ id: string; info: Awaited<ReturnType<typeof api.channelInfo>> } | null>(null)
@@ -79,6 +80,7 @@ export function SearchPanel({ collections, onPlay, target, initial, saved = [], 
     setQ(initial); setType('video'); setError(''); setLast({ q: initial })
     api.search(initial, { type: 'video' }).then((page) => { setItems(page.items); setNext(page.next) }, (e) => setError(e instanceof Error ? e.message : 'Search failed.'))
   }, [initial])
+  const [voice, setVoice] = useState(false)
   const input = useRef<HTMLInputElement>(null); const [focused, setFocused] = useState(false); const [recent, setRecent] = useState(api.recentSearches)
   const done = useRef(0)
   useEffect(() => { if (open && focus !== done.current) { done.current = focus; input.current?.focus() } }, [open, focus])   // asked for by a press, not by coming back to the results
@@ -115,7 +117,9 @@ export function SearchPanel({ collections, onPlay, target, initial, saved = [], 
           <input ref={input} type="search" enterKeyHint="search" autoComplete="off" aria-label="Search YouTube videos" value={q} onChange={(e) => setQ(e.target.value)} onFocus={() => { setFocused(true); setRecent(api.recentSearches()) }} onBlur={() => setFocused(false)} onKeyDown={(e) => { if (e.key === 'Escape' && onClose) onClose() }} placeholder="Search videos" className={cx('h-11 w-full !rounded-full border border-transparent bg-surface-2 pr-11 text-[16px] outline-none focus:border-line [&::-webkit-search-cancel-button]:hidden', onClose ? 'pl-4' : 'pl-10')} />
           {q && <button type="button" aria-label="Clear search" onMouseDown={(e) => e.preventDefault()} onClick={() => { setQ(''); input.current?.focus() }} className="absolute right-1 top-1 grid h-9 w-9 place-items-center rounded-full text-muted hover:text-ink"><X size={18} /></button>}
         </div>
+        <button type="button" aria-label="Search with your voice" title="Search with your voice" onClick={() => { input.current?.blur(); setVoice(true) }} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-surface-2 transition hover:bg-surface-3 active:scale-95"><Mic size={20} /></button>
       </form>
+      {voice && <VoiceSearch onClose={() => setVoice(false)} onText={(t) => { setVoice(false); const to = onSection && sectionSaid(t); if (to) onSection(to); else submit(t.replace(/[.?!]+$/, '')) }} />}
       {/* pressing a suggestion must not take the focus first: the list would be gone before the tap lands */}
       {suggesting && (kept.length > 0 || earlier.length > 0) && <ul aria-label="Search suggestions" onMouseDown={(e) => e.preventDefault()} className="mt-1">
         {kept.map((v) => <li key={v.id}><button type="button" onClick={() => { input.current?.blur(); onOpenSaved?.(v.id) }} className="flex min-h-[48px] w-full items-center gap-4 rounded-xl px-1 text-left hover:bg-surface-2"><Search size={18} className="shrink-0 text-muted" /><span className="min-w-0 flex-1 truncate text-[15px]">{v.title}</span><img src={lib.thumb(v)} alt="" className="h-9 w-16 shrink-0 rounded-md object-cover" /></button></li>)}

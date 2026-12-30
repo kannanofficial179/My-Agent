@@ -31,7 +31,10 @@ export function useZoom({ on, picture, ratio, turned = false, of }: Options): Zo
     const { w, h, r } = size(), p = picture.current; if (!p) return
     view.current = w && h ? hold(v, w, h, r) : PLAIN; const c = view.current
     p.style.transition = smooth ? 'transform .18s ease-out' : ''; p.style.transform = c.k === 1 ? '' : `translate(${c.x}px, ${c.y}px) scale(${c.k})`
-  }, [picture, size])
+    // where the middle of the picture is now, for what must lie exactly over it
+    const inside = Math.abs(c.x) < w / 2 - 36 && Math.abs(c.y) < h / 2 - 36, set = (n: string, v: string) => el?.style.setProperty(n, v)
+    set('--px', `${c.x}px`); set('--py', `${c.y}px`); set('--pk', String(c.k)); set('--bx', inside ? `${c.x}px` : '0px'); set('--by', inside ? `${c.y}px` : '0px'); set('--bk', String(inside ? Math.max(1, c.k * 0.8) : 1))
+  }, [picture, size, el])
   const say = useCallback(() => {
     const c = view.current.k, { w, h, r } = size(), f = fillOf(w, h, r)
     setLabel(c === 1 ? 'Original size' : f > 1.02 && Math.abs(c - f) < 0.01 ? 'Zoomed to fill' : `${c.toFixed(1)}×`); clearTimeout(hide.current); hide.current = setTimeout(() => setLabel(''), 900)

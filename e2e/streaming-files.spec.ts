@@ -75,14 +75,14 @@ test('a file of this device is stored, survives a refresh, and plays, seeks and 
 })
 
 test('a video can be saved from the player while it plays', async ({ page }) => {
-  await start(page); await addFile(page, TRAVEL); await page.keyboard.press('Escape'); await tab(page, 'Library'); await page.getByRole('button', { name: 'Open travel video' }).click(); await expect(player(page)).toHaveAttribute('data-state', 'playing')
+  await start(page); await addFile(page, TRAVEL); await page.keyboard.press('Escape'); await tab(page, 'Saved videos'); await page.getByRole('button', { name: 'Open travel video' }).click(); await expect(player(page)).toHaveAttribute('data-state', 'playing')
   const save = player(page).getByRole('button', { name: 'Download', exact: true }); await page.mouse.move(300, 300); await page.mouse.move(320, 310); await save.click(); await expect(where(page)).toBeVisible(); await page.keyboard.press('Escape'); await expect(where(page)).toHaveCount(0); await expect(player(page)).toHaveCount(1); expect((await stored(page)).parts).toBe(0)
   await page.mouse.move(300, 320); await save.click(); await download(page); await expect(player(page).getByRole('button', { name: 'Saved on this device' })).toBeDisabled({ timeout: 20_000 }); expect((await stored(page)).bytes).toBe(SIZE); expect(errors.get(page)).toEqual([])
 })
 
 test('with “This device” chosen in Settings, one press downloads in the background while the video plays on', async ({ page }) => {
   await start(page); await page.goto('/#/settings?s=modules'); await page.getByLabel('Where Download saves').selectOption('device'); await page.goto('/#/streaming')
-  await addFile(page, TRAVEL); await page.keyboard.press('Escape'); await tab(page, 'Library'); await page.getByRole('button', { name: 'Open travel video' }).click(); await expect(player(page)).toHaveAttribute('data-state', 'playing')
+  await addFile(page, TRAVEL); await page.keyboard.press('Escape'); await tab(page, 'Saved videos'); await page.getByRole('button', { name: 'Open travel video' }).click(); await expect(player(page)).toHaveAttribute('data-state', 'playing')
   await page.mouse.move(300, 300); await page.mouse.move(320, 310); await player(page).getByRole('button', { name: 'Download', exact: true }).click(); await expect(player(page).getByRole('button', { name: 'Saved on this device' })).toBeDisabled({ timeout: 20_000 })
   await expect(where(page)).toHaveCount(0); await expect(player(page)).toHaveAttribute('data-state', 'playing'); expect((await stored(page)).bytes).toBe(SIZE); expect(errors.get(page)).toEqual([])
 })
@@ -97,7 +97,7 @@ test('pause, resume and cancel are real, a copy can be deleted, and the original
     server.set({ pace: 0 }); await page.getByRole('button', { name: 'Resume Holiday' }).click(); await expect(row(page)).toHaveAttribute('data-status', 'completed', { timeout: 20_000 })
     expect(server.asked.at(-1)).toBe(`bytes=${half.bytes}-`); expect((await stored(page)).bytes).toBe(24 * 1024 * 1024)      // only the rest was asked for
     await page.getByRole('button', { name: 'Delete the downloaded copy of Holiday' }).click(); await page.getByRole('button', { name: 'Delete copy' }).click(); await expect(row(page)).toHaveCount(0)
-    expect((await stored(page)).parts).toBe(0); await tab(page, 'Library'); await expect(page.getByRole('button', { name: 'Open Holiday' })).toBeVisible()
+    expect((await stored(page)).parts).toBe(0); await tab(page, 'Saved videos'); await expect(page.getByRole('button', { name: 'Open Holiday' })).toBeVisible()
     // again, and cancelled this time: nothing is left behind
     server.set({ pace: 40 }); await page.getByRole('button', { name: 'Options for Holiday' }).click(); await page.getByRole('dialog', { name: 'Video options' }).getByRole('button', { name: 'Download', exact: true }).click(); await download(page); await tab(page, 'Downloads')
     await expect.poll(async () => (await stored(page)).bytes).toBeGreaterThan(4_000_000); await page.getByRole('button', { name: 'Cancel Holiday' }).click(); await expect(row(page)).toHaveAttribute('data-status', 'cancelled'); expect((await stored(page)).bytes).toBe(0)
@@ -171,7 +171,7 @@ test('serials remember the episode, the next one is offered but never starts by 
   await page.getByRole('button', { name: 'Play all' }).click(); await expect(player(page)).toHaveAttribute('data-state', 'playing'); await expect(player(page)).toHaveAttribute('aria-label', 'Video: family video'); await expect(page.getByTestId('up-next')).toBeVisible({ timeout: 30_000 }); await page.waitForTimeout(1200); await expect(player(page)).toHaveAttribute('aria-label', 'Video: family video')
   await page.getByTestId('up-next').getByRole('button', { name: 'Next episode' }).click(); await expect(player(page)).toHaveAttribute('aria-label', 'Video: travel video'); await expect.poll(() => at(page)).toBeGreaterThan(1.2); await page.keyboard.press('Escape')
   await page.reload(); await expect(page.getByLabel('Collection name')).toHaveValue('Our Year'); await expect(page.getByText('1 of 2 watched')).toBeVisible(); await expect(page.getByRole('list', { name: 'Videos in collection' }).getByRole('listitem').nth(1)).toContainText('At 0:0')
-  await tab(page, 'Library'); await page.getByLabel('Search your library').fill('our year episode 2'); await expect(page.getByRole('button', { name: /^Open .* video$/ })).toHaveCount(1); await expect(page.getByRole('button', { name: 'Open travel video' })).toBeVisible()
+  await tab(page, 'Saved videos'); await page.getByLabel('Search your library').fill('our year episode 2'); await expect(page.getByRole('button', { name: /^Open .* video$/ })).toHaveCount(1); await expect(page.getByRole('button', { name: 'Open travel video' })).toBeVisible()
   // the browser can't reopen a file by itself: that is said, with the way out
   await page.getByRole('button', { name: 'Open travel video' }).click(); const det = page.getByRole('dialog', { name: 'Details of travel video' }); await expect(det).toContainText('Choose it again'); await det.getByLabel('Choose travel_video.webm again').setInputFiles(TRAVEL); await det.getByRole('button', { name: 'Resume Watching' }).click(); await expect(player(page)).toHaveAttribute('data-state', /playing|paused/)
 })

@@ -1,11 +1,11 @@
 import { askConfirm, askText } from '../components/Dialogs'
-import { Loader } from '@/components/Loader'
+import { SongRing } from '@/components/Loader'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useShallow } from 'zustand/react/shallow'
 import { openSearch, page, useStage } from '@/streaming/stage'
-import { ArrowDown, ArrowLeft, ArrowUp, Captions, Check, ChevronDown, Cloud, Download, FolderPlus, Gauge, HardDriveDownload, Info, Maximize, MoreVertical, Minimize, Search, MoreHorizontal, Play, Pause, Plus, Repeat, RotateCcw, RotateCw, Settings, Share2, SkipBack, SkipForward, Trash2, Volume2, VolumeX, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowUp, Bookmark, Captions, Clapperboard, Clock, Heart, History as HistoryIcon, House, ListPlus, ListVideo, Tv, Check, ChevronDown, Cloud, Download, FolderPlus, Gauge, HardDriveDownload, Info, Maximize, MoreVertical, Minimize, Search, MoreHorizontal, Play, Pause, Plus, Repeat, RotateCcw, RotateCw, Settings, Share2, SkipBack, SkipForward, Trash2, Volume2, VolumeX, X } from 'lucide-react'
 import type { CollectionType, Video, VideoCategory, VideoCollection, WatchEntry } from '@/db/types'
 import { Button, Empty, Modal, Segmented, cx } from '@/components/ui'
 import { useApp } from '@/store/app'
@@ -91,15 +91,33 @@ function VideoSettings({ inside = false, onClose }: { inside?: boolean; onClose:
  * a tap brings them back without pressing what was hidden under it. As on YouTube there are no skip buttons: a double tap
  * on either side skips 10 seconds, and speed, captions and loop are behind the settings button.
  */
+/** How long YouTube shows its own pause button after a start, and a little more. */
+const COVER_MS = 3700
 export function ScreenControls({ more, hasPrevious, onFull, onCollapse, full = false, turned = false, zoom }: { zoom?: Zoom; more: boolean; hasPrevious: boolean; onFull: () => void; onCollapse?: () => void; full?: boolean; turned?: boolean }) {
   // not the position: that changes every second, and redrawing all of this over the picture each time drops a frame
   const s = p.useVideo(useShallow((v) => ({ status: v.status, muted: v.muted, volume: v.volume, captions: v.captions, title: v.video?.title, id: v.video?.id, asked: !!v.notice })))
-  const playing = s.status === 'playing' || s.status === 'buffering'
+  const playing = s.status === 'playing' || s.status === 'buffering' || s.status === 'loading'
   const jump = (by: number) => p.seek(p.useVideo.getState().position + by)
   const [awake, setAwake] = useState(true); const timer = useRef<number | undefined>(undefined)
   const wake = useCallback(() => { setAwake(true); window.clearTimeout(timer.current); timer.current = window.setTimeout(() => setAwake(false), 3500) }, [])
   useEffect(() => { wake(); return () => window.clearTimeout(timer.current) }, [wake])
   const shown = awake || !playing
+  // YouTube's player draws its own spinner and pause button in the middle whenever a video starts or jumps, for about three seconds,
+  // and that can't be switched off. For as long, the app's button stays exactly over it, so there is never a second one.
+  const waits = s.status === 'buffering' || s.status === 'loading'
+  const [cover, setCover] = useState(true)
+  useLayoutEffect(() => { if (waits) { setCover(true); return } if (s.status !== 'playing') { setCover(false); return } setCover(true); const t = setTimeout(() => setCover(false), COVER_MS); return () => clearTimeout(t) }, [waits, s.status, s.id])
+  // keys work without the pointer, so they bring the controls back too
+  const [note, setNote] = useState(''); const noteTimer = useRef<number | undefined>(undefined)
+  const tell = useCallback((t: string) => { setNote(t); window.clearTimeout(noteTimer.current); noteTimer.current = window.setTimeout(() => setNote(''), 1200) }, [])
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest?.('input:not([aria-label="Timeline"]),textarea,select,[role="dialog"]')) return
+      if (full && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); const v = p.useVideo.getState(), to = Math.min(100, Math.max(0, (v.muted ? 0 : v.volume) + (e.key === 'ArrowUp' ? 5 : -5))); p.setVolume(to); tell(`Volume ${to}%`) }
+      else if (/^([kjlmcnp0-9 ]|ArrowLeft|ArrowRight)$/i.test(e.key)) wake()
+    }
+    window.addEventListener('keydown', key); return () => { window.removeEventListener('keydown', key) }
+  }, [full, wake, tell])
   const last = useRef({ at: 0, side: 0 }); const [settings, setSettings] = useState(false)
   // YouTube's "10 seconds" bubble: it grows with each further double tap on the same side
   const [flash, setFlash] = useState<{ side: number; total: number } | null>(null); const flashTimer = useRef<number | undefined>(undefined)
@@ -121,9 +139,9 @@ export function ScreenControls({ more, hasPrevious, onFull, onCollapse, full = f
   const round = 'grid shrink-0 place-items-center rounded-full bg-black/55 transition active:scale-90 disabled:opacity-35'
   const btn = cx(round, full ? 'h-11 w-11' : 'h-9 w-9')
   const queued = more || hasPrevious || full          // on the page, a video on its own shows neither: what is next is listed right under it
-  const [seeking, setSeeking] = useState(false), [none, setNone] = useState(false)
-  const next = () => { if (seeking) return; setSeeking(true); void goTo(1).then((ok) => { if (!ok) { setNone(true); setTimeout(() => setNone(false), 1800) } }).catch(() => undefined).finally(() => setSeeking(false)) }
-  const icon = full ? 20 : 16
+  const [seeking, setSeeking] = useState(false)
+  const next = () => { if (seeking) return; setSeeking(true); void goTo(1).then((ok) => { if (!ok) tell('Nothing to play next') }).catch(() => undefined).finally(() => setSeeking(false)) }
+  const icon = full ? 20 : 16, side = cx('transition-opacity duration-200', !shown && 'opacity-0')
   // swipe down on the picture to leave full screen, or to shrink the small player, and up for full screen, like YouTube
   const down = (e: React.TouchEvent) => { const t = e.touches[0]; swipe.current = e.touches.length > 1 || (e.target as HTMLElement).closest('input,select') ? null : { x: t.clientX, y: t.clientY } }
   const up = (e: React.TouchEvent) => {
@@ -141,16 +159,11 @@ export function ScreenControls({ more, hasPrevious, onFull, onCollapse, full = f
           {full && <button className={btn} aria-label="Leave full screen" onClick={onFull}><ChevronDown size={icon + 4} /></button>}
           {!full && onCollapse && <button className={cx(btn, 'mr-auto')} aria-label="Collapse player" onClick={onCollapse}><ChevronDown size={icon + 4} /></button>}
           {full && <p className="min-w-0 flex-1 truncate text-[15px] font-medium drop-shadow">{s.title}</p>}
-          <button className={cx(btn, !full && 'max-sm:hidden')} aria-label={s.muted ? 'Unmute' : 'Mute'} onClick={p.toggleMute}>{s.muted ? <VolumeX size={icon} /> : <Volume2 size={icon} />}</button>
-          <input type="range" aria-label="Video volume" min={0} max={100} value={s.muted ? 0 : s.volume} onChange={(e) => p.setVolume(Number(e.target.value))} className="hidden h-6 w-24 accent-[var(--accent)] sm:block" />
+          {/* a phone has its own volume keys, and full screen has the arrow keys, as on YouTube */}
+          {!full && <><button className={cx(btn, 'max-sm:hidden [@media(pointer:coarse)]:hidden')} aria-label={s.muted ? 'Unmute' : 'Mute'} onClick={p.toggleMute}>{s.muted ? <VolumeX size={icon} /> : <Volume2 size={icon} />}</button>
+          <input type="range" aria-label="Video volume" min={0} max={100} value={s.muted ? 0 : s.volume} onChange={(e) => p.setVolume(Number(e.target.value))} className="hidden h-6 w-24 accent-[var(--accent)] sm:block [@media(pointer:coarse)]:!hidden" /></>}
           <button className={cx(btn, s.captions && 'ring-2 ring-accent')} aria-label="Captions" aria-pressed={s.captions} onClick={() => p.setCaptions(!s.captions)}><Captions size={icon} /></button>
           <button className={btn} aria-label="Settings" aria-haspopup="dialog" onClick={() => setSettings(true)}><Settings size={icon + 1} /></button>
-        </div>
-        <div className={cx('pointer-events-none absolute inset-x-0 top-1/2 flex -translate-y-1/2 items-center justify-center [&>button]:pointer-events-auto', full ? 'gap-10 sm:gap-14' : 'gap-8 sm:gap-10', !shown && '[&>button]:!pointer-events-none')}>
-          {queued && <button className={btn} aria-label="Previous video" disabled={!full && !hasPrevious} onClick={() => void goTo(-1)}><SkipBack size={icon} fill="currentColor" /></button>}
-          {/* solid, unlike the others: YouTube draws its own play button and spinner in this very spot, and both would show. Its first one is bigger. */}
-          <button className={cx(round, '!bg-black', full ? 'h-20 w-20' : s.asked ? 'h-[76px] w-[76px]' : 'h-14 w-14')} aria-label={playing ? 'Pause video' : 'Play video'} onClick={() => (playing ? p.pause() : p.play())}>{s.status === 'buffering' || s.status === 'loading' ? <Loader size={full ? 36 : 24} /> : playing ? <Pause size={full ? 36 : 24} fill="currentColor" /> : <Play size={full ? 36 : 24} fill="currentColor" className="ml-1" />}</button>
-          {queued && <button className={btn} aria-label="Next video" disabled={!full && !more} onClick={next}>{seeking ? <Loader size={icon} /> : <SkipForward size={icon} fill="currentColor" />}</button>}
         </div>
         <div className={cx('absolute inset-x-0 bottom-0', full ? (turned ? 'px-[max(14px,env(safe-area-inset-top))] pb-3 pt-8' : 'px-[max(14px,env(safe-area-inset-left))] pb-[max(12px,env(safe-area-inset-bottom))] pt-8') : 'px-3 pb-1 pt-4')}>
           <div className="flex items-center justify-between">
@@ -162,7 +175,15 @@ export function ScreenControls({ more, hasPrevious, onFull, onCollapse, full = f
           {shown ? <Timeline /> : <div className="h-6" />}
         </div>
       </div>
-      {none && <span role="status" className="pointer-events-none absolute left-1/2 top-[18%] -translate-x-1/2 rounded-full bg-black/65 px-4 py-1.5 text-[14px] font-medium">Nothing to play next</span>}
+      {/* zoomed in, YouTube's own button grows and moves with the picture; this lies over it when the app's can't follow to the edge */}
+      {cover && full && <span aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 -ml-8 -mt-8 h-16 w-16 rounded-full bg-black" style={{ transform: 'translate(var(--px, 0), var(--py, 0)) scale(var(--pk, 1))' }} />}
+      <div className={cx('pointer-events-none absolute inset-x-0 top-1/2 flex -translate-y-1/2 items-center justify-center [&>button]:pointer-events-auto', full ? 'gap-10 sm:gap-14' : 'gap-8 sm:gap-10', !shown && (cover ? '[&>button:not([data-main])]:!pointer-events-none' : '[&>button]:!pointer-events-none'))}>
+        {queued && <button className={cx(btn, side)} aria-label="Previous video" disabled={!full && !hasPrevious} onClick={() => void goTo(-1)}><SkipBack size={icon} fill="currentColor" /></button>}
+        {/* solid, unlike the others: YouTube draws its own play button and spinner in this very spot, and both would show. Its first one is bigger. */}
+        <button data-main data-cover={cover} style={cover && full ? { transform: 'translate(var(--bx, 0), var(--by, 0)) scale(var(--bk, 1))' } : undefined} className={cx(round, '!bg-black transition-opacity duration-200', full ? 'h-20 w-20' : s.asked ? 'h-[76px] w-[76px]' : 'h-16 w-16', !shown && !cover && 'opacity-0')} aria-label={playing ? 'Pause video' : 'Play video'} onClick={() => (playing ? p.pause() : p.play())}>{s.status === 'buffering' || s.status === 'loading' ? <SongRing plain size={full ? 44 : 34} /> : playing ? <Pause size={full ? 36 : 24} fill="currentColor" /> : <Play size={full ? 36 : 24} fill="currentColor" className="ml-1" />}</button>
+        {queued && <button className={cx(btn, side)} aria-label="Next video" disabled={!full && !more} onClick={next}>{seeking ? <SongRing plain size={icon + 2} /> : <SkipForward size={icon} fill="currentColor" />}</button>}
+      </div>
+      {note && <span role="status" className="pointer-events-none absolute left-1/2 top-[18%] -translate-x-1/2 rounded-full bg-black/65 px-4 py-1.5 text-[14px] font-medium">{note}</span>}
       {full && zoom?.label && <span role="status" data-testid="zoom-label" className="pointer-events-none absolute left-1/2 top-[18%] -translate-x-1/2 rounded-full bg-black/65 px-4 py-1.5 text-[14px] font-medium">{zoom.label}</span>}
       {flash && <div aria-hidden data-testid="seek-flash" className={cx('pointer-events-none absolute inset-y-0 grid w-1/3 place-items-center text-white', flash.side < 0 ? 'left-0' : 'right-0')}><span className="flex flex-col items-center gap-1 rounded-full bg-black/55 px-5 py-4 text-[13px] font-medium">{flash.side < 0 ? <RotateCcw size={22} /> : <RotateCw size={22} />}{flash.total} seconds</span></div>}
     </div>
@@ -177,7 +198,7 @@ export function ScreenControls({ more, hasPrevious, onFull, onCollapse, full = f
  * (only its classes change), so collapsing never reloads or stops the video.
  */
 export function Watch({ data }: { data: Data }) {
-  const s = p.useVideo(useShallow((v) => ({ video: v.video, queue: v.queue, collectionId: v.collectionId, status: v.status, error: v.error, notice: v.notice, captions: v.captions, front: v.front, mini: v.mini, readyAt: v.status === 'ready' ? Math.floor(v.position) : 0 })))
+  const s = p.useVideo(useShallow((v) => ({ video: v.video, queue: v.queue, collectionId: v.collectionId, status: v.status, error: v.error, notice: v.notice, captions: v.captions, begun: v.begun, front: v.front, mini: v.mini, readyAt: v.status === 'ready' ? Math.floor(v.position) : 0 })))
   const host = useRef<HTMLDivElement>(null); const frame = useRef<HTMLDivElement>(null)
   const { pathname } = useLocation(); const navigate = useNavigate()
   const onPage = pathname === '/streaming' || (/^\/streaming\/playlist\/[^/]+$/.test(pathname) && pathname !== '/streaming/playlist/new')
@@ -199,7 +220,7 @@ export function Watch({ data }: { data: Data }) {
   }, [watchPage])   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { const on = () => { const f = !!frame.current && document.fullscreenElement === frame.current; setFull(f); if (!f) setNoLock(false) }; document.addEventListener('fullscreenchange', on); return () => document.removeEventListener('fullscreenchange', on) }, [])
   useEffect(() => { if (host.current) p.attach(host.current); return () => p.detach() }, [])
-  const playing = s.status === 'playing' || s.status === 'buffering'
+  const playing = s.status === 'playing' || s.status === 'buffering' || s.status === 'loading'
   const shape = useShape(s.video?.youtubeVideoId), tall = shape <= 1
   const at = s.queue.indexOf(s.video?.id ?? '')
   const more = at >= 0 && at < s.queue.length - 1
@@ -221,6 +242,8 @@ export function Watch({ data }: { data: Data }) {
   useEffect(() => {
     const o = screen.orientation as ScreenOrientation | undefined; if (!watchPage || !o?.addEventListener || !window.matchMedia?.('(pointer: coarse)').matches) return
     let side = o.type.startsWith('landscape'), mine = false
+    // already on its side when a video is opened: the page has no room for anything else, and its menu would lie over the picture
+    if (side && !document.fullscreenElement && Math.min(window.screen.width, window.screen.height) < 600) { mine = true; setFilled(true) }
     const on = () => { const now = o.type.startsWith('landscape'); if (now === side) return; side = now; if (document.fullscreenElement) return; if (now && Math.min(window.screen.width, window.screen.height) < 600) { mine = true; setFilled(true) } else if (!now && mine) { mine = false; setFilled(false) } }
     o.addEventListener('change', on); return () => o.removeEventListener('change', on)
   }, [watchPage])
@@ -243,7 +266,7 @@ export function Watch({ data }: { data: Data }) {
       if ((e.target as HTMLElement).closest?.('input:not([type="range"]),textarea,select,[contenteditable="true"],[role="dialog"]') || e.metaKey || e.ctrlKey || e.altKey) return
       // a focused button keeps Space, and a slider the arrows; every other key still works after pressing one
       const el = e.target as HTMLElement; if ((e.key === ' ' && el.closest?.('button,a')) || (e.key.startsWith('Arrow') && el.closest?.('input'))) return
-      const now = p.useVideo.getState(); const flip = () => (now.status === 'playing' ? p.pause() : p.play())
+      const now = p.useVideo.getState(); const flip = () => (now.status === 'playing' || now.status === 'buffering' || now.status === 'loading' ? p.pause() : p.play())
       const run: Record<string, () => void> = {
         k: flip, ' ': flip, j: () => p.seek(now.position - 10), arrowleft: () => p.seek(now.position - 10), l: () => p.seek(now.position + 10), arrowright: () => p.seek(now.position + 10),
         m: p.toggleMute, f: () => void latestFull.current(), c: () => p.setCaptions(!now.captions), n: () => void goTo(1), p: () => void goTo(-1),
@@ -272,7 +295,7 @@ export function Watch({ data }: { data: Data }) {
                 Captions are drawn at the player's bottom edge, so turning them on shows the whole player again. */}
             <div ref={host} className={cx('absolute inset-x-0', s.captions ? 'top-0 h-full' : '-top-[max(50%,72px)] h-[calc(100%_+_2_*_max(50%,72px))]')} />
             {/* small, the still picture also hides YouTube's own play button: the mini player has one beside it */}
-            {s.video && ((s.status === 'ready' && !s.notice) || (mini && s.status === 'paused')) && (
+            {s.video && ((!s.begun && !s.notice && !s.error) || s.status === 'ended' || (mini && s.status === 'paused')) && (
               <img src={tall ? ownPicture(s.video.youtubeVideoId) : lib.thumb(s.video).replace('mqdefault', 'hq720')} onError={(e) => { const small = lib.thumb(s.video!); if (e.currentTarget.src !== small) e.currentTarget.src = small }} onClick={(e) => { if (!mini) { e.stopPropagation(); p.play() } }} alt="" className="absolute inset-0 h-full w-full cursor-pointer object-cover" />
             )}
             {s.error && s.video && !mini && (
@@ -388,6 +411,8 @@ function VideoMenu({ v, data, onClose, onPlay }: { v: Video; data: Data; onClose
   return (
     <Modal open onClose={onClose} title="Video options">
       <p className="-mt-3 mb-2 line-clamp-2 text-sm text-muted">{v.title}</p>
+      {/* while watching, the page's own ⋮ is out of sight, so the ways to your videos are here too */}
+      {watching && <nav aria-label="Your videos" className="mb-2 grid grid-cols-4 gap-1.5 border-b border-line pb-3">{(['history', 'library', 'later', 'downloads'] as const).map((t) => { const I = ICONS[t]; return <button key={t} onClick={() => { onClose(); visit(t) }} className="flex min-w-0 flex-col items-center gap-1.5 rounded-xl bg-surface-2 px-1 py-3 text-center text-[12px] font-medium leading-tight transition hover:bg-surface-3 active:scale-95"><I size={20} />{nameOf(t)}</button> })}</nav>}
       <div>
         <Item icon={<Play size={18} />} disabled={!!stop} note={stop ?? undefined} onClick={() => { onClose(); onPlay(v.id) }}>{left ? 'Resume' : 'Play'}</Item>
         {yt ? <><Item icon={<Download size={18} />} disabled note={NOT_SUPPORTED} onClick={() => {}}>Can’t be downloaded</Item>
@@ -473,7 +498,13 @@ function Collection({ c, data, onBack, onOpen }: { c: VideoCollection; data: Dat
   )
 }
 
-const SECTIONS: [Tab, string][] = [['home', 'Home'], ['library', 'Library'], ['downloads', 'Downloads'], ['mylist', 'My List'], ['later', 'Watch Later'], ['favourites', 'Favourite Videos'], ['serials', 'My Serials'], ['movies', 'My Movies'], ['playlists', 'My Playlists'], ['history', 'History']]
+const SECTIONS: [Tab, string][] = [['home', 'Home'], ['library', 'Saved videos'], ['downloads', 'Downloads'], ['mylist', 'My List'], ['later', 'Watch Later'], ['favourites', 'Favourite Videos'], ['serials', 'My Serials'], ['movies', 'My Movies'], ['playlists', 'My Playlists'], ['history', 'History']]
+const ICONS: Record<Tab, typeof House> = { home: House, history: HistoryIcon, library: Bookmark, later: Clock, downloads: Download, mylist: ListPlus, favourites: Heart, playlists: ListVideo, movies: Clapperboard, serials: Tv }
+/** The ⋮ menu's order, as YouTube groups them: what is yours first, then the collections. */
+const GROUPS: [string, Tab[]][] = [['You', ['history', 'library', 'later', 'downloads', 'mylist', 'favourites']], ['Collections', ['playlists', 'movies', 'serials']]]
+const nameOf = (t: Tab) => SECTIONS.find(([x]) => x === t)![1]
+/** Leaves the big player small and shows a section. */
+const visit = (t: Tab) => { page.y = 0; useStage.setState({ searching: false }); p.useVideo.setState({ mini: true }); location.hash = `#/streaming?tab=${t}` }
 const TYPES: Record<'serials' | 'movies' | 'playlists', CollectionType[]> = { serials: ['serial'], movies: ['movie'], playlists: ['playlist', 'custom'] }
 const LISTS: Partial<Record<Tab, [string, string]>> = { mylist: [lib.MY_LIST, 'Choose “Add to My List” from a video’s ⋯ menu.'], later: ['Watch Later', 'Open a video’s menu, then “Add to collection”, and choose Watch Later.'], favourites: ['Favourite Videos', 'Open a video’s menu, then “Add to collection”, and choose Favourite Videos.'] }
 
@@ -500,6 +531,9 @@ export default function Streaming() {
   usePagePublish('collection', viewing ? { entity: { type: 'collection', id: viewing.id, name: viewing.name } } : null)
   // being sent to a section or a search (a link, or the assistant) means wanting to see it, so the player makes room
   useLayoutEffect(() => { if (where) p.useVideo.setState({ mini: true }) }, [where])
+  const copies = useOffline((s) => s.list).filter((r) => mine(r) && r.status === 'completed').length
+  useLayoutEffect(() => setQ(''), [tab])
+  useEffect(() => { if (tab === 'history') void p.save() }, [tab])               // what is playing right now belongs in it too
   useEffect(() => () => useStage.setState({ searching: false }), [])
   if (!settings.streamingEnabled) return <Navigate to="/music" replace />
   if (!data) return null
@@ -523,6 +557,9 @@ export default function Streaming() {
   const showSearch = searching || !!params.get('q')
   const row = 'flex min-h-[44px] w-full items-center justify-between rounded-xl px-3 text-left text-sm'
   const go = (t: Tab) => { setQ(''); setParams(t === 'home' ? {} : { tab: t }, { replace: true }); setMore(false) }
+  const inName = (n: string) => data.collections.find((c) => c.name === n)?.items.length ?? 0, kinds = (t: 'serials' | 'movies' | 'playlists') => data.collections.filter((c) => TYPES[t].includes(c.type)).length
+  const count = (t: Tab) => (t === 'history' ? watched.length : t === 'library' ? data.videos.length : t === 'downloads' ? copies : t === 'home' ? 0 : t === 'later' || t === 'mylist' || t === 'favourites' ? inName(LISTS[t]![0]) : kinds(t))
+  const entryRow = (t: Tab) => { const I = ICONS[t], n = count(t); return <button key={t} aria-label={nameOf(t)} aria-current={tab === t ? 'page' : undefined} onClick={() => go(t)} className={cx(row, 'gap-3.5 text-[15px]', tab === t ? 'bg-accent/15 font-medium' : 'hover:bg-surface-2')}><I size={20} className="shrink-0" /><span className="min-w-0 flex-1 truncate">{nameOf(t)}</span>{tab === t ? <Check size={16} /> : n > 0 && <span className="text-[13px] tabular-nums text-muted">{n}</span>}</button> }
   const list = LISTS[tab], listed = list && data.collections.find((c) => c.name === list[0]), inList = pickVideos(listed?.items.map((i) => i.videoId) ?? [])
   const showCollection = (c: VideoCollection) => navigate(c.type === 'playlist' || c.type === 'custom' ? `/streaming/playlist/${c.id}` : `/streaming?tab=${c.type === 'serial' ? 'serials' : 'movies'}&c=${encodeURIComponent(c.id)}`, { state: { fromList: true } })
   const closeSearch = () => { setSearching(false); if (params.get('q')) setParams({}, { replace: true }) }
@@ -536,7 +573,7 @@ export default function Streaming() {
         <button aria-label="Go to search" onClick={openSearch} className={cx(round, '!h-10 !w-10')}><Search size={17} /></button>
         <button aria-label="More options" onClick={() => setMore(true)} className={cx(round, '!h-10 !w-10')}><MoreVertical size={18} /></button>
       </header>}
-      <div className={showSearch ? '' : 'hidden'}><SearchPanel collections={data.collections} saved={data.videos} open={showSearch && !covered} focus={ask} onClose={closeSearch} initial={params.get('q') ?? undefined} onPlay={(id) => openVideo(id, true)} onOpenSaved={choose} /></div>
+      <div className={showSearch ? '' : 'hidden'}><SearchPanel collections={data.collections} saved={data.videos} open={showSearch && !covered} focus={ask} onClose={closeSearch} initial={params.get('q') ?? undefined} onPlay={(id) => openVideo(id, true)} onOpenSaved={choose} onSection={(t) => { setSearching(false); go(t as Tab) }} /></div>
       <div className={showSearch ? 'hidden' : ''}>
       {(found || tab !== 'home') && <div className="mb-3 flex items-center gap-2"><h2 className="min-w-0 flex-1 truncate text-lg font-semibold">{found ? `Saved videos matching “${q.trim()}”` : SECTIONS.find(([t]) => t === tab)?.[1]}</h2><button onClick={() => go('home')} className="text-sm font-medium text-accent">Back to Home</button></div>}
       {found ? (found.length ? cards(found) : <Empty title="No saved video matches">Try another word.</Empty>) : <>
@@ -550,6 +587,7 @@ export default function Streaming() {
             const cover = byId.get(c.coverVideoId ?? c.items[0]?.videoId ?? '')
             return <button key={c.id} onClick={() => (section === 'playlists' ? navigate(`/streaming/playlist/${c.id}`) : openCollection(c.id))} className="min-w-0 text-left"><span className="block aspect-video overflow-hidden rounded-2xl bg-surface-2">{cover && <img src={lib.thumb(cover)} alt="" className="h-full w-full object-cover" />}</span><span className="mt-1.5 block truncate text-sm font-medium">{c.name}</span><span className="text-xs text-muted">{c.items.length} video{c.items.length === 1 ? '' : 's'}</span></button>
           })}</Grid>
+          {!categoryVideos.length && !data.collections.some((c) => TYPES[section].includes(c.type)) && (section === 'playlists' ? <Empty title="No playlists yet">Make one with New playlist, or save one from a YouTube search.</Empty> : <Empty title={section === 'movies' ? 'No movies yet' : 'No serials yet'}>{`In a video’s ⋯ menu choose More, then set its category to ${section === 'movies' ? 'Movie' : 'Serial'}. You can also make a collection above.`}</Empty>)}
           {categoryVideos.length > 0 && <div className="mt-6"><Section title={section === 'serials' ? 'Serial videos' : 'Movie videos'}>{cards(categoryVideos)}</Section></div>}
         </>)}
         {tab === 'history' && (watched.length ? <>
@@ -560,7 +598,7 @@ export default function Streaming() {
       </div>
       <Modal open={more} onClose={() => setMore(false)} title="Streaming options">
         <button onClick={() => { setMore(false); setAdding(true) }} className={cx(row, 'mb-2 !justify-start gap-3 bg-surface-2 font-medium hover:bg-surface-3')}><Plus size={17} />Add video</button>
-        <nav aria-label="Streaming sections" className="space-y-0.5">{SECTIONS.map(([t, label]) => <button key={t} aria-current={tab === t ? 'page' : undefined} onClick={() => go(t)} className={cx(row, tab === t ? 'bg-accent/15 font-medium' : 'hover:bg-surface-2')}>{label}{tab === t && <Check size={15} />}</button>)}</nav>
+        <nav aria-label="Streaming sections">{entryRow('home')}{GROUPS.map(([title, tabs]) => <div key={title} className="mt-2 border-t border-line pt-2"><h3 className="px-3 pb-1 pt-1.5 text-[13px] font-semibold text-muted">{title}</h3>{tabs.map(entryRow)}</div>)}</nav>
         <form onSubmit={(e) => { e.preventDefault(); setMore(false) }} className="mt-3 border-t border-line pt-3"><input type="search" aria-label="Search videos" placeholder="Filter your saved videos" value={q} onChange={(e) => setQ(e.target.value)} className={field} /></form>
         {watching && <div className="mt-3 flex items-center gap-3 border-t border-line pt-3">
           <button className={round} aria-label={muted ? 'Unmute' : 'Mute'} onClick={p.toggleMute}>{muted ? <VolumeX size={17} /> : <Volume2 size={17} />}</button>

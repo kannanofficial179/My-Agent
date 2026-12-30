@@ -25,7 +25,8 @@ it('draws the controls on the picture, fades them while playing and brings them 
 it('full screen floats the same buttons, and a double tap on a side skips ten seconds', () => {
   useVideo.setState({ status: 'paused', position: 40, duration: 130 })
   render(<ScreenControls full more={false} hasPrevious={false} onFull={() => {}} />)
-  expect(screen.getByRole('button', { name: 'Mute' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: /mute/i })).toBeNull(); expect(screen.queryByLabelText('Video volume')).toBeNull()          // the phone's own keys, or the arrows
+  fireEvent.keyDown(window, { key: 'ArrowDown' }); expect(useVideo.getState().volume).toBe(95); expect(screen.getByRole('status').textContent).toBe('Volume 95%')
   expect(screen.getByText('0:40 / 2:10')).toBeTruthy()
   const picture = screen.getByRole('group', { name: 'Video controls' }).parentElement!
   picture.getBoundingClientRect = () => ({ left: 0, width: 400 }) as DOMRect
@@ -102,7 +103,7 @@ it('when the app has turned the player sideways, left and right follow the pictu
 it('shows the loading sign instead of the pause symbol while the video is buffering', () => {
   useVideo.setState({ status: 'buffering', position: 5, duration: 130 })
   const { container } = render(<ScreenControls more={false} hasPrevious={false} onFull={() => {}} />)
-  expect(container.querySelector('.loader')).toBeTruthy()
+  expect(container.querySelector('.song-ring')).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Pause video' })).toBeTruthy()
 })
 
@@ -110,4 +111,13 @@ it('full screen always has previous and next, also for a video on its own', () =
   useVideo.setState({ status: 'paused', position: 0, duration: 130 }); render(<ScreenControls full more={false} hasPrevious={false} onFull={() => {}} />)
   for (const name of ['Previous video', 'Next video']) expect((screen.getByRole('button', { name }) as HTMLButtonElement).disabled).toBe(false)
   expect(screen.queryByRole('button', { name: /zoom/i })).toBeNull()
+})
+
+it('keeps its button over YouTube’s own for as long as that shows, also when the controls have faded', () => {
+  vi.useFakeTimers(); useVideo.setState({ status: 'buffering', position: 5, duration: 130 }); render(<ScreenControls full more={false} hasPrevious={false} onFull={() => {}} />)
+  const main = () => screen.getByRole('button', { name: 'Pause video' }), group = screen.getByRole('group', { name: 'Video controls' })
+  act(() => { vi.advanceTimersByTime(6000) }); expect(group.className).toContain('opacity-0'); expect(main().className).not.toContain('opacity-0')        // still loading
+  act(() => useVideo.setState({ status: 'playing' })); act(() => { vi.advanceTimersByTime(3300) }); expect(main().className).not.toContain('opacity-0')
+  act(() => { vi.advanceTimersByTime(600) }); expect(main().className).toContain('opacity-0')
+  act(() => useVideo.setState({ status: 'buffering' })); expect(main().className).not.toContain('opacity-0'); expect(group.className).toContain('opacity-0')
 })

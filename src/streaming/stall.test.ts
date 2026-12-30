@@ -13,7 +13,7 @@ vi.mock('@/music/backends', async (original) => ({
     },
   }),
 }))
-const { attach, openVideo, play, STALL_MS, stop, useVideo } = await import('./player')
+const { attach, openVideo, pause, play, seek, STALL_MS, stop, useVideo } = await import('./player')
 
 beforeEach(async () => {
   await closeDb(); indexedDB.deleteDatabase('grandmaster-ai'); built = 0
@@ -54,3 +54,15 @@ it('waits for the internet rather than reloading while offline', async () => {
   expect(built).toBe(1)
   expect(useVideo.getState()).toMatchObject({ status: 'paused', notice: expect.stringContaining('Waiting for the internet') })
 })
+
+it('shows one steady sign from opening to playing, and pausing answers at once', async () => {
+  const seen: string[] = [], off = useVideo.subscribe((s, was) => { if (s.status !== was.status) seen.push(s.status) })
+  attach(document.createElement('div')); await openVideo('v', { autoplay: true }); await vi.advanceTimersByTimeAsync(5); expect(useVideo.getState()).toMatchObject({ status: 'loading', begun: false })
+  state(3); state(1); expect(seen).toEqual(['loading', 'buffering', 'playing']); expect(useVideo.getState().begun).toBe(true)
+  state(3); pause(); expect(useVideo.getState().status).toBe('paused'); state(3); expect(useVideo.getState().status).toBe('paused'); off()                  // jumping in a paused video doesn't look like playing
+})
+it('a browser that refuses to start leaves a play button, not an endless spinner', async () => {
+  attach(document.createElement('div')); await openVideo('v', { autoplay: true }); await vi.advanceTimersByTimeAsync(8100); expect(useVideo.getState().status).toBe('ready')
+})
+
+it('the time stays where you jumped to while YouTube still reports the old place', async () => { await start(); seek(80); state(2); expect(useVideo.getState().position).toBe(80); seek(31); state(2); expect(useVideo.getState().position).toBe(30) })

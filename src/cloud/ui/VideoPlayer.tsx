@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent as K, type PointerEvent as P } from 'react'
 import { useZoom } from '@/streaming/zoom'
-import { Loader } from '@/components/Loader'
+import { SongRing } from '@/components/Loader'
 import { createPortal } from 'react-dom'
 import { motion, useReducedMotion } from 'framer-motion'
 import { Download, HardDriveDownload, Info, ListVideo, Maximize, Minimize, Pause, PictureInPicture2, Play, RotateCcw, RotateCw, SkipBack, SkipForward, Star, Trash2, Volume1, Volume2, VolumeX, X } from 'lucide-react'
@@ -153,6 +153,7 @@ export function VideoPlayer({ file, queue, onGo, onClose, local, stream }: { /**
   const where = (x: number) => { const r = line.current!.getBoundingClientRect(); return Math.max(0, Math.min(1, (x - r.left) / r.width)) * (length || 0) }
   const lineKey = (e: K) => { const s = { ArrowLeft: -5, ArrowRight: 5, PageDown: -30, PageUp: 30 }[e.key]; if (s) { e.preventDefault(); e.stopPropagation(); seek(time + s); wake() } }
   const share = length ? Math.min(100, (time / length) * 100) : 0
+  const touch = !!window.matchMedia?.('(pointer: coarse)').matches
   const Vol = sound.m || !sound.v ? VolumeX : sound.v < 0.5 ? Volume1 : Volume2
   const fade = cx('transition-opacity', calm ? 'duration-0' : 'duration-300', bars || state !== 'playing' ? 'opacity-100' : 'pointer-events-none opacity-0')
 
@@ -170,7 +171,7 @@ export function VideoPlayer({ file, queue, onGo, onClose, local, stream }: { /**
         {!allowed && <ParkedGate sound={soundGoesOn} className="absolute inset-0 z-[1] rounded-none" />}
         <div ref={zoom.surface} data-testid="video-surface" className="absolute inset-0 touch-none" onPointerUp={press} />
         {zoom.label && <span role="status" data-testid="zoom-label" className="pointer-events-none absolute left-1/2 top-[18%] z-[1] -translate-x-1/2 rounded-full bg-black/65 px-4 py-1.5 text-[14px] font-medium">{zoom.label}</span>}
-        {waiting && state !== 'error' && <span role="status" aria-label="Loading video" className="pointer-events-none absolute inset-0 grid place-items-center"><Loader size={52} /></span>}
+        {waiting && state !== 'error' && <span role="status" aria-label="Loading video" className="pointer-events-none absolute inset-0 grid place-items-center"><SongRing plain size={48} /></span>}
         {over && next && <div data-testid="up-next" className="absolute inset-0 z-[1] grid place-items-center bg-black/70 p-6"><div className="w-full max-w-sm text-center"><Thumb f={next} plain className="mx-auto aspect-video w-64 rounded-xl !bg-white/10" /><p className="mt-4 text-[17px] font-medium">{next.name}</p><div className="mt-4 flex justify-center gap-2"><button onClick={() => onGo(next)} className="inline-flex h-11 items-center gap-2 rounded-md bg-white px-5 text-[15px] font-medium text-black"><Play size={17} fill="currentColor" />{stream?.nextWord}</button><button onClick={play} className="inline-flex h-11 items-center gap-2 rounded-md bg-white/15 px-5 text-[15px] font-medium"><RotateCcw size={16} />Watch again</button></div></div></div>}
         {!waiting && !over && state === 'paused' && <button type="button" aria-label="Play" onClick={toggle} className="absolute left-1/2 top-1/2 -ml-8 -mt-8 grid h-16 w-16 place-items-center rounded-full bg-black/55 transition hover:scale-105"><Play size={28} fill="currentColor" className="ml-1" /></button>}
         {flash && <span className="pointer-events-none absolute left-1/2 top-[22%] -translate-x-1/2 rounded-full bg-black/60 px-4 py-2 text-sm font-medium tabular-nums">{flash}</span>}
@@ -203,8 +204,9 @@ export function VideoPlayer({ file, queue, onGo, onClose, local, stream }: { /**
             <Dark label="Next video" disabled={!next} onClick={() => next && onGo(next)}><SkipForward size={19} fill="currentColor" /></Dark>
             <span data-testid="video-time" className="px-1 text-[12.5px] tabular-nums text-white/85 sm:px-2">{clock(time)} / {length ? clock(length) : '–:––'}</span>
             <span className="flex-1" />
-            <Dark label={sound.m ? 'Unmute' : 'Mute'} onClick={() => setSound((s) => (s.m && !s.v ? { v: 0.5, m: false } : { ...s, m: !s.m }))}><Vol size={19} /></Dark>
-            <input type="range" min={0} max={100} value={sound.m ? 0 : Math.round(sound.v * 100)} onChange={(e) => volume(+e.target.value / 100)} aria-label="Volume" className="h-1 w-20 accent-[#e0a64f] max-sm:hidden" />
+            {/* a phone has its own volume keys */}
+            {!touch && <><Dark label={sound.m ? 'Unmute' : 'Mute'} onClick={() => setSound((s) => (s.m && !s.v ? { v: 0.5, m: false } : { ...s, m: !s.m }))}><Vol size={19} /></Dark>
+            <input type="range" min={0} max={100} value={sound.m ? 0 : Math.round(sound.v * 100)} onChange={(e) => volume(+e.target.value / 100)} aria-label="Volume" className="h-1 w-20 accent-[#e0a64f] max-sm:hidden" /></>}
             <div className="relative">
               <button type="button" aria-label={`Playback speed: ${rate}×`} aria-expanded={rates} onClick={() => setRates((x) => !x)} className="h-10 rounded-full px-2.5 text-[13px] font-medium tabular-nums hover:bg-white/15">{rate}×</button>
               {rates && <div role="menu" aria-label="Playback speed" className="absolute bottom-11 right-0 rounded-2xl bg-[#1f1c19] p-1.5 shadow-2xl">{RATES.map((r) => <button key={r} role="menuitemradio" aria-checked={r === rate} onClick={() => { setRate(r); setRates(false) }} className={cx('block w-20 rounded-xl px-3 py-1.5 text-left text-[13px] tabular-nums hover:bg-white/10', r === rate && 'text-[#e9bd74]')}>{r}×</button>)}</div>}
