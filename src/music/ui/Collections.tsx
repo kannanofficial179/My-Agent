@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { Film as Film_, Play, Settings2, UserRound } from 'lucide-react'
 import type { Playlist, Track } from '@/db/types'
 import { Button, Modal, cx } from '@/components/ui'
@@ -12,8 +12,6 @@ import * as c from '../collections'
 import { recentlyAdded, recentlyPlayed } from '../library'
 import { classifyMood, modeLabel, trackLanguage } from '../mood'
 import { usePlayer } from '../player'
-import { ARTISTS } from '../request'
-import { findFilms, type Film } from '../soundtrack'
 import { Artwork } from './parts'
 import { CollectionCard, Grid, Group } from './kit'
 
@@ -61,11 +59,13 @@ export function mixes(tracks: Track[], years = new Map<string, number>()): { gro
   return out
 }
 
+export const ELSEWHERE = ['Recently played', 'Recently added', 'Favourites']
 export function Mixes({ tracks, playlists }: { tracks: Track[]; playlists: Playlist[] }) {
   // release years come from the soundtrack catalogue
   const years = new Map<string, number>()
   for (const p of playlists) for (const e of p.expected ?? []) if (e.trackId && e.year) years.set(e.trackId, e.year)
-  const all = mixes(tracks, years)
+  // these three are already on Home and in Favourites
+  const all = mixes(tracks, years).filter((m) => !ELSEWHERE.includes(m.name))
   return <>{[...new Set(all.map((m) => m.group))].map((group) => (
     <Group key={group} title={group}>
       <Grid>{all.filter((m) => m.group === group).map((m) => (
@@ -74,55 +74,6 @@ export function Mixes({ tracks, playlists }: { tracks: Track[]; playlists: Playl
       ))}</Grid>
     </Group>
   ))}</>
-}
-
-/** "Movie or composer" box: shows matches as you type. Nothing is created until you tap one. */
-export function Finder({ onOpen }: { onOpen: (id: string) => void }) {
-  const [q, setQ] = useState(''); const [busy, setBusy] = useState(false); const [msg, setMsg] = useState(''); const [films, setFilms] = useState<Film[]>([])
-  const fetchOn = useApp((s) => s.settings.agentAutoFetch)
-  const latest = useRef(0)
-  const text = q.trim()
-  const artist = text.length > 1 ? ARTISTS.find((a) => a.re.test(text)) : undefined
-  const lookUp = async () => {
-    const mine = ++latest.current
-    setMsg(''); setFilms([])
-    if (!text || artist) return
-    if (!fetchOn) { setMsg('Web Fetch is off. Turn it on in discovery settings to find films.'); return }
-    setBusy(true)
-    try {
-      const found = await findFilms(text)
-      if (mine !== latest.current) return
-      setFilms(found.slice(0, 4))
-      if (!found.length) setMsg(`No film called “${text}” was found. For a composer or singer, type their full name.`)
-    } catch (e) { if (mine !== latest.current) return; setMsg(e instanceof Error ? e.message : 'The search failed.') }
-    setBusy(false)
-  }
-  useEffect(() => {
-    latest.current++; setBusy(false); setMsg(''); setFilms([])
-    if (text.length < 2) return
-    const t = setTimeout(() => void lookUp(), 700)
-    return () => clearTimeout(t)
-  }, [text, fetchOn])   // eslint-disable-line react-hooks/exhaustive-deps
-  const open = async (make: () => Promise<string | null>, none: string) => {
-    latest.current++; setBusy(true); setMsg('')
-    try { const id = await make(); if (id) { setQ(''); onOpen(id) } else setMsg(none) }
-    catch (e) { setMsg(e instanceof Error ? e.message : 'The search failed.') }
-    setBusy(false)
-  }
-  const chip = 'm-button min-h-[40px] rounded-full border border-line bg-bg px-4 text-left disabled:opacity-40'
-  return (
-    <div className="mb-5">
-      <form onSubmit={(e) => { e.preventDefault(); void lookUp() }}>
-        <input type="search" enterKeyHint="search" aria-label="Find a movie or composer" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Movie or composer, e.g. Puli" className="h-11 w-full rounded-full border border-line bg-bg px-4 text-[16px]" />
-      </form>
-      {busy && <p role="status" className="m-meta mt-2">Finding…</p>}
-      {msg && <p role="status" className="m-meta mt-2">{msg}</p>}
-      {(artist || films.length > 0) && <div className="mt-2 flex flex-wrap gap-2">
-        {artist && <button disabled={busy} className={chip} onClick={() => void open(async () => (await c.artistPlaylist(artist.name, artist.role)).playlist?.id ?? null, `No verified songs found for ${artist.name}.`)}>{artist.name} collection</button>}
-        {films.map((f) => <button key={f.page} disabled={busy} className={chip} onClick={() => void open(async () => (await c.soundtrackPlaylist(f))?.id ?? null, `“${f.title}” has no soundtrack track list on Wikipedia.`)}>{f.title}{f.year ? ` (${f.year})` : ''}</button>)}
-      </div>}
-    </div>
-  )
 }
 
 /** Subtle progress and the discovery switches. The first one is the same Web Fetch setting as in Assistant. */

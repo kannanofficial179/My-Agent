@@ -23,10 +23,11 @@ import { useEffect } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { rememberOpen, reopen, usePagePublish } from '@/agent/page/context'
 import { SongDetails } from '@/music/ui/SongDetails'
-import { Cover, Credits, Details, Discovery, Finder, Mixes, TYPE_LABEL } from '@/music/ui/Collections'
+import { Cover, Credits, Details, Discovery, Mixes, TYPE_LABEL } from '@/music/ui/Collections'
 import { CollectionCard, Grid, Group, SyncLine } from '@/music/ui/kit'
 import { curate } from '@/music/curator'
-import { MusicHome } from '@/music/ui/Home'
+import { MovieShelf, MusicHome } from '@/music/ui/Home'
+import { LikeButton } from '@/music/ui/LikeButton'
 import { SearchView } from '@/music/ui/SearchView'
 
 type Tab = 'library' | 'playlists' | 'search' | 'favourites'
@@ -39,7 +40,6 @@ function TrackRow({ t, list, index, onMenu, extra, ordered }: { t: Track; list: 
   const [elsewhere, setElsewhere] = useState(false)
   useEffect(() => { let live = true; if (t.kind === 'local') void lib.hasAudio(t).then((x) => { if (live) setElsewhere(!x) }); else setElsewhere(false); return () => { live = false } }, [t])
   const play = () => void (ordered ? usePlayer.getState().playTracks(list, index) : playFromList(list, index))
-  const fav = async () => { const n = await lib.toggleFavourite(t.id); if (n) usePlayer.getState().patchTrack(n) }
   const sub = elsewhere ? 'File is on another device' : [t.artist, t.album].filter(Boolean).join(' · ')
   const icon = 'grid h-10 w-9 shrink-0 place-items-center rounded-full'
   return (
@@ -51,7 +51,7 @@ function TrackRow({ t, list, index, onMenu, extra, ordered }: { t: Track; list: 
       {unavailable && <span title="Needs internet" className="text-muted"><WifiOff size={14} aria-label="Needs internet" /></span>}
       {t.durationMs ? <span className="m-label shrink-0 pl-1 tabular-nums max-sm:hidden">{fmt(t.durationMs)}</span> : null}
       {extra}
-      <button onClick={() => void fav()} aria-label={t.favourite ? `Remove ${t.title} from favourites` : `Add ${t.title} to favourites`} aria-pressed={t.favourite} className={cx(icon, 'transition', t.favourite ? 'text-[#c4808f]' : 'text-muted hover:text-ink max-sm:hidden')}><Heart size={17} fill={t.favourite ? 'currentColor' : 'none'} /></button>
+      <LikeButton track={t} className="h-10" />
       <button onClick={() => onMenu(t)} aria-label={`More options for ${t.title}`} className={cx(icon, 'text-muted hover:bg-surface-2 hover:text-ink')}><MoreHorizontal size={18} /></button>
     </li>
   )
@@ -376,7 +376,7 @@ export default function Music() {
 
       {!loaded ? null : tab === 'library' && (
         tracks.length === 0 ? (
-          <div className="space-y-4"><Empty icon={<Music2 size={28} />} title="Your library is empty">Tap “Create & add”, then “Add song link”, paste a link, and the song name is filled in for you.</Empty></div>
+          <div className="space-y-4"><Empty icon={<Music2 size={28} />} title="Your library is empty">Tap “Create & add”, then “Add song link”, paste a link, and the song name is filled in for you.</Empty><MovieShelf playlists={playlists} tracksOf={(p) => tracksOf(p, tracks)} onPlaylist={(id) => { setTab('playlists'); setOpenPl(id) }} /></div>
         ) : (
           <MusicHome tracks={tracks} playlists={playlists} tracksOf={(p) => tracksOf(p, tracks)} onPlaylist={(id) => { setTab('playlists'); setOpenPl(id) }} onTab={setTab} playAll={playAll} renderTracks={(list) => <TrackList tracks={list} onMenu={(t) => setMenu({ t })} />} status={<div className="mt-3 text-center"><SyncLine /></div>} />
         )
@@ -385,12 +385,11 @@ export default function Music() {
       {loaded && tab === 'playlists' && (openedPl ? <PlaylistDetail p={openedPl} tracks={tracks} onBack={() => setOpenPl(null)} onMenu={(t, pl) => { setMenu({ t, pl }); setTouched(t) }} toast={toast} /> : (
         <>
           <Discovery />
-          <Finder onOpen={setOpenPl} />
           {([['movie', 'Movie soundtracks'], ['composer', 'Composer collections'], ['singer', 'Artist collections'], [undefined, 'Your playlists']] as const).map(([kind, title]) => {
             const group = playlists.filter((p) => p.kind === kind)
             return group.length ? <Group key={title} title={`${title} (${group.length})`}><Grid>{(all.has(title) ? group : group.slice(0, 12)).map((p) => <PlaylistCard key={p.id} p={p} tracks={tracks} onOpen={() => setOpenPl(p.id)} />)}</Grid>{group.length > 12 && !all.has(title) && <button onClick={() => setAll(new Set([...all, title]))} className="mt-2 text-[13px] font-medium text-accent">Show all {group.length}</button>}</Group> : null
           })}
-          {!playlists.length && <div className="mb-6"><Empty icon={<ListMusic size={28} />} title="No playlists yet">Find a movie or composer above, or create your own.</Empty></div>}
+          {!playlists.length && <div className="mb-6"><Empty icon={<ListMusic size={28} />} title="No playlists yet">Search for a movie or composer, or create your own with the plus button.</Empty></div>}
           <Mixes tracks={tracks} playlists={playlists} />
         </>
       ))}

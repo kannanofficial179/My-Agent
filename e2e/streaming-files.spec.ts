@@ -66,6 +66,9 @@ test('a file of this device is stored, survives a refresh, and plays, seeks and 
   await page.getByRole('slider', { name: 'Position in the video' }).focus(); for (let i = 0; i < 1; i++) await page.keyboard.press('ArrowRight')
   await expect.poll(() => at(page)).toBeGreaterThan(3)
   await page.getByRole('button', { name: /^Playback speed/ }).click(); await page.getByRole('menuitemradio', { name: '1.5×' }).click(); expect(await video(page).evaluate((v: HTMLVideoElement) => v.playbackRate)).toBe(1.5)
+  // its settings: Escape closes only the sheet, not the video
+  await page.mouse.move(300, 300); await page.getByRole('button', { name: 'Settings', exact: true }).click(); const sheet = page.getByRole('dialog', { name: 'Video settings' }); await expect(sheet).toContainText('1.5×'); await expect(sheet.getByText('Quality')).toHaveCount(0)
+  await sheet.getByRole('button', { name: /Loop video/ }).click(); await expect(sheet.getByRole('button', { name: /Loop video/ })).toHaveAttribute('aria-pressed', 'true'); await sheet.getByRole('button', { name: /Loop video/ }).click(); await page.keyboard.press('Escape'); await expect(sheet).toHaveCount(0); await expect(page.getByTestId('video-player')).toBeVisible()
   await page.keyboard.press('m'); expect(await video(page).evaluate((v: HTMLVideoElement) => v.muted)).toBe(true); await page.keyboard.press('m')
   await page.getByRole('button', { name: 'Full screen' }).click(); await expect(page.getByRole('button', { name: 'Leave full screen' })).toBeVisible(); await page.getByRole('button', { name: 'Leave full screen' }).click()
   const left = await at(page); await page.getByRole('button', { name: 'Close', exact: true }).click(); await expect(player(page)).toHaveCount(0)

@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent as K, type PointerEvent as P } from 'react'
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent as K, type PointerEvent as P, type ReactNode } from 'react'
 import { useZoom } from '@/streaming/zoom'
 import { SongRing } from '@/components/Loader'
 import { createPortal } from 'react-dom'
 import { motion, useReducedMotion } from 'framer-motion'
-import { Download, HardDriveDownload, Info, ListVideo, Maximize, Minimize, Pause, PictureInPicture2, Play, RotateCcw, RotateCw, SkipBack, SkipForward, Star, Trash2, Volume1, Volume2, VolumeX, X } from 'lucide-react'
+import { Download, HardDriveDownload, Info, ListVideo, Maximize, Minimize, Pause, PictureInPicture2, Play, RotateCcw, RotateCw, Settings, SkipBack, SkipForward, Star, Trash2, Volume1, Volume2, VolumeX, X } from 'lucide-react'
 import { cx } from '@/components/ui'
 import { usePlayer } from '@/music/player'
 import { pause as pauseStreaming } from '@/streaming/player'
@@ -28,6 +28,7 @@ export interface Stream {
   where: string; autoplay: boolean; nextWord: string; /** Keeping the video, and how far that is. */ save: { label: string; done: boolean; open(): void }
   src(fresh: boolean): Promise<string>; /** The bytes, when they are on this device. */ blob(): Blob | undefined
   moved(at: number, length: number): void; keep(at: number, length: number, done: boolean): void; state(s: State, error: string): void; sound(volume: number, muted: boolean, rate: number): void
+  /** Its settings sheet, and whether the video starts over at its end. */ settings(close: () => void): ReactNode; again(): boolean
   control(c: { play(): void; pause(): void; seek(t: number): void; retry(): void; volume(v: number): void; mute(on: boolean): void; rate(r: number): void } | null): void
 }
 type IosVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void }
@@ -37,7 +38,7 @@ export function VideoPlayer({ file, queue, onGo, onClose, local, stream }: { /**
   const box = useRef<HTMLDivElement>(null), v = useRef<HTMLVideoElement>(null), latest = useRef(file); latest.current = file
   useEffect(() => { if (!allowed && !soundGoesOn) v.current?.pause() }, [allowed, soundGoesOn])
   const [src, setSrc] = useState(''), [state, setState] = useState<State>('loading'), [waiting, setWaiting] = useState(true), [error, setError] = useState(''), [tries, setTries] = useState(0)
-  const [time, setTime] = useState(0), [length, setLength] = useState(file.duration ?? 0), [ahead, setAhead] = useState(0), [sound, setSound] = useState(stored), [rate, setRate] = useState(1), [rates, setRates] = useState(false)
+  const [time, setTime] = useState(0), [length, setLength] = useState(file.duration ?? 0), [ahead, setAhead] = useState(0), [sound, setSound] = useState(stored), [rate, setRate] = useState(1), [rates, setRates] = useState(false), [settings, setSettings] = useState(false)
   const [bars, setBars] = useState(true), [full, setFull] = useState(false), [side, setSide] = useState<'' | 'queue' | 'info'>(''), [resumed, setResumed] = useState(0), [flash, setFlash] = useState(''), [hover, setHover] = useState<number | null>(null)
   const at = queue.findIndex((f) => f.id === file.id), prev = queue[at - 1], next = queue[at + 1]
   const start = useRef(0), dragging = useRef(false), measuring = useRef(false)
@@ -121,7 +122,7 @@ export function VideoPlayer({ file, queue, onGo, onClose, local, stream }: { /**
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      const el = e.target as HTMLElement; if (document.querySelector('[role="alertdialog"], [aria-label="Upload to My Cloud"], [aria-label="Where should it be saved?"]') || el.matches?.('input:not([type=range]), textarea') || e.ctrlKey || e.metaKey || e.altKey) return
+      const el = e.target as HTMLElement; if (document.querySelector('[role="alertdialog"], [data-video-settings], [aria-label="Upload to My Cloud"], [aria-label="Where should it be saved?"]') || el.matches?.('input:not([type=range]), textarea') || e.ctrlKey || e.metaKey || e.altKey) return
       const k = e.key.toLowerCase()
       if (k === ' ' && el.closest?.('button')) return
       if (el.getAttribute?.('role') === 'slider' && k.startsWith('arrow')) return
@@ -144,7 +145,10 @@ export function VideoPlayer({ file, queue, onGo, onClose, local, stream }: { /**
     if (e.button || zoom.took()) return
     const r = box.current!.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, two = Date.now() - tapped.current.t < 300; clearTimeout(single.current)
     if (e.pointerType === 'mouse') { if (two) { tapped.current.t = 0; void screenful() } else { tapped.current = { t: Date.now(), x }; single.current = setTimeout(toggle, 220) } return }
-    if (two) { tapped.current.t = 0; if (x < 0.35) by(-10); else if (x > 0.65) by(10); else toggle(); wake() }
+    const way = x < 0.35 ? -10 : x > 0.65 ? 10 : 0
+    // a skip shows only what it did, not the pause button, and each further tap skips on
+    if (two && way) { tapped.current = { t: Date.now(), x }; by(way); setBars(false) }
+    else if (two) { tapped.current.t = 0; toggle(); wake() }
     else { tapped.current = { t: Date.now(), x }; single.current = setTimeout(() => (bars ? setBars(false) : wake()), 280) }
   }
   useEffect(() => () => clearTimeout(single.current), [])
@@ -167,7 +171,7 @@ export function VideoPlayer({ file, queue, onGo, onClose, local, stream }: { /**
           onPlaying={() => { setWaiting(false); tell('playing') }} onPause={(e) => { if (e.currentTarget.ended || !e.currentTarget.src) return; if (state !== 'error') tell('paused'); save(file) }} onWaiting={() => setWaiting(true)} onSeeked={() => setWaiting(false)} onCanPlay={() => setWaiting(false)}
           onTimeUpdate={(e) => { if (!deaf && !e.currentTarget.paused && !measuring.current && ++played.current > 2 && silent(e.currentTarget)) setDeaf(true); if (!dragging.current && !measuring.current && e.currentTarget.readyState) { setTime(e.currentTarget.currentTime); start.current = e.currentTarget.currentTime; if (Number.isFinite(e.currentTarget.duration)) st.current?.moved(e.currentTarget.currentTime, e.currentTarget.duration) } }} onDurationChange={(e) => { const el = e.currentTarget; if (!Number.isFinite(el.duration)) return; setLength(el.duration); if (measuring.current) { measuring.current = false; el.currentTime = start.current < el.duration - 1 ? start.current : 0; play() } }}
           onProgress={(e) => { const b = e.currentTarget.buffered, t = e.currentTarget.currentTime; for (let i = 0; i < b.length; i++) if (b.start(i) <= t + 0.1 && b.end(i) >= t) setAhead(b.end(i)) }}
-          onEnded={(e) => { if (measuring.current || !e.currentTarget.ended) return;      /* only its length was being measured */ save(file, true); start.current = 0; if (next && !stream) onGo(next); else { tell('paused'); if (stream && next) { setOver(true); setBars(true) } } }} onError={failed} />
+          onEnded={(e) => { if (measuring.current || !e.currentTarget.ended) return;      /* only its length was being measured */ save(file, true); start.current = 0; if (stream?.again()) { seek(0); play(); return } if (next && !stream) onGo(next); else { tell('paused'); if (stream && next) { setOver(true); setBars(true) } } }} onError={failed} />
         {!allowed && <ParkedGate sound={soundGoesOn} className="absolute inset-0 z-[1] rounded-none" />}
         <div ref={zoom.surface} data-testid="video-surface" className="absolute inset-0 touch-none" onPointerUp={press} />
         {zoom.label && <span role="status" data-testid="zoom-label" className="pointer-events-none absolute left-1/2 top-[18%] z-[1] -translate-x-1/2 rounded-full bg-black/65 px-4 py-1.5 text-[14px] font-medium">{zoom.label}</span>}
@@ -212,11 +216,13 @@ export function VideoPlayer({ file, queue, onGo, onClose, local, stream }: { /**
               {rates && <div role="menu" aria-label="Playback speed" className="absolute bottom-11 right-0 rounded-2xl bg-[#1f1c19] p-1.5 shadow-2xl">{RATES.map((r) => <button key={r} role="menuitemradio" aria-checked={r === rate} onClick={() => { setRate(r); setRates(false) }} className={cx('block w-20 rounded-xl px-3 py-1.5 text-left text-[13px] tabular-nums hover:bg-white/10', r === rate && 'text-[#e9bd74]')}>{r}×</button>)}</div>}
             </div>
             {queue.length > 1 && <Dark label="Video queue" on={side === 'queue'} onClick={() => setSide(side === 'queue' ? '' : 'queue')}><ListVideo size={19} /></Dark>}
+            {stream && <Dark label="Settings" onClick={() => setSettings(true)}><Settings size={18} /></Dark>}
             {pip && <Dark label="Picture in picture" className="max-sm:hidden" onClick={small}><PictureInPicture2 size={18} /></Dark>}
             <Dark label={full ? 'Leave full screen' : 'Full screen'} onClick={() => void screenful()}>{full ? <Minimize size={19} /> : <Maximize size={19} />}</Dark>
           </div>
         </div>
       </div>
+      {settings && stream?.settings(() => setSettings(false))}
       {side && <aside aria-label={side === 'queue' ? 'Video queue' : 'Video details'} className="shrink-0 overflow-auto bg-[#1b1917] p-4 max-sm:portrait:max-h-[45%] sm:w-80 max-sm:landscape:w-64">
         <div className="mb-3 flex items-center justify-between"><h2 className="text-[15px] font-semibold">{side === 'queue' ? 'Up next' : 'Details'}</h2><Dark label="Close panel" onClick={() => setSide('')}><X size={17} /></Dark></div>
         {side === 'info' ? <Facts f={file} dark /> : <ol className="space-y-1">{queue.slice(Math.max(0, at - 20), at + 80).map((f) => <li key={f.id}><button aria-current={f.id === file.id} onClick={() => onGo(f)} className={cx('flex w-full items-center gap-3 rounded-xl p-1.5 text-left hover:bg-white/10', f.id === file.id && 'bg-white/10')}><Thumb f={f} plain className="h-12 w-20 shrink-0 rounded-lg !bg-white/10" /><span className="min-w-0"><span className={cx('line-clamp-2 text-[13px]', f.id === file.id && 'text-[#e9bd74]')}>{f.name}</span><span className="text-[11.5px] text-white/55">{f.duration ? clock(f.duration) : bytes(f.size)}</span></span></button></li>)}</ol>}

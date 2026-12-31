@@ -11,6 +11,7 @@ import * as lib from './library'
 import * as p from './player'
 import { cloudFile, open, PLACE, placeOf } from './source'
 import { useCopy } from './ui/bits'
+import { VideoSettings } from './ui/VideoSettings'
 import { SaveTo, startSave } from './ui/SaveTo'
 
 /** The shape Hobbay's file player understands. */
@@ -44,7 +45,8 @@ export function FileStage({ video, data }: { video: Video; data: Data }) {
       void lib.syncPosition(video, done ? 0 : at, length)
     },
     state: (state, error) => p.useVideo.setState({ status: state, error: error || null }),
-    sound: (volume, muted, rate) => p.useVideo.setState({ volume: Math.round(volume * 100), muted, rate }),
+    sound: (volume, muted, rate) => p.useVideo.setState({ volume: Math.round(volume * 100), muted, rate, rates: [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2] }),
+    settings: (close) => <VideoSettings inside file onClose={close} />, again: () => p.goesOn() && p.useVideo.getState().repeat,
     control: p.holdFilm,
   }
   useEffect(() => { const f = cloudFile(video); if (f && navigator.onLine) void viewed(f).catch(() => undefined); return () => { held.current?.free(); held.current = null } }, [video.id])      // eslint-disable-line react-hooks/exhaustive-deps

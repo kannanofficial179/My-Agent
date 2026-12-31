@@ -63,11 +63,14 @@ export async function soundtrackPlaylist(film: Film): Promise<Playlist | null> {
   // songs you removed stay removed; newly matched local ones are added only when the playlist is first made
   const ids = old ? old.trackIds.filter((id) => tracks.some((t) => t.id === id)) : expected.map((e) => e.trackId).filter((x): x is string => !!x)
   const now = Date.now()
+  const language = old?.language ?? film.language ?? /\b(tamil|hindi|telugu|malayalam|english)\b/i.exec(film.description)?.[1].toLowerCase()
   const p: Playlist = {
     ...(old ?? { id: collectionId('movie', film.page), favourite: false, createdAt: now, name: `${film.title} – Original Soundtrack` }),
     kind: 'movie', entity: film.title, wiki: film.page, expected, trackIds: ordered(expected, ids), updatedAt: now,
     description: old?.description ?? [film.year, found.composer && `Music: ${found.composer}`].filter(Boolean).join(' · '),
     composer: found.composer, sourceUrl: found.url,
+    // its songs are checked against the film's own language, not the one you usually listen to
+    ...(language ? { language } : {}),
   }
   await lib.putPlaylist(p)
   return withArtwork(p)

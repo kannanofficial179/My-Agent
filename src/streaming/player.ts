@@ -1,12 +1,13 @@
 import { create } from 'zustand'
 import type { Video } from '@/db/types'
+import { useApp } from '@/store/app'
 import { loadYouTubeApi } from '@/music/backends'
 import { usePlayer } from '@/music/player'
 import { useNetwork } from '@/lib/network'
 import { setListed } from './listed'
 import { copyOf, loadOffline } from './downloads'
 import { isYouTube } from './source'
-import { getCollection, getEntry, getVideo, saveCollection, saveProgress, updateVideo } from './library'
+import { CHANGED, getCollection, getEntry, getVideo, saveCollection, saveProgress, updateVideo } from './library'
 
 /** The one video player. The page hands it a visible element; nothing plays unless someone asks. */
 export type VideoStatus = 'idle' | 'loading' | 'ready' | 'playing' | 'buffering' | 'paused' | 'ended' | 'error'
@@ -14,19 +15,35 @@ interface YTVideo {
   playVideo(): void; pauseVideo(): void; seekTo(s: number, ahead: boolean): void; getCurrentTime(): number; getDuration(): number
   setVolume(v: number): void; getVolume(): number; mute(): void; unMute(): void; isMuted(): boolean
   setPlaybackRate(r: number): void; getAvailablePlaybackRates(): number[]
+  getPlaybackQuality?(): string; getOption?(m: string, o: string): unknown; setOption?(m: string, o: string, v: unknown): void
   cueVideoById(o: { videoId: string; startSeconds?: number }): void; loadVideoById(o: { videoId: string; startSeconds?: number }): void; destroy(): void
 }
-interface State {
+export interface Language { code: string; name: string }
+/** Captions other than the video's usual ones: one of its own languages, or a translation. */
+export interface CaptionPick { code: string; translate: boolean }
+/** When to pause by itself: a time, or the end of this video. */
+export type Sleep = number | 'end'
+/** What was chosen for every video, kept on this device. */
+interface Kept { autoplay: boolean; skipBy: number; captionSize: number; pick: CaptionPick | null }
+const KEPT = 'hobbay-video-choices'
+const kept = (): Kept => {
+  let k: Partial<Kept> = {}; try { k = (JSON.parse(localStorage.getItem(KEPT) ?? '{}') ?? {}) as Partial<Kept> } catch { /* nothing kept */ }
+  return { autoplay: k.autoplay !== false, skipBy: [5, 10, 15, 20, 30, 60].includes(k.skipBy!) ? k.skipBy! : 10, captionSize: [-1, 0, 1, 2, 3].includes(k.captionSize!) ? k.captionSize! : 0, pick: k.pick?.code ? { code: String(k.pick.code), translate: !!k.pick.translate } : null }
+}
+interface State extends Kept {
+  sleep: Sleep | null; /** What YouTube is showing now; it can't be chosen from here. */ quality: string
+  tracks: Language[]; languages: Language[]; /** Counts caption changes: YouTube writes the language on the picture for a moment after each. */ relabelled: number
   video: Video | null; queue: string[]; collectionId: string | null; status: VideoStatus; position: number; duration: number
   error: string | null; notice: string | null; rate: number; rates: number[]; volume: number; muted: boolean; repeat: boolean; captions: boolean
   /** The video, not the music, was used last: it is the one that gets the mini player. */
   /** the videos you came from, oldest first */ past: { id: string; queue: string[]; collectionId: string | null }[]; front: boolean
   /** This video has shown a moving picture since it was opened. Until then its still picture stays up. */
   begun: boolean
+  /** Counts jumps within the playing video; 0 when it last started for another reason (opened, resumed, reloaded). */ jumped: number
   /** Shrunk to the mini player, with the page it was opened from back in view. */ mini: boolean
   /** For a file video: whether it was asked to start, not only to be opened. */ wants: boolean
 }
-export const useVideo = create<State>(() => ({ video: null, past: [], queue: [], collectionId: null, status: 'idle', position: 0, duration: 0, error: null, notice: null, rate: 1, rates: [1], volume: 100, muted: false, repeat: false, captions: false, front: false, begun: false, mini: false, wants: false }))
+export const useVideo = create<State>(() => ({ ...kept(), sleep: null, quality: '', tracks: [], languages: [], relabelled: 0, video: null, past: [], queue: [], collectionId: null, status: 'idle', position: 0, duration: 0, error: null, notice: null, rate: 1, rates: [1], volume: 100, muted: false, repeat: false, captions: false, front: false, begun: false, jumped: 0, mini: false, wants: false }))
 const set = useVideo.setState
 const get = useVideo.getState
 
@@ -103,6 +120,9 @@ useNetwork.subscribe((n, prev) => {
   if (get().video?.id === id && get().status === 'paused') { retry(); play() }
 })
 
+/** At the end of a video: whether anything may follow. A timer set for the end of the video is used up by it. */
+export function goesOn() { if (get().sleep !== 'end') return true; set({ sleep: null }); return false }
+
 function onState(code: number) {
   if (code === 3 && !wantPlay) return                                  // jumping about in a paused video: it stays paused
   if (code === 3) watchStall(); else clearTimeout(stall)
@@ -119,7 +139,8 @@ function onState(code: number) {
   else if (code === 3) set({ status: 'buffering' })
   else if (code === 0) {
     stopTimer(); set({ status: 'ended', position: get().duration })
-    void save().then(() => { if (get().repeat) { seek(0); play() } else void step(1, true) })
+    const more = goesOn()
+    void save().then(() => { if (more && get().repeat) { seek(0); play() } else if (more && get().autoplay) void step(1, true) })
   }
 }
 
@@ -136,9 +157,19 @@ async function build() {
       width: '100%', height: '100%', videoId: v.youtubeVideoId,
       playerVars: { playsinline: 1, rel: 0, autoplay: 0, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3, start: Math.floor(startAt), origin: window.location.origin },
       events: {
-        onReady: () => { ready = true; set({ status: wantPlay ? 'loading' : 'ready', volume: yt?.getVolume() ?? 100 }); if (get().video?.id !== v.id) cue(); else if (wantPlay) play() },
+        onReady: () => {
+          ready = true
+          // a fresh player starts with its own settings; what was chosen here still holds
+          const { muted, rate, captions } = get()
+          if (muted) yt?.mute()
+          if (rate !== 1) yt?.setPlaybackRate(rate)
+          if (captions) setCaptions(true)
+          set({ status: wantPlay ? 'loading' : 'ready', volume: yt?.getVolume() ?? 100 }); if (get().video?.id !== v.id) cue(); else if (wantPlay) play()
+        },
         onStateChange: (e: { data: number }) => onState(e.data),
         onPlaybackRateChange: (e: { data: number }) => set({ rate: e.data }),
+        onPlaybackQualityChange: (e: { data: string }) => set({ quality: e.data }),
+        onApiChange: () => dressCaptions(),
         onAutoplayBlocked: () => set({ status: 'paused', notice: 'Your browser needs one tap on the video to start it.' }),
         onError: (e: { data: number }) => {
           const failed = get().video
@@ -177,12 +208,18 @@ export async function openVideo(id: string, o: { autoplay?: boolean; queue?: str
   const from = e && !e.completed ? e.positionSec : 0
   if (!isYouTube(video)) await loadOffline().catch(() => undefined)
   if (film && get().video?.id === id) { if (o.autoplay) film.play(); return { video, from: get().position } }
+  // it is already open: carry on where it is instead of loading it again
+  if (yt && ready && get().video?.id === id && get().status !== 'error' && get().status !== 'ended') {
+    set({ front: true, mini: !!o.mini, ...(o.queue ? { queue: o.queue } : {}), ...(o.collectionId !== undefined ? { collectionId: o.collectionId } : {}) })
+    if (o.autoplay) play()
+    return { video, from: get().position }
+  }
   const keep = get().queue.includes(id), left = get().video
   const past = o.back ? get().past.slice(0, get().past.map((x) => x.id).lastIndexOf(id)) : left && left.id !== id ? [...get().past, { id: left.id, queue: get().queue, collectionId: get().collectionId }].slice(-30) : get().past
   const collectionId = o.collectionId !== undefined ? o.collectionId : keep ? get().collectionId : null
   clearTimeout(stall); reloads = 0; waitingFor = ''
   startAt = from; aim = null; wantPlay = !!o.autoplay; savedAt = 0; touched = false; sinceJump = Infinity; stopTimer()
-  set({ front: true, past, mini: !!o.mini, video, queue: o.queue ?? (keep ? get().queue : [id]), collectionId, position: from, duration: e?.durationSec || video.durationSec || 0, status: isYouTube(video) && !o.autoplay ? 'ready' : 'loading', begun: false, error: null, notice: null, wants: !!o.autoplay, rate: 1 })
+  set({ front: true, past, mini: !!o.mini, video, queue: o.queue ?? (keep ? get().queue : [id]), collectionId, position: from, duration: e?.durationSec || video.durationSec || 0, status: isYouTube(video) && !o.autoplay ? 'ready' : 'loading', begun: false, jumped: 0, error: null, notice: null, wants: !!o.autoplay, rate: 1, tracks: [], quality: '' })
   if (collectionId) { const c = await getCollection(collectionId); if (c) await saveCollection({ ...c, lastVideoId: id }) }
   if (!isYouTube(video)) destroy()
   else if (yt) cue(); else void build()
@@ -192,7 +229,7 @@ export function play() {
   usePlayer.getState().pause()
   set({ front: true })
   if (filmOpen()) { if (film) film.play(); else set({ wants: true }); return }
-  wantPlay = true
+  wantPlay = true; if (get().status !== 'playing' && get().status !== 'buffering') set({ jumped: 0 })
   if (get().status === 'error') { retry(); return }
   if (!yt || !ready) { if (get().status === 'ready' || get().status === 'idle') set({ status: 'loading' }); void build(); return }
   set({ error: null }); yt.playVideo()
@@ -200,15 +237,51 @@ export function play() {
   clearTimeout(starting); starting = setTimeout(() => { if (get().status === 'loading') set({ status: 'ready' }) }, 8000)
 }
 export function pause() { if (filmOpen()) { film?.pause(); return } wantPlay = false; waitingFor = ''; clearTimeout(stall); clearTimeout(starting); if (ready) yt?.pauseVideo(); const s = get().status; if (s === 'loading') set({ status: 'ready' }); else if (s === 'buffering') set({ status: 'paused' }) }
-export function stop() { clearTimeout(stall); clearTimeout(starting); waitingFor = ''; reloads = 0; tick(); void save(); wantPlay = false; startAt = 0; destroy(); set({ video: null, past: [], queue: [], collectionId: null, status: 'idle', position: 0, duration: 0, error: null, notice: null }) }
-export function seek(sec: number) { const d = get().duration; const t = Math.max(0, d ? Math.min(sec, d - 1) : sec); if (filmOpen()) { film?.seek(t); set({ position: t }); return } startAt = t; touched = true; if (t > get().position) sinceJump = 0; set({ position: t }); aim = { to: t, at: Date.now() }; if (ready) yt?.seekTo(t, true) }
+export function stop() { clearTimeout(stall); clearTimeout(starting); waitingFor = ''; reloads = 0; tick(); void save(); wantPlay = false; startAt = 0; destroy(); set({ video: null, past: [], queue: [], collectionId: null, status: 'idle', position: 0, duration: 0, error: null, notice: null, sleep: null, tracks: [], quality: '' }) }
+export function seek(sec: number) { const d = get().duration; const t = Math.max(0, d ? Math.min(sec, d - 1) : sec); if (filmOpen()) { film?.seek(t); set({ position: t }); return } startAt = t; touched = true; if (t > get().position) sinceJump = 0; set({ position: t, jumped: get().status === 'playing' || get().status === 'buffering' ? get().jumped + 1 : 0 }); aim = { to: t, at: Date.now() }; if (ready) yt?.seekTo(t, true) }
 export function setVolume(v: number) { film?.volume(v / 100); if (ready) { yt?.setVolume(v); if (v > 0) yt?.unMute() } set({ volume: v, muted: v === 0 }) }
-export function toggleMute() { if (film) { film.mute(!get().muted); return } if (!ready || !yt) return; const m = get().muted; if (m) yt.unMute(); else yt.mute(); set({ muted: !m }) }
-export function setRate(r: number) { film?.rate(r); if (ready) yt?.setPlaybackRate(r) }
+export function toggleMute() { if (film) { film.mute(!get().muted); return } const m = get().muted; if (!ready || !yt) { set({ muted: !m }); return } if (m) yt.unMute(); else yt.mute(); set({ muted: !m }) }
+export function setRate(r: number) { film?.rate(r); if (ready) yt?.setPlaybackRate(r); else if (!film) set({ rate: r }) }
+export const readQuality = () => { if (ready) set({ quality: yt?.getPlaybackQuality?.() ?? '' }) }
 export function setCaptions(on: boolean) {
   const y = yt as unknown as { loadModule?: (m: string) => void; unloadModule?: (m: string) => void } | null
   if (ready) { if (on) y?.loadModule?.('captions'); else y?.unloadModule?.('captions') }
   set({ captions: on })
+  // YouTube doesn't always say when the list is there (not when it had been read before), so it is looked for as well
+  if (on) for (const ms of [0, 600, 1500, 3000]) setTimeout(() => { if (!get().tracks.length) dressCaptions() }, ms)
+}
+/** YouTube has told which captions this video has: read them and put on what was chosen. */
+let usual = ''
+function dressCaptions(relabel = false) {
+  if (!ready || !yt?.getOption || !get().captions) return
+  type T = { languageCode: string; languageName?: string; displayName?: string }
+  const list = (o: string) => { try { return ((yt?.getOption?.('captions', o) as T[] | undefined) ?? []).map((t) => ({ code: t.languageCode, name: t.displayName || t.languageName || t.languageCode })) } catch { return [] } }
+  const tracks = list('tracklist').filter((t, i, l) => l.findIndex((x) => x.code === t.code) === i), languages = list('translationLanguages'), { pick, captionSize } = get()
+  if (!get().tracks.length) usual = (yt.getOption('captions', 'track') as T | undefined)?.languageCode ?? ''          // before anything is put on
+  set({ tracks, languages: languages.length ? languages : get().languages })
+  if (!tracks.length) return
+  yt.setOption?.('captions', 'fontSize', captionSize)
+  const own = (code: string) => tracks.find((t) => t.code === code) ?? tracks.find((t) => t.code.split('-')[0] === code.split('-')[0]), base = (usual ? own(usual) : undefined) ?? own('en') ?? tracks[0]
+  // a translation into a language the video already has is better taken from the video itself
+  const exact = pick && own(pick.code), to = exact ? { languageCode: exact.code } : pick?.translate ? { languageCode: base.code, translationLanguage: { languageCode: pick.code, languageName: languages.find((l) => l.code === pick.code)?.name ?? pick.code } } : relabel ? { languageCode: base.code } : null
+  if (to) { yt.setOption?.('captions', 'track', to); set({ relabelled: get().relabelled + 1 }) }
+}
+const keep = (c: Partial<Kept>) => { set(c); const { autoplay, skipBy, captionSize, pick } = get(); try { localStorage.setItem(KEPT, JSON.stringify({ autoplay, skipBy, captionSize, pick })) } catch { /* it still holds until the app is closed */ } }
+/** Turns captions on in this language; null is the video's usual ones. */
+export function pickCaptions(pick: CaptionPick | null) { const had = !!get().pick; keep({ pick }); if (!get().captions) setCaptions(true); else dressCaptions(had) }
+export function setCaptionSize(n: number) { keep({ captionSize: n }); if (ready && get().captions) yt?.setOption?.('captions', 'fontSize', n) }
+export const setAutoplay = (on: boolean) => keep({ autoplay: on })
+export const setSkipBy = (n: number) => keep({ skipBy: n })
+
+let sleeper: ReturnType<typeof setInterval> | undefined
+export function setSleep(at: Sleep | null) {
+  clearInterval(sleeper); set({ sleep: at }); if (typeof at !== 'number') return
+  // looked at by the clock, so a phone that slept in between still stops on time
+  sleeper = setInterval(() => {
+    if (get().sleep !== at) { clearInterval(sleeper); return }
+    if (Date.now() < at) return
+    clearInterval(sleeper); set({ sleep: null }); pause(); useApp.getState().notify({ title: 'Sleep timer: the video is paused', kind: 'info' })
+  }, 1000)
 }
 export const toggleRepeat = () => set({ repeat: !get().repeat })
 
@@ -235,7 +308,7 @@ export function shuffleQueue() {
   for (let i = rest.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [rest[i], rest[j]] = [rest[j], rest[i]] }
   set({ queue: [...s.queue.slice(0, at + 1), ...rest] })
 }
-export function retry() { if (filmOpen()) { film?.retry(); return } destroy(); startAt = get().position; set({ status: wantPlay ? 'loading' : 'ready', error: null }); void build() }
+export function retry() { if (filmOpen()) { film?.retry(); return } destroy(); startAt = get().position; set({ jumped: 0, status: wantPlay ? 'loading' : 'ready', error: null }); void build() }
 export async function step(by: 1 | -1, autoplay = true): Promise<Video | null> {
   const s = get(); let i = s.queue.indexOf(s.video?.id ?? '') + by
   while (s.queue[i] && (await getVideo(s.queue[i]))?.blocked) i += by          // skip what can't play here
@@ -246,5 +319,7 @@ export async function step(by: 1 | -1, autoplay = true): Promise<Video | null> {
 usePlayer.subscribe((m, prev) => { if (m.status !== prev.status && (m.status === 'loading' || m.status === 'playing')) pause() })
 if (typeof window !== 'undefined') {
   window.addEventListener('pagehide', () => { tick(); void save() })
+  // a video renamed while it plays is renamed in the player too
+  window.addEventListener(CHANGED, () => { const id = get().video?.id; if (id) void getVideo(id).then((v) => { const now = get().video; if (v && now?.id === id && v.title !== now.title) set({ video: { ...now, title: v.title } }) }, () => undefined) })
   document.addEventListener('visibilitychange', () => { if (document.hidden) { tick(); void save() } })
 }

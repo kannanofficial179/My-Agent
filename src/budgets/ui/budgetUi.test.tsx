@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import Notes from '@/pages/Notes'
 import { closeDb, getDb, wipeAll } from '@/db/db'
 import { usePA } from '@/pa/store'
@@ -26,7 +26,7 @@ it('creates a budget with people, records a partial and a second payment, adds a
   fireEvent.click(screen.getByRole('radio', { name: 'People' })); await screen.findByRole('list', { name: 'Participants' })
   const row = (n: string) => within(screen.getByRole('list', { name: 'Participants' })).getByText(n).closest('li')!
   fireEvent.click(within(row('Ann')).getByText('Pay')); type('Payment amount', '400'); dlg('Record payment')
-  await waitFor(() => expect(within(row('Ann')).getByText('Partial')).toBeInTheDocument()); expect(within(row('Ann')).getByText('₹600 remaining')).toBeInTheDocument()
+  await waitFor(() => expect(within(row('Ann')).getByText('Partial')).toBeInTheDocument()); expect(within(row('Ann')).getByText('₹600 remaining')).toBeInTheDocument(); await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   fireEvent.click(within(row('Ann')).getByText('Pay')); expect((screen.getByLabelText('Payment amount') as HTMLInputElement).value).toBe('600'); dlg('Record payment')
   await waitFor(() => expect(within(row('Ann')).getByText('Paid')).toBeInTheDocument())
   fireEvent.click(screen.getByRole('radio', { name: 'Expenses' })); fireEvent.click(screen.getByText('Add expense')); type('Expense name', 'Venue'); type('Expense amount', '750'); type('Category', 'Hall'); fireEvent.change(screen.getByLabelText('Paid by'), { target: { value: useBudgets.getState().members[0].id } }); dlg('Add expense')
@@ -64,4 +64,17 @@ it('the calculator in the form, and money kept apart', async () => {
   mount(); fireEvent.click(await screen.findByRole('radio', { name: 'My money' })); fireEvent.click(await screen.findByRole('button', { name: 'Add expense' })); type('Expense name', 'Tea'); type('Expense amount', '3*250+100'); dlg('Add expense')
   await waitFor(() => expect(useBudgets.getState().expenses[0]).toMatchObject({ amount: 85000, budgetId: 'my-money', calc: '3 × 250 + 100' })); expect(await screen.findByText('Tea')).toBeInTheDocument()
   fireEvent.click(screen.getByRole('radio', { name: 'Insights' })); expect(await screen.findByTestId('insights')).toHaveTextContent('₹850'); fireEvent.click(screen.getByRole('radio', { name: 'Home' })); expect(await screen.findByText('No budgets yet')).toBeInTheDocument()
+})
+
+it('a budget added while the list is still being read stays on the list', async () => {
+  const S = () => useBudgets.getState(); await S().load()
+  // the last of the lists is slow, so the new budget is saved after its own list was read and before the reading is over
+  const real = IDBObjectStore.prototype.getAll, request = IDBRequest.prototype; let free = () => {}, held = false
+  const slow = vi.spyOn(IDBObjectStore.prototype, 'getAll').mockImplementation(function (this: IDBObjectStore, ...a) {
+    const r = real.apply(this, a); if (held || this.name !== 'budgetPlans') return r
+    held = true; const on = request.addEventListener; r.addEventListener = function (this: IDBRequest, type: string, fn: EventListener) { on.call(this, type, (e: Event) => { const result = r.result; void new Promise<void>((y) => { free = y }).then(() => { Object.defineProperty(r, 'result', { value: result, configurable: true }); fn.call(r, e) }) }) } as typeof r.addEventListener
+    return r
+  })
+  const reading = S().load(); await waitFor(() => expect(held).toBe(true)); const b = await S().createBudget({ title: 'Trip', members: [] }); await new Promise((r) => setTimeout(r, 30)); free(); await reading; slow.mockRestore()
+  expect(S().budgets.map((x) => x.id)).toContain(b.id)
 })

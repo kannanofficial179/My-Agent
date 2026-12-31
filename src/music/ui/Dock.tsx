@@ -2,11 +2,11 @@ import { useVideo } from '@/streaming/player'
 import { SongRing } from '@/components/Loader'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { AnimatePresence, animate, motion, useMotionValue, type MotionValue } from 'framer-motion'
-import { ListMusic, Video, VideoOff, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume1, Volume2, VolumeX, X, ExternalLink, Maximize, Minimize, Captions, ListVideo, Star, MoreHorizontal, Menu, Info, Radio as RadioIcon } from 'lucide-react'
+import { ListMusic, Video, VideoOff, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume1, Volume2, VolumeX, X, ExternalLink, Maximize, Minimize, Captions, ListVideo, Heart, MoreHorizontal, Menu, Info, Radio as RadioIcon } from 'lucide-react'
 import { create } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
 import { cx } from '@/components/ui'
-import { getTrack, putTrack, toggleFavourite } from '../library'
+import { likeTrack } from '../like'
 import { installMediaSession, restoreQueue, setBlendSetting, updatePositionState, usePlayer } from '../player'
 import { YT_HOST_ID } from '../backends'
 import { findBars } from './focus'
@@ -364,7 +364,7 @@ function NowPlaying() {
   }, [isYT, showVideo, setSlot, cur?.id])
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { if (menu) setMenu(false); else s.setFullscreen(false) } }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [s, menu])
   if (!cur) return null
-  const fav = async () => { if (!(await getTrack(cur.id))) await putTrack({ ...cur, addedAt: Date.now() }); const n = await toggleFavourite(cur.id); if (n) usePlayer.getState().patchTrack(n) }   // a song played from a search joins the library when it is liked
+  const fav = () => likeTrack(cur)   // a song played from a search joins the library when it is liked
   const cover = poster ?? cur.artwork ?? (cur.ytVideoId ? `https://i.ytimg.com/vi/${cur.ytVideoId}/mqdefault.jpg` : undefined)
   // live blur is redrawn with every video frame; what is behind these is already blurred, so it is left off while the video shows
   const blur = isYT && showVideo ? '' : 'backdrop-blur-xl'
@@ -384,7 +384,7 @@ function NowPlaying() {
         <div className="mt-6 flex items-center justify-between gap-3">
           <div className="min-w-0"><h2 className="truncate text-[20px] font-semibold leading-tight tracking-tight">{cur.title}</h2><p className="truncate text-[18px] leading-tight text-white/60">{cur.artist ?? cur.album ?? ''}</p></div>
           <div className="relative flex shrink-0 items-center gap-2.5">
-            <button onClick={() => void fav()} aria-label={cur.favourite ? 'Remove from favourites' : 'Add to favourites'} aria-pressed={cur.favourite} className={cx(glass, 'h-8 w-8', cur.favourite && 'bg-white text-[#c4808f]')}><Star size={15} fill={cur.favourite ? 'currentColor' : 'none'} /></button>
+            <button onClick={() => void fav()} aria-label={cur.favourite ? 'Remove from favourites' : 'Add to favourites'} aria-pressed={cur.favourite} className={cx(glass, 'h-8 w-8', cur.favourite && 'bg-white text-[#c4808f]')}><Heart size={15} fill={cur.favourite ? 'currentColor' : 'none'} /></button>
             <button onClick={() => setMenu((v) => !v)} aria-label="More options" aria-expanded={menu} className={cx(glass, 'h-8 w-8')}><MoreHorizontal size={16} /></button>
             {menu && (
               <div role="menu" className="absolute bottom-11 right-0 z-10 w-52 overflow-hidden rounded-2xl bg-[#20282c]/90 py-1.5 text-[14px] shadow-2xl ring-1 ring-white/15 backdrop-blur-2xl">

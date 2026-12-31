@@ -37,10 +37,10 @@ const show = (id: string, job: Job) => useMissing.setState((s) => ({ jobs: { ...
 
 const running = new Map<string, Promise<Result | null>>()
 /** Starts a search for this playlist, or joins the one already running. */
-export function fetchMissing(id: string): Promise<Result | null> {
+export function fetchMissing(id: string, o: { /** One search for the whole film; songs it doesn't show stay "not searched yet". */ quick?: boolean } = {}): Promise<Result | null> {
   const now = running.get(id)
   if (now) return now
-  const job = run(id).catch((e) => {
+  const job = run(id, !!o.quick).catch((e) => {
     const was = useMissing.getState().jobs[id]
     if (was) show(id, { ...was, running: false, message: 'The search stopped. You can try again.' })
     throw e
@@ -101,7 +101,7 @@ function cannot(): Stop | null {
   return null
 }
 
-async function run(id: string): Promise<Result | null> {
+async function run(id: string, quick: boolean): Promise<Result | null> {
   const p = await lib.getPlaylist(id)
   if (!p?.expected) return null
   const all = fetchable(p)
@@ -127,7 +127,7 @@ async function run(id: string): Promise<Result | null> {
         const first = (x?: string) => x?.split(/,|&| and /)[0].trim() ?? ''
         let verdict: 'embed' | 'weak' | 'no' = 'no'
         // the film's uploads, then this song by name, then with its people
-        for (const q of [`${want.film} movie songs`, `${e.title} ${want.film} song`, `${e.title} ${first(want.composer)} ${first(want.singers)} ${want.film}`.replace(/\s+/g, ' ')]) {
+        for (const q of [`${want.film} movie songs`, `${e.title} ${want.film} song`, `${e.title} ${first(want.composer)} ${first(want.singers)} ${want.film}`.replace(/\s+/g, ' ')].slice(0, quick ? 1 : 3)) {
           const found = pick(await look(q), want)
           if (found.video) { track = await keepTrack(toTrack(found.video, {}), { title: e.title, album: want.film, composer: want.composer, lyricist: e.lyricist, artist: e.singers ?? want.composer, language: want.language }); break }
           if (found.verdict === 'embed' || (found.verdict === 'weak' && verdict === 'no')) verdict = found.verdict
@@ -147,7 +147,7 @@ async function run(id: string): Promise<Result | null> {
       const f = failure ?? { status: 'SOURCE_NOT_FOUND' as const, reason: STATUS_TEXT.SOURCE_NOT_FOUND }
       notFound.push({ title: e.title, ...f })
       // with Web Fetch off nothing was looked for, so what an earlier search found still stands
-      if (f.status !== 'SEARCH_REQUIRED') await record(id, e, f.status, { reason: f.reason, checked: searchedNow })
+      if (f.status !== 'SEARCH_REQUIRED' && !(quick && searchedNow)) await record(id, e, f.status, { reason: f.reason, checked: searchedNow })
     }
   }
 
@@ -155,7 +155,7 @@ async function run(id: string): Promise<Result | null> {
   const left = all.length - todo.length
   const message = !all.length ? 'Nothing is missing.' : [
     `${added.length} of ${todo.length} missing track${todo.length === 1 ? '' : 's'} found and added.`,
-    stop ? stop.reason : notFound.length ? `${notFound.length} could not be verified.` : '',
+    stop ? stop.reason : notFound.length ? quick ? `${notFound.length} not found yet. Use “Fetch missing songs” to look for each one.` : `${notFound.length} could not be verified.` : '',
     left ? `${left} more to search; fetch again for the next ones.` : '',
   ].filter(Boolean).join(' ')
   show(id, { running: false, total: todo.length, checked: todo.length, added: added.length, failed: notFound.length, message })

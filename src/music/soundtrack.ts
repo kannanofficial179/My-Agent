@@ -2,10 +2,11 @@
  * What is on a film's soundtrack, from Wikipedia's official API (no key; text is CC BY-SA). It says which songs exist,
  * never whether they can be played here — that is decided separately.
  */
+import { distance } from '@/agent/nlp/fuzzy'
 import { useApp } from '@/store/app'
 import { filmLanguage, filmName, nameKey, soundtrackLink, wikitexts } from './catalogue'
 
-export interface Film { page: string; title: string; year?: number; description: string }
+export interface Film { page: string; title: string; year?: number; description: string; language?: string }
 export interface Song { title: string; singers?: string; lyricist?: string; composer?: string; durationMs?: number }
 export interface Soundtrack { composer?: string; songs: Song[]; url: string }
 export interface Art { url: string; source: string; license?: string; credit?: string }
@@ -23,7 +24,7 @@ async function api<T>(params: Record<string, string>): Promise<T> {
 }
 
 /** Films whose own name is exactly this. Several answers means the caller must ask which one. */
-export async function findFilms(name: string): Promise<Film[]> {
+export async function findFilms(name: string, o: { /** With no exact name, accept one a letter or two away ("Alai Payuthe"). */ near?: boolean } = {}): Promise<Film[]> {
   const year = /\b(19|20)\d\d\b/.exec(name)?.[0]
   const language = /\b(tamil|hindi|telugu|malayalam|english|kannada)\b/i.exec(name)?.[0].toLowerCase()
   let wanted = norm(name.replace(year ?? '', '').replace(language ?? '', ''))
@@ -37,8 +38,11 @@ export async function findFilms(name: string): Promise<Film[]> {
   // short names ("3") drown in the general search: ask for the title itself
   if (!pages.some(own)) pages = await search(`intitle:"${wanted}" ${language ?? 'Tamil'} film`)
   if (!pages.some(own)) pages = await search(`${wanted.split(' ').map((w) => `${w}~`).join(' ')} film`)      // spelling variants
+  const key = nameKey(wanted), slack = key.length >= 9 ? 2 : key.length >= 5 ? 1 : 0
+  const close = (p: Page) => distance(nameKey(filmName(p.title)), key) <= slack
+  const named = o.near && !pages.some(own) ? close : own
   let films = pages
-    .filter((p) => own(p) && /\bfilm\b/i.test(`${p.description ?? ''} ${/\(([^)]*)\)\s*$/.exec(p.title)?.[1] ?? ''}`) && !/soundtrack|album|song/i.test(p.description ?? ''))
+    .filter((p) => named(p) && /\bfilm\b/i.test(`${p.description ?? ''} ${/\(([^)]*)\)\s*$/.exec(p.title)?.[1] ?? ''}`) && !/soundtrack|album|song/i.test(p.description ?? ''))
     .sort((a, b) => (a.index ?? 0) - (b.index ?? 0))
     .map((p) => ({ page: p.title, title: p.title.replace(/\s*\([^)]*\)\s*$/, ''), year: Number(/\b(19|20)\d\d\b/.exec(`${p.description ?? ''} ${p.title}`)?.[0]) || undefined, description: p.description ?? 'film' }))
   if (year && films.some((f) => String(f.year) === year)) films = films.filter((f) => String(f.year) === year)

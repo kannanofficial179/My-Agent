@@ -136,7 +136,10 @@ export const useBudgets = create<S>((set, get) => {
     async load() {
       const db = await getDb()
       await migrateLegacy(db)
+      const LISTS = ['budgets', 'members', 'payments', 'expenses', 'categories', 'items', 'allocations', 'settlements', 'receipts', 'events', 'entries', 'plans'] as const, before = get()
       const [budgets, members, payments, expenses, categories, items, allocations, settlements, receipts, events, entries, plans] = await Promise.all([db.getAll('budgets'), db.getAll('budgetMembers'), db.getAll('budgetPayments'), db.getAll('budgetExpenses'), db.getAll('budgetCategories'), db.getAll('budgetItems'), db.getAll('budgetAllocations'), db.getAll('budgetSettlements'), db.getAll('budgetReceipts'), db.getAll('budgetEvents'), db.getAll('budgetEntries'), db.getAll('budgetPlans')])
+      // something was added or changed while this was being read: what was read is already old, and would take it off the screen again
+      const now = get(); if (LISTS.some((k) => now[k] !== before[k])) return get().load()
       const ord = new Map(members.map((m) => [m.id, m.order]))
       const byTime = <T extends { createdAt: number; id: string }>(l: T[]) => [...l].sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1))   // a stable order, whatever order the database returns
       set({ budgets, members: byTime(members), payments: byTime(payments), expenses: byTime(expenses), categories: byTime(categories), items: [...items].sort((a, b) => a.order - b.order), allocations: [...allocations].sort((a, b) => ord.get(a.memberId)! - ord.get(b.memberId)! || (a.expenseId < b.expenseId ? -1 : 1)), settlements: byTime(settlements), receipts, events: [...events].sort((a, b) => a.at - b.at), entries: byTime(entries), plans: byTime(plans), loaded: true })

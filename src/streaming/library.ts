@@ -190,8 +190,11 @@ export async function saveToCloud(v: Video): Promise<string> {
 }
 
 export async function updateVideo(id: string, patch: Partial<Pick<Video, 'title' | 'category' | 'durationSec' | 'blocked' | 'description' | 'year' | 'genre' | 'language'>>) {
-  await ensureRow(id); const v = await getVideo(id); if (!v) return
-  await (await getDb()).put('videos', { ...v, ...patch, title: patch.title?.trim().slice(0, 200) || v.title, updatedAt: Date.now() }); changed()
+  await ensureRow(id)
+  // read and written in one go, so a video deleted meanwhile isn't put back
+  const t = (await getDb()).transaction('videos', 'readwrite'), v = await t.store.get(id)
+  if (v) await t.store.put({ ...v, ...patch, title: patch.title?.trim().slice(0, 200) || v.title, updatedAt: Date.now() })
+  await t.done; if (v) changed()
 }
 /** Takes a video out of the library, with the copy on this device. The original file, and a copy in the cloud, stay where they are. */
 export async function deleteVideo(id: string) {
@@ -255,10 +258,13 @@ export async function saveProgress(videoId: string, positionSec: number, duratio
   const s = useApp.getState().settings
   if (!s.watchHistoryOn) return
   await ensureRow(videoId)
-  const db = await getDb(); const old = await db.get('watchHistory', videoId)
+  // stopping a video as it is deleted must not leave its history behind
+  const t = (await getDb()).transaction(['videos', 'watchHistory'], 'readwrite'), rows = t.objectStore('watchHistory')
+  if (!(await t.objectStore('videos').getKey(videoId))) { await t.done; return }
+  const old = await rows.get(videoId)
   const completed = !skipped && durationSec > 0 && positionSec / durationSec >= DONE_AT
-  await db.put('watchHistory', { videoId, positionSec: s.savePositionOn ? Math.floor(positionSec) : 0, durationSec: Math.floor(durationSec) || old?.durationSec || 0, lastWatchedAt: Date.now(), completed: completed || !!old?.completed, device: thisDevice() })
-  changed()
+  await rows.put({ videoId, positionSec: s.savePositionOn ? Math.floor(positionSec) : 0, durationSec: Math.floor(durationSec) || old?.durationSec || 0, lastWatchedAt: Date.now(), completed: completed || !!old?.completed, device: thisDevice() })
+  await t.done; changed()
 }
 /** The account's own note of where a cloud video was left. */
 export async function syncPosition(v: Video, at: number, length?: number) { const f = cloudFile(v); if (f && useApp.getState().settings.streamSync && navigator.onLine) await savePosition(f, at, length).catch(() => undefined) }

@@ -308,7 +308,11 @@ export async function searchOnline(query: string, o: { signal?: AbortSignal; hav
     // Uploads whose details confirm the whole request come first.
     const elsewhere = (v: (typeof vids)[number]) => !!intent.language && !speaks(v, intent.language) && LANGS.some((l) => l !== intent.language && speaks(v, l))
     const kept = vids.filter((v) => isSong(v) && !have.has(v.id) && !elsewhere(v) && (!wanted.artist || featuring(v, wanted.artist)))
-    const songs = [...kept.filter((v) => fits(v, wanted)), ...kept.filter((v) => !fits(v, wanted))].map<SongHit>((v, i) => ({ id: `yt-${v.id}`, title: v.title, artist: v.channel, availability: 'discovered', videoId: v.id, score: 40 - i * 0.1, why: 'Found on YouTube. Press it to play it.' }))
+    // a film was asked for: uploads that never name it are other films' songs, unless none names it
+    const names = (v: (typeof vids)[number]) => { const has = words(`${v.title} ${v.tags.join(' ')} ${v.description}`).map(soundKey); return intent.terms.every((w) => has.some((h) => wordFit(w, h) > 0)) }
+    const about = intent.wantMovie && intent.terms.length ? kept.filter(names) : []
+    const pool = about.length ? about : kept
+    const songs = [...pool.filter((v) => fits(v, wanted)), ...pool.filter((v) => !fits(v, wanted))].map<SongHit>((v, i) => ({ id: `yt-${v.id}`, title: v.title, artist: v.channel, availability: 'discovered', videoId: v.id, score: 40 - i * 0.1, why: 'Found on YouTube. Press it to play it.' }))
     return { songs }
   } catch (e) { return { songs: [], error: e instanceof Error ? e.message : 'The online search failed.' } }
 }

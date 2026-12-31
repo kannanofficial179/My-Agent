@@ -55,6 +55,12 @@ async function skip(page: Page, side: 1 | -1) {
   const b = (await page.getByRole('group', { name: 'Video controls' }).boundingBox())!
   await page.mouse.dblclick(b.x + b.width * (side > 0 ? 0.85 : 0.15), b.y + b.height * 0.35)
 }
+/** The mouse goes over the picture, which brings the controls back, as it does on the way to any button. */
+async function over(page: Page) {
+  const b = (await page.getByTestId('video-surface').boundingBox())!
+  await page.mouse.move(b.x + b.width * 0.5, b.y + b.height * 0.2); await page.mouse.move(b.x + b.width * 0.4, b.y + b.height * 0.25)
+  await expect(page.getByRole('group', { name: 'Video controls' })).toHaveClass(/opacity-100/)
+}
 async function speed(page: Page, to: string) {
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
   await page.getByRole('dialog', { name: 'Video settings' }).getByRole('button', { name: /Playback speed/ }).click()
@@ -91,7 +97,7 @@ test('streaming: switch on, add, play, resume after reload, collections, assista
   await page.getByRole('button', { name: 'Open Episode One' }).click()
   await expect(page.getByRole('button', { name: 'Pause video' })).toBeVisible()
   await skip(page, 1); await expect(page.getByTestId('seek-flash')).toContainText('10 seconds')
-  await speed(page, '1.5×')
+  await over(page); await speed(page, '1.5×')
   await page.getByRole('button', { name: 'Mute' }).click(); await page.getByRole('button', { name: 'Unmute' }).click()
   await page.waitForTimeout(1500)
   await page.getByRole('button', { name: 'Pause video' }).click()
@@ -470,5 +476,41 @@ test('streaming: the search bar has a microphone, and ⋮ leads to history and s
   await page.getByRole('button', { name: 'More options' }).click(); await page.waitForTimeout(300); if (shots) await page.screenshot({ path: `${shots}/mic-menu.png` })
   await page.getByRole('navigation', { name: 'Streaming sections' }).getByRole('button', { name: 'Saved videos', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Saved videos', exact: true })).toBeVisible(); await expect(page.getByRole('button', { name: 'Open Episode One' })).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+for (const phone of [true, false]) test(`a viewer saves videos, finds them again in every list after a reload, and watches from there (${phone ? 'phone' : 'desktop'})`, async ({ page }) => {
+  test.setTimeout(180_000); await page.setViewportSize(phone ? { width: 390, height: 844 } : { width: 1280, height: 800 })
+  const errors: string[] = []; page.on('pageerror', (e) => errors.push(String(e)))
+  const open = async (section: string) => { await page.getByRole('button', { name: 'More options' }).click(); await page.getByRole('navigation', { name: 'Streaming sections' }).getByRole('button', { name: section, exact: true }).click(); await expect(page.getByRole('heading', { name: section, exact: true })).toBeVisible() }
+  const menu = async () => { await page.getByRole('button', { name: 'Video options' }).click(); return page.getByRole('dialog', { name: 'Video options' }) }
+  const close = async () => { await page.keyboard.press('Escape'); await expect(page.getByRole('dialog')).toHaveCount(0) }
+  const watch = async (title: string) => { await page.getByRole('button', { name: `Open ${title}`, exact: true }).first().click(); await expect(page.getByRole('heading', { name: title }).first()).toBeVisible(); await expect(page.getByRole('button', { name: /^(Pause|Play) video$/ })).toBeVisible() }
+  const leave = async () => { await over(page); await page.getByRole('button', { name: 'Collapse player' }).click(); await page.getByRole('button', { name: 'Close video' }).click() }
+  await start(page); await page.goto('/#/settings?s=modules'); await page.getByRole('switch', { name: /Enable Streaming/ }).check(); await page.goto('/#/streaming')
+  await add(page, `https://youtu.be/${A}`); await add(page, `https://youtu.be/${B}`)
+
+  // while watching: everything the ⋮ menu keeps
+  await open('Saved videos'); await watch('Episode One'); let m = await menu()
+  await m.getByRole('button', { name: 'Add to My List' }).click(); await expect(m.getByRole('button', { name: 'Remove from My List' })).toBeVisible()
+  await m.getByRole('button', { name: 'Add to collection' }).click(); for (const n of ['Watch Later', 'Favourite Videos']) { await m.getByRole('button', { name: `Add to ${n}` }).click(); await expect(m.getByRole('checkbox', { name: n })).toBeChecked() }
+  await m.getByRole('button', { name: 'New collection' }).click(); await page.getByPlaceholder('Name').fill('Road trip'); await page.getByRole('button', { name: 'Create', exact: true }).click(); await expect(m.getByRole('checkbox', { name: 'Road trip' })).toBeChecked()
+  await expect(m.getByRole('button', { name: /Can’t be downloaded/ })).toBeDisabled()
+  await m.getByRole('button', { name: 'More', exact: true }).click(); await m.getByLabel('Title').fill('My first'); await m.getByLabel('Title').blur(); await close(); await expect(page.getByRole('heading', { name: 'My first' })).toBeVisible()
+  await expect.poll(async () => (await log(page)).filter((x) => x.startsWith('play')).length).toBe(1)                      // none of that restarted the video
+  await page.waitForTimeout(4500); await leave()                                   // long enough to be in the history
+
+  // after a reload it is in each list, and plays from there
+  await page.reload()
+  for (const n of ['My List', 'Watch Later', 'Favourite Videos', 'History', 'Saved videos']) { await open(n); await expect(page.getByRole('button', { name: n === 'History' ? /^My first .*watched/ : 'Open My first', exact: true }).first()).toBeVisible(); if (n !== 'Saved videos') await expect(page.getByRole('button', { name: 'Open Episode Two', exact: true })).toHaveCount(0) }
+  await open('Watch Later'); await watch('My first'); m = await menu()
+  await m.getByRole('button', { name: 'Remove from “Watch Later”' }).click(); await m.getByRole('button', { name: 'Remove from My List' }).click(); await expect(m.getByRole('button', { name: 'Add to My List' })).toBeVisible(); await close(); await leave()
+  await open('Watch Later'); await expect(page.getByText('Nothing in Watch Later yet')).toBeVisible(); await open('Favourite Videos'); await expect(page.getByRole('button', { name: 'Open My first', exact: true }).first()).toBeVisible()
+  await open('My Playlists'); await expect(page.getByRole('button', { name: /Road trip/ }).first()).toBeVisible()
+
+  // the queue, then deleting for good
+  await open('Saved videos'); await watch('My first'); await leave(); await watch('Episode Two'); m = await menu(); await m.getByRole('button', { name: 'More', exact: true }).click(); await m.getByRole('button', { name: 'Add to queue' }).click(); await expect(page.getByText('This video is playing now')).toBeVisible()
+  m = await menu(); await m.getByRole('button', { name: 'More', exact: true }).click(); await m.getByRole('button', { name: 'Delete video' }).click(); await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click(); await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.reload(); await open('Saved videos'); await expect(page.getByRole('button', { name: 'Open My first', exact: true }).first()).toBeVisible(); await expect(page.getByRole('button', { name: 'Open Episode Two', exact: true })).toHaveCount(0)
   expect(errors).toEqual([])
 })
